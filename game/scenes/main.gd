@@ -91,6 +91,19 @@ func _ready() -> void:
 		_close_all_modals()
 		container_shop_modal.open_shop()
 	)
+	EventBus.open_pause_requested.connect(func():
+		if not GameManager.in_game or map_pause_modal.dialog.visible:
+			return
+		if transition != null and transition.is_active():
+			return
+		if intro_cards != null and intro_cards.is_active():
+			return
+		if map_pause_modal.visible and map_pause_modal.mode == "pause":
+			map_pause_modal.close_modal()
+		else:
+			_close_all_modals()
+			map_pause_modal.open_pause()
+	)
 	EventBus.close_all_modals_requested.connect(_close_all_modals)
 
 func _read_recipe(station: String, target: Dictionary) -> void:

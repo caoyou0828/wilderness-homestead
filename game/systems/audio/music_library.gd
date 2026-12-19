@@ -8,6 +8,7 @@ var _queue: Array[String] = []
 var _current := ""
 var _worker := Thread.new()
 var _synth := Synth.new()
+var _can_thread := not OS.has_feature("web") or OS.has_feature("threads")
 
 func prepare() -> void:
 	for key in KEYS:
@@ -20,28 +21,34 @@ func prepare() -> void:
 					break
 		if not _cache.has(key):
 			_queue.append(key)
-	_start_next()
+	if _can_thread:
+		_start_next()
 
 func _start_next() -> void:
 	if _queue.is_empty():
 		return
 	_current = _queue.pop_front()
 	if _worker.start(_synth.render.bind(_current), Thread.PRIORITY_LOW) != OK:
-		# 不支持工作线程的平台在启动时完成预生成。
-		_cache[_current] = _wav(_synth.render(_current))
-		for key in _queue:
-			_cache[key] = _wav(_synth.render(key))
-		_queue.clear()
+		# 不支持工作线程时退回按需合成，避免启动阶段一次性卡顿。
+		_can_thread = false
+		_queue.push_front(_current)
+		_current = ""
 
 func poll() -> void:
-	if not _worker.is_started() or _worker.is_alive():
+	if not _can_thread or not _worker.is_started() or _worker.is_alive():
 		return
 	var pcm: PackedByteArray = _worker.wait_to_finish()
 	_cache[_current] = _wav(pcm)
 	_start_next()
 
 func get_track(key: String) -> AudioStream:
-	return _cache.get(key)
+	if _cache.has(key):
+		return _cache.get(key)
+	if not _can_thread and key in KEYS:
+		_cache[key] = _wav(_synth.render(key))
+		_queue.erase(key)
+		return _cache.get(key)
+	return null
 
 func finish() -> void:
 	if _worker.is_started():

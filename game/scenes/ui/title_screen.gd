@@ -11,11 +11,13 @@ var dialog := preload("res://scenes/ui/slot_dialog.gd").new()
 var _seed_input: LineEdit
 var _slot_select: OptionButton
 var _slots_box: VBoxContainer
+var _web_status_label: Label
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build_ui()
 	add_child(dialog)
+	EventBus.save_slots_changed.connect(_on_save_slots_changed)
 
 func _build_ui() -> void:
 	var bg := TextureRect.new()
@@ -30,7 +32,7 @@ func _build_ui() -> void:
 	add_child(center)
 
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(680, 540)
+	card.custom_minimum_size = Vector2(780, 568) if SaveManager.is_web() else Vector2(680, 540)
 	card.add_theme_stylebox_override("panel", UIHelper.make_panel_style(Color("#512c2afb"), Color("#ffbf62"), 5))
 	center.add_child(card)
 
@@ -92,7 +94,7 @@ func _build_ui() -> void:
 
 	# 已有存档列表
 	var load_title := Label.new()
-	load_title.text = "读取本地存档"
+	load_title.text = "读取本地存档（浏览器本地存储，支持 JSON 导入导出）" if SaveManager.is_web() else "读取本地存档"
 	load_title.add_theme_font_size_override("font_size", 15)
 	load_title.add_theme_color_override("font_color", Color("#fff59d"))
 	vbox.add_child(load_title)
@@ -101,12 +103,20 @@ func _build_ui() -> void:
 	_slots_box.add_theme_constant_override("separation", 8)
 	vbox.add_child(_slots_box)
 
+	if SaveManager.is_web():
+		_web_status_label = Label.new()
+		_web_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_web_status_label.add_theme_font_size_override("font_size", 12)
+		_web_status_label.add_theme_color_override("font_color", Color("#ffe082"))
+		_web_status_label.text = "网页版提示：存档保存在当前浏览器本地，清理缓存可能丢失；随时可点「导出」备份 JSON（与桌面版存档互通）。"
+		vbox.add_child(_web_status_label)
+
 	# 开局指南
 	var guide := Label.new()
 	guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	guide.add_theme_font_size_override("font_size", 12)
 	guide.add_theme_color_override("font_color", Color("#b0bec5"))
-	guide.text = "新手提示：开局先捡取身旁的【散落树枝】与【碎石】，按 Tab 手搓【石斧】【石锄】与【篝火】；家园西侧有淡水池塘可装水种田，东侧有自助货摊可买卖物资；夜晚来临前记得点亮篝火或手举火把！"
+	guide.text = "新手提示：开局先捡取身旁的【散落树枝】与【碎石】，按 Tab/B 手搓【石斧】【石锄】与【篝火】；家园西侧有淡水池塘可装水种田，东侧有自助货摊可买卖物资；夜晚来临前记得点亮篝火或手举火把！" if SaveManager.is_web() else "新手提示：开局先捡取身旁的【散落树枝】与【碎石】，按 Tab 手搓【石斧】【石锄】与【篝火】；家园西侧有淡水池塘可装水种田，东侧有自助货摊可买卖物资；夜晚来临前记得点亮篝火或手举火把！"
 	vbox.add_child(guide)
 
 	var bottom_row := HBoxContainer.new()
@@ -123,12 +133,23 @@ func _build_ui() -> void:
 	)
 	bottom_row.add_child(intro_btn)
 
-	var quit_desktop := Button.new()
-	quit_desktop.text = "退出游戏"
-	quit_desktop.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	UIHelper.style_button(quit_desktop)
-	quit_desktop.pressed.connect(func(): get_tree().quit())
-	bottom_row.add_child(quit_desktop)
+	if SaveManager.is_web():
+		var fs_btn := Button.new()
+		fs_btn.text = "切换全屏显示"
+		fs_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		UIHelper.style_button(fs_btn, Color("#3a4d3b"), Color("#4b644d"))
+		fs_btn.pressed.connect(func():
+			SfxManager.play("ui_click")
+			GameManager.toggle_web_fullscreen()
+		)
+		bottom_row.add_child(fs_btn)
+	else:
+		var quit_desktop := Button.new()
+		quit_desktop.text = "退出游戏"
+		quit_desktop.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		UIHelper.style_button(quit_desktop)
+		quit_desktop.pressed.connect(func(): get_tree().quit())
+		bottom_row.add_child(quit_desktop)
 
 	refresh_slots()
 
@@ -188,6 +209,28 @@ func refresh_slots() -> void:
 		backups.pressed.connect(dialog.backups.bind(slot_idx, load_game_requested.emit))
 		hb.add_child(backups)
 
+		if SaveManager.is_web():
+			var exp_btn := Button.new()
+			exp_btn.text = "导出"
+			exp_btn.tooltip_text = "导出 JSON 存档备份（与桌面版互通）"
+			exp_btn.disabled = not exists
+			UIHelper.style_button(exp_btn, Color("#355563"), Color("#456f80"))
+			exp_btn.pressed.connect(func():
+				SfxManager.play("ui_click")
+				SaveManager.download_slot_on_web(slot_idx)
+			)
+			hb.add_child(exp_btn)
+
+			var imp_btn := Button.new()
+			imp_btn.text = "导入"
+			imp_btn.tooltip_text = "从本地 JSON 文件导入到此槽位（旧进度会自动备份）"
+			UIHelper.style_button(imp_btn, Color("#495836"), Color("#5d7145"))
+			imp_btn.pressed.connect(func():
+				SfxManager.play("ui_click")
+				SaveManager.request_import_slot_on_web(slot_idx)
+			)
+			hb.add_child(imp_btn)
+
 		var del_btn := Button.new()
 		del_btn.text = "删除"
 		del_btn.disabled = not sum.occupied
@@ -202,6 +245,14 @@ func _delete_slot(slot: int) -> void:
 	if not SaveManager.delete_save(slot):
 		dialog.alert(SaveManager.last_error)
 	refresh_slots()
+
+func _on_save_slots_changed(_slot: int, message: String, ok: bool) -> void:
+	refresh_slots()
+	if _web_status_label != null and not message.is_empty():
+		_web_status_label.text = message
+		_web_status_label.add_theme_color_override("font_color", Color("#a5d6a7") if ok else Color("#ff9985"))
+	if visible and not ok and not message.is_empty():
+		dialog.alert(message)
 
 func _on_start_new_pressed() -> void:
 	SfxManager.play("ui_click")

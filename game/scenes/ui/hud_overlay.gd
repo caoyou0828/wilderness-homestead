@@ -220,7 +220,7 @@ func _build_ui() -> void:
 	tr_panel.offset_left = -208
 	tr_panel.offset_top = 14
 	tr_panel.offset_right = -14
-	tr_panel.offset_bottom = 258
+	tr_panel.offset_bottom = 290 if GameManager.is_web() else 258
 	add_child(tr_panel)
 
 	var tr_vbox := VBoxContainer.new()
@@ -251,11 +251,40 @@ func _build_ui() -> void:
 	map_center.add_child(_minimap_ctrl)
 
 	var shortcut_lbl := Label.new()
-	shortcut_lbl.text = "[Tab]包 [M]图 [G]作物 [K]食谱 [V]牧场\n[H]吃药 [J]干粮 [Q]丢弃 [右键栏]整理"
+	shortcut_lbl.text = "[Tab/B]包 [M]图 [G]作物 [K]食谱 [V]牧场\n[H]吃药 [J]干粮 [Q]丢弃 [右键栏]整理" if GameManager.is_web() else "[Tab]包 [M]图 [G]作物 [K]食谱 [V]牧场\n[H]吃药 [J]干粮 [Q]丢弃 [右键栏]整理"
 	shortcut_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	shortcut_lbl.add_theme_font_size_override("font_size", 10)
 	shortcut_lbl.add_theme_color_override("font_color", Color(0.8, 0.76, 0.68))
 	tr_vbox.add_child(shortcut_lbl)
+
+	if GameManager.is_web():
+		var web_bar := HBoxContainer.new()
+		web_bar.add_theme_constant_override("separation", 6)
+		tr_vbox.add_child(web_bar)
+
+		var pause_btn := Button.new()
+		pause_btn.text = "菜单 [P]"
+		pause_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pause_btn.focus_mode = Control.FOCUS_NONE
+		pause_btn.add_theme_font_size_override("font_size", 11)
+		UIHelper.style_button(pause_btn)
+		pause_btn.pressed.connect(func():
+			SfxManager.play("ui_click")
+			EventBus.open_pause_requested.emit()
+		)
+		web_bar.add_child(pause_btn)
+
+		var fs_btn := Button.new()
+		fs_btn.text = "全屏"
+		fs_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		fs_btn.focus_mode = Control.FOCUS_NONE
+		fs_btn.add_theme_font_size_override("font_size", 11)
+		UIHelper.style_button(fs_btn, Color("#3a4d3b"), Color("#4b644d"))
+		fs_btn.pressed.connect(func():
+			SfxManager.play("ui_click")
+			GameManager.toggle_web_fullscreen()
+		)
+		web_bar.add_child(fs_btn)
 
 	# 3. 鼠标悬停目标详情浮窗（QoL 2）
 	_hover_panel = PanelContainer.new()

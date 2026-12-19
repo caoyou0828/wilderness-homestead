@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+	<title>$GODOT_PROJECT_NAME</title>
+	<style>
+		html, body {
+			margin: 0;
+			padding: 0;
+			width: 100%;
+			height: 100%;
+			overflow: hidden;
+			background: #142438;
+			color: #fff8e1;
+			font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+			user-select: none;
+			-webkit-user-select: none;
+		}
+		#canvas {
+			display: block;
+			width: 100%;
+			height: 100%;
+			outline: none;
+			touch-action: none;
+		}
+		#status {
+			position: fixed;
+			inset: 0;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			background: radial-gradient(circle at 50% 35%, #233b56 0%, #142438 72%);
+			z-index: 20;
+			padding: 20px;
+			box-sizing: border-box;
+		}
+		#status.hidden {
+			display: none;
+		}
+		.card {
+			width: min(480px, 92vw);
+			background: rgba(68, 38, 43, 0.95);
+			border: 2px solid #eca554;
+			border-radius: 8px;
+			box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+			padding: 24px 26px;
+			text-align: center;
+		}
+		.title {
+			margin: 0 0 6px;
+			font-size: 26px;
+			letter-spacing: 0.14em;
+			color: #ffe082;
+		}
+		.subtitle {
+			margin: 0 0 18px;
+			font-size: 13px;
+			color: #a5d6a7;
+		}
+		.progress-track {
+			width: 100%;
+			height: 14px;
+			background: rgba(20, 12, 16, 0.72);
+			border: 1px solid #ce8143;
+			border-radius: 6px;
+			overflow: hidden;
+		}
+		.progress-fill {
+			width: 0%;
+			height: 100%;
+			background: linear-gradient(90deg, #66bb6a 0%, #ffd54f 100%);
+			transition: width 0.12s ease-out;
+		}
+		.progress-fill.indeterminate {
+			width: 35%;
+			animation: slide 1.15s infinite ease-in-out;
+		}
+		@keyframes slide {
+			0% { transform: translateX(-110%); }
+			100% { transform: translateX(320%); }
+		}
+		#status-text {
+			margin: 12px 0 0;
+			font-size: 13px;
+			color: #ffe8c2;
+		}
+		#status-notice {
+			margin: 14px 0 0;
+			padding: 10px 12px;
+			border-radius: 6px;
+			background: rgba(140, 32, 32, 0.45);
+			border: 1px solid #ef9a9a;
+			color: #ffcdd2;
+			font-size: 13px;
+			line-height: 1.5;
+			text-align: left;
+			white-space: pre-wrap;
+			display: none;
+		}
+		.hints {
+			margin: 16px 0 0;
+			padding-top: 12px;
+			border-top: 1px solid rgba(236, 165, 84, 0.35);
+			font-size: 12px;
+			line-height: 1.7;
+			color: #d7ccc8;
+		}
+	</style>
+	$GODOT_HEAD_INCLUDE
+</head>
+<body>
+	<canvas id="canvas" tabindex="0">当前浏览器不支持 HTML5 Canvas。</canvas>
+
+	<div id="status">
+		<div class="card">
+			<h1 class="title">裂 雾 群 岛 漂 流 录</h1>
+			<p class="subtitle">奇幻海岛漂流 · 四季农牧 · 灯火远航（网页试玩版）</p>
+			<div class="progress-track">
+				<div id="status-progress" class="progress-fill indeterminate"></div>
+			</div>
+			<p id="status-text">正在加载游戏资源...</p>
+			<div id="status-notice"></div>
+			<div class="hints">
+				WASD 移动 · 鼠标左键采集/农耕 · 右键/E 交互 · Tab/B 背包与工坊<br>
+				Ctrl+滚轮 调镜头 · G 图鉴 · K 食谱 · M 地图 · P/Esc 暂停与存档导出导入
+			</div>
+		</div>
+	</div>
+
+	<script src="$GODOT_URL"></script>
+	<script>
+		const GODOT_CONFIG = $GODOT_CONFIG;
+		const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+		const engine = new Engine(GODOT_CONFIG);
+
+		const canvas = document.getElementById('canvas');
+		const statusOverlay = document.getElementById('status');
+		const statusProgress = document.getElementById('status-progress');
+		const statusText = document.getElementById('status-text');
+		const statusNotice = document.getElementById('status-notice');
+
+		window.HomesteadWeb = {
+			pickSaveFile(callback) {
+				const input = document.createElement('input');
+				input.type = 'file';
+				input.accept = '.json,application/json';
+				input.style.display = 'none';
+				const cleanup = () => {
+					if (input.parentNode) {
+						input.parentNode.removeChild(input);
+					}
+					canvas.focus();
+				};
+				input.addEventListener('change', (ev) => {
+					const file = ev.target.files && ev.target.files[0];
+					cleanup();
+					if (!file) {
+						return;
+					}
+					const reader = new FileReader();
+					reader.onload = (e) => {
+						callback(String(e.target.result || ''), String(file.name || ''));
+					};
+					reader.onerror = () => {
+						callback('', String(file.name || ''));
+					};
+					reader.readAsText(file, 'utf-8');
+				});
+				input.addEventListener('cancel', cleanup);
+				document.body.appendChild(input);
+				input.click();
+			},
+			isFullscreen() {
+				return Boolean(document.fullscreenElement);
+			},
+			setFullscreen(enabled) {
+				const target = document.documentElement;
+				if (enabled) {
+					if (!document.fullscreenElement && target.requestFullscreen) {
+						target.requestFullscreen().catch(() => {});
+					}
+				} else if (document.fullscreenElement && document.exitFullscreen) {
+					document.exitFullscreen().catch(() => {});
+				}
+				canvas.focus();
+			},
+			toggleFullscreen() {
+				this.setFullscreen(!document.fullscreenElement);
+			}
+		};
+
+		canvas.addEventListener('contextmenu', (event) => {
+			event.preventDefault();
+		});
+		canvas.addEventListener('pointerdown', () => {
+			canvas.focus();
+		});
+		canvas.addEventListener('wheel', (event) => {
+			if (event.ctrlKey) {
+				event.preventDefault();
+			}
+		}, { passive: false });
+		window.addEventListener('keydown', (event) => {
+			const tag = document.activeElement ? document.activeElement.tagName : '';
+			if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+				return;
+			}
+			if (
+				event.key === 'Tab' ||
+				event.key === 'F6' ||
+				event.key === 'F7' ||
+				((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f')
+			) {
+				event.preventDefault();
+			}
+		});
+
+		function showError(message) {
+			statusProgress.classList.remove('indeterminate');
+			statusProgress.style.width = '100%';
+			statusText.textContent = '启动失败';
+			statusNotice.textContent = message;
+			statusNotice.style.display = 'block';
+		}
+
+		(function start() {
+			const missing = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
+			if (missing.length !== 0) {
+				showError('当前浏览器缺少运行所需特性（需要支持 WebGL 2 与 WebAssembly）：\n- ' + missing.join('\n- '));
+				return;
+			}
+
+			engine.startGame({
+				onProgress(current, total) {
+					if (current > 0 && total > 0) {
+						const pct = Math.min(100, Math.round((current / total) * 100));
+						statusProgress.classList.remove('indeterminate');
+						statusProgress.style.width = pct + '%';
+						const curMb = (current / (1024 * 1024)).toFixed(1);
+						const totMb = (total / (1024 * 1024)).toFixed(1);
+						statusText.textContent = `正在加载游戏资源... ${pct}% (${curMb} / ${totMb} MB)`;
+					} else {
+						statusProgress.classList.add('indeterminate');
+						statusText.textContent = '正在初始化引擎...';
+					}
+				}
+			}).then(() => {
+				statusOverlay.classList.add('hidden');
+				canvas.focus();
+			}).catch((err) => {
+				const msg = err && err.message ? err.message : String(err);
+				console.error(err);
+				showError('网页版启动出错：\n' + msg);
+			});
+		})();
+	</script>
+</body>
+</html>

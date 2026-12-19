@@ -24,8 +24,9 @@
   - [动物与牧场手册.md](./docs/动物与牧场手册.md)：28 种动物驯养、牧场自动化与骑乘指南
   - [四季种植手册.md](./docs/四季种植手册.md)：48 种作物日历、地力与采收指南
   - [美食食谱.md](./docs/美食食谱.md)：加工设备与全料理配方速查
-- [`tools/`](./tools/)：像素美术图集生成辅助脚本（Python）
+- [`tools/`](./tools/)：像素美术图集生成与网页中文字体子集化辅助脚本（Python）
 - [`.github/workflows/build.yml`](./.github/workflows/build.yml)：GitHub Actions 云端自动回归测试与 Windows 64 位免安装版打包工作流
+- [`.github/workflows/web.yml`](./.github/workflows/web.yml)：GitHub Actions 单线程 Web (WebGL 2 / WASM) 自动导出与 GitHub Pages 在线游玩部署工作流
 
 ## 本地开发运行
 
@@ -36,6 +37,15 @@
 
 多人协作请遵循 **[团队协作与 Git 规范](./CONTRIBUTING.md)**（首次克隆后请先运行 `.\tools\setup_git.ps1` 启用本地防呆钩子）：
 
-1. **日常开发流程（禁止直接 push 到 `main`）**：从 `develop` 切出功能或修复分支（如 `feat/xxx`、`fix/xxx`），按约定式提交规范（`feat: ...`、`fix: ...`、`docs: ...`、`refactor: ...`、`chore: ...`）提交后，向 **`develop`** 发起 Pull Request。流水线会自动校验分支流向与 Commit 规范、运行 6 套无头回归测试，并导出 Windows x64 免安装包进行启动验证。
+1. **日常开发流程（禁止直接 push 到 `main`）**：从 `develop` 切出功能或修复分支（如 `feat/xxx`、`fix/xxx`），按约定式提交规范（`feat: ...`、`fix: ...`、`docs: ...`、`refactor: ...`、`chore: ...`）提交后，向 **`develop`** 发起 Pull Request。流水线会自动校验分支流向与 Commit 规范、运行无头回归测试，并导出 Windows x64 免安装包进行启动验证。
 2. **下载测试构建**：构建成功后，可从该次 Actions 运行的 **Artifacts** 下载 `Homestead-<版本号>-Windows-x64`，解压其中的 `Homestead-<版本号>-Windows-x64.zip` 后双击 `Homestead/Homestead.exe` 即可游玩。
-3. **正式发版与打 Tag**：当 `develop` 版本稳定后，更新 `game/project.godot` 版本号与 `CHANGELOG.md`，通过 PR 将 `develop` 合并至 **`main`**，再在 `main` 上推送语义化版本标签（例如 `git tag -a v0.6.0 -m "Release v0.6.0" && git push origin v0.6.0`）。全部检查通过后，工作流会自动将该免安装 ZIP 发布到 **GitHub Releases**。
+3. **正式发版与打 Tag**：当 `develop` 版本稳定后，更新 `game/project.godot` 版本号与 `CHANGELOG.md`，通过 PR 将 `develop`（或 `release/*`）合并至 **`main`**，再在 `main` 上推送语义化版本标签（例如 `git tag -a v0.6.1 -m "Release v0.6.1" && git push origin v0.6.1`）。全部检查通过后，工作流会自动将该免安装 ZIP 发布到 **GitHub Releases**。
+
+## 网页游玩（GitHub Pages 纯静态免服务器部署）
+
+本仓库提供单线程 Web 导出与 **GitHub Pages** 自动部署流水线（无需后端服务器与自定义 COOP/COEP 响应头）：
+
+1. 在仓库 **Settings → Pages → Build and deployment → Source** 选择 **`GitHub Actions`**。
+2. 推送到 `main`，或在 **Actions → Web Build & Pages** 手动运行工作流，流水线会自动提取游戏内用到的中文字符子集生成轻量字体、导出 WebGL 2 / WASM 包并发布到 GitHub Pages（Pull Request 阶段仅执行构建与校验，不触发部署；若暂不启用 Pages，可在仓库 Variables 中设置 `DISABLE_WEB_PAGES=true`）。
+3. **浏览器本地存档与跨端互通**：网页版自动将 3 个存档槽与偏好设置保存在当前浏览器本地（IndexedDB），并在标题界面与暂停菜单提供 **「导出 / 导入 JSON 存档」**（导入时复用 `SaveSchema` 校验并自动保留历史备份，可与 Windows 桌面版存档完全互通）。全屏游玩时可按 **`P`** 键或点击右上角「菜单」打开暂停面板。
+4. 如需在本地测试 Web 导出，可先运行 `python3 tools/build_web_font.py`（依赖 `fonttools` 与本地中文字体）生成 `game/assets/fonts/web_cjk.{otf,ttf}`，再使用 Godot 4.8 中的 `Web` 导出预设导出至 `dist/web/`。

@@ -1,0 +1,188 @@
+name: Web Build & Pages
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      deploy_pages:
+        description: "Deploy exported Web build to GitHub Pages"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+env:
+  GODOT_VERSION: "4.8-stable"
+  GODOT_TEMPLATE_FOLDER: "4.8.stable"
+
+jobs:
+  build-web:
+    name: Build Godot Web Export
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      package: ${{ steps.version.outputs.package }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Read and Validate Game Version
+        id: version
+        run: |
+          version=$(sed -n 's/^config\/version="\([^"]*\)"\r*$/\1/p' game/project.godot)
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Expected a version in MAJOR.MINOR.PATCH format in game/project.godot."
+            exit 1
+          fi
+          echo "package=Homestead-$version-Web" >> "$GITHUB_OUTPUT"
+
+      - name: Install CJK Font & Subsetting Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk python3-fonttools unzip
+
+      - name: Cache Godot Engine & Web Export Templates
+        id: cache-godot
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cache/godot-bin
+            ~/.local/share/godot/export_templates/${{ env.GODOT_TEMPLATE_FOLDER }}
+          key: godot-${{ runner.os }}-${{ env.GODOT_VERSION }}-web-nothreads
+
+      - name: Download Godot 4.8 & Web Single-Threaded Export Template
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.cache/godot-bin
+          mkdir -p ~/.local/share/godot/export_templates/${GODOT_TEMPLATE_FOLDER}
+
+          GH_BASE="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}"
+          MIRROR_BASE="https://godot-releases.nbg1.your-objectstorage.com/${GODOT_VERSION}"
+
+          echo "Downloading Godot ${GODOT_VERSION} Linux x86_64..."
+          curl -fL --retry 2 --connect-timeout 15 --max-time 180 "${GH_BASE}/Godot_v${GODOT_VERSION}_linux.x86_64.zip" -o /tmp/godot.zip \
+            || curl -fL --retry 2 --connect-timeout 15 --max-time 180 "${MIRROR_BASE}/Godot_v${GODOT_VERSION}_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -o /tmp/godot.zip -d ~/.cache/godot-bin
+          mv ~/.cache/godot-bin/Godot_v${GODOT_VERSION}_linux.x86_64 ~/.cache/godot-bin/godot
+          chmod +x ~/.cache/godot-bin/godot
+          rm -f /tmp/godot.zip
+
+          echo "Downloading Web Export Templates..."
+          curl -fL --retry 2 --connect-timeout 15 --max-time 300 "${GH_BASE}/Godot_v${GODOT_VERSION}_export_templates.tpz" -o /tmp/templates.tpz \
+            || curl -fL --retry 2 --connect-timeout 15 --max-time 300 "${MIRROR_BASE}/Godot_v${GODOT_VERSION}_export_templates.tpz" -o /tmp/templates.tpz
+          unzip -j -o /tmp/templates.tpz \
+            "templates/web_nothreads_release.zip" \
+            "templates/web_nothreads_debug.zip" \
+            -d ~/.local/share/godot/export_templates/${GODOT_TEMPLATE_FOLDER}/
+          rm -f /tmp/templates.tpz
+
+      - name: Generate Subset CJK Font for Web
+        run: |
+          python3 tools/build_web_font.py
+
+      - name: Import Project Assets
+        run: |
+          export PATH="$HOME/.cache/godot-bin:$PATH"
+          godot --version
+          godot --headless --path game --import
+
+      - name: Verify Save Transfer, Intro & Web Font Integration
+        run: |
+          export PATH="$HOME/.cache/godot-bin:$PATH"
+          godot --headless --path game --script res://tests/save_transfer_check.gd
+          godot --headless --path game --script res://tests/intro_check.gd
+
+      - name: Export Single-Threaded Web Package
+        run: |
+          export PATH="$HOME/.cache/godot-bin:$PATH"
+          mkdir -p dist/web
+
+          godot --headless --path game --export-release "Web" ../dist/web/index.html
+
+          for f in dist/web/index.html dist/web/index.js dist/web/index.wasm dist/web/index.pck; do
+            test -s "$f" || { echo "::error::Missing or empty Web export artifact: $f"; exit 1; }
+          done
+          if grep -q '\$GODOT_CONFIG\|\$GODOT_URL' dist/web/index.html; then
+            echo "::error::Unreplaced Godot template placeholder found in dist/web/index.html"
+            exit 1
+          fi
+
+          # Disable Jekyll processing on GitHub Pages
+          touch dist/web/.nojekyll
+
+          # Include Godot and Noto CJK font license notices alongside the Web bundle
+          cat << 'EOF' > /tmp/gen_web_notices.gd
+          extends SceneTree
+          func _initialize():
+          	var out = FileAccess.open("res://../dist/web/Godot-Licenses.txt", FileAccess.WRITE)
+          	out.store_line(Engine.get_license_text())
+          	for item in Engine.get_copyright_info():
+          		out.store_line(item.name)
+          		for part in item.parts:
+          			out.store_line("\n".join(part.copyright))
+          			out.store_line(part.license)
+          	var licenses = Engine.get_license_info()
+          	for lname in licenses:
+          		out.store_line(lname)
+          		out.store_line(licenses[lname])
+          	out.close()
+          	quit()
+          EOF
+          godot --headless --path game --script /tmp/gen_web_notices.gd
+          if [ -f /usr/share/doc/fonts-noto-cjk/copyright ]; then
+            cp /usr/share/doc/fonts-noto-cjk/copyright dist/web/Noto-CJK-License.txt
+          fi
+
+          ls -lh dist/web
+
+      - name: Upload Web Build Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.version.outputs.package }}
+          path: dist/web
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload GitHub Pages Artifact
+        if: >-
+          github.event_name != 'pull_request' &&
+          (github.event_name != 'workflow_dispatch' || inputs.deploy_pages) &&
+          vars.DISABLE_WEB_PAGES != 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/web
+
+  deploy-pages:
+    name: Deploy to GitHub Pages
+    needs: build-web
+    if: >-
+      github.event_name != 'pull_request' &&
+      (github.event_name != 'workflow_dispatch' || inputs.deploy_pages) &&
+      vars.DISABLE_WEB_PAGES != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -30,6 +30,12 @@ func _ready() -> void:
 		if visible and mode == "map":
 			_rebuild()
 	)
+	EventBus.save_slots_changed.connect(func(_slot: int, message: String, ok: bool):
+		if visible and mode == "pause":
+			_rebuild()
+			if not ok and not message.is_empty():
+				dialog.alert(message)
+	)
 
 func open_map() -> void:
 	mode = "map"
@@ -239,7 +245,7 @@ func _draw_full_map(canvas: Control) -> void:
 
 func _build_pause_panel() -> void:
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(640, 520)
+	panel.custom_minimum_size = Vector2(700, 530) if SaveManager.is_web() else Vector2(640, 520)
 	panel.add_theme_stylebox_override("panel", UIHelper.make_panel_style())
 	_panel_holder.add_child(panel)
 
@@ -259,7 +265,7 @@ func _build_pause_panel() -> void:
 	head.add_child(title)
 
 	var resume_btn := Button.new()
-	resume_btn.text = "继续游戏 [Esc]"
+	resume_btn.text = "继续游戏 [Esc / P]" if SaveManager.is_web() else "继续游戏 [Esc]"
 	UIHelper.style_button(resume_btn, Color("#32674e"), Color("#4d8762"))
 	resume_btn.pressed.connect(func():
 		SfxManager.play("ui_click")
@@ -311,7 +317,7 @@ func _build_pause_panel() -> void:
 
 func _build_pause_save_tab(vbox: VBoxContainer) -> void:
 	var slot_header := Label.new()
-	slot_header.text = "本地存档槽位（睡觉/次日清晨也会自动保存）："
+	slot_header.text = "浏览器本地存档槽位（可随时导出 JSON 备份，与桌面版互通）：" if SaveManager.is_web() else "本地存档槽位（睡觉/次日清晨也会自动保存）："
 	slot_header.add_theme_font_size_override("font_size", 13)
 	slot_header.add_theme_color_override("font_color", Color("#b0bec5"))
 	vbox.add_child(slot_header)
@@ -352,6 +358,26 @@ func _build_pause_save_tab(vbox: VBoxContainer) -> void:
 		load_b.pressed.connect(dialog.confirm.bind(
 			"读取槽位 %d？" % slot_idx, "当前尚未保存的进度将丢失。", "确认读取", request_load_slot.emit.bind(slot_idx)))
 		row.add_child(load_b)
+
+		if SaveManager.is_web():
+			var exp_b := Button.new()
+			exp_b.text = "导出"
+			exp_b.disabled = not bool(sum.get("exists", false))
+			UIHelper.style_button(exp_b, Color("#355563"), Color("#456f80"))
+			exp_b.pressed.connect(func():
+				SfxManager.play("ui_click")
+				SaveManager.download_slot_on_web(slot_idx)
+			)
+			row.add_child(exp_b)
+
+			var imp_b := Button.new()
+			imp_b.text = "导入"
+			UIHelper.style_button(imp_b, Color("#495836"), Color("#5d7145"))
+			imp_b.pressed.connect(func():
+				SfxManager.play("ui_click")
+				SaveManager.request_import_slot_on_web(slot_idx)
+			)
+			row.add_child(imp_b)
 
 	var opt_row := HBoxContainer.new()
 	opt_row.add_theme_constant_override("separation", 6)
@@ -450,7 +476,7 @@ func _save_and_leave() -> void:
 
 func _build_pause_controls_tab(vbox: VBoxContainer) -> void:
 	var tip := Label.new()
-	tip.text = "常用键位分类速查（按 Esc 随时返回游戏）"
+	tip.text = "常用键位分类速查（按 Esc 或 P 随时返回游戏）" if SaveManager.is_web() else "常用键位分类速查（按 Esc 随时返回游戏）"
 	tip.add_theme_font_size_override("font_size", 13)
 	tip.add_theme_color_override("font_color", Color("#fff59d"))
 	vbox.add_child(tip)

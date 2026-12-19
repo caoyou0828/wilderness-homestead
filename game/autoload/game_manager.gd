@@ -7,6 +7,12 @@ const BASE_INVENTORY_SLOTS := PlayerState.BASE_INVENTORY_SLOTS
 const SHIPPING_SLOTS := PlayerState.SHIPPING_SLOTS
 const EQUIP_SLOTS := PlayerState.EQUIP_SLOTS
 const LOOK_OPTIONS := PlayerState.LOOK_OPTIONS
+const WEB_FONT_PATHS := [
+	"res://assets/fonts/web_cjk.otf",
+	"res://assets/fonts/web_cjk.ttf",
+]
+var _web_cjk_font: Font = null
+var _web_composite_font: Font = null
 var character := PlayerState.new()
 var bag := character.bag
 var loadout := character.loadout
@@ -61,9 +67,68 @@ var world_node: Node = null
 var player_node: Node2D = null
 
 func _ready() -> void:
+	install_web_font()
 	bag.overflowed.connect(_drop_overflow)
 	_setup_input_map()
 	reset_player_state()
+
+func is_web() -> bool:
+	return OS.has_feature("web")
+
+func install_web_font(force: bool = false) -> bool:
+	if not force and not is_web():
+		return false
+	var cjk: Font = null
+	for path in WEB_FONT_PATHS:
+		if ResourceLoader.exists(path):
+			var loaded := load(path)
+			if loaded is Font:
+				cjk = loaded
+				break
+		if FileAccess.file_exists(path):
+			var ff := FontFile.new()
+			if ff.load_dynamic_font(path) == OK:
+				cjk = ff
+				break
+	if cjk == null:
+		return false
+	_web_cjk_font = cjk
+	var base_font: Font = ThemeDB.fallback_font
+	var target_font: Font = cjk
+	if base_font != null and base_font != cjk:
+		var fv := FontVariation.new()
+		fv.base_font = base_font
+		var fallbacks: Array[Font] = []
+		for existing in base_font.fallbacks:
+			if existing != null and existing != cjk:
+				fallbacks.append(existing)
+		fallbacks.append(cjk)
+		fv.fallbacks = fallbacks
+		target_font = fv
+	_web_composite_font = target_font
+	ThemeDB.fallback_font = target_font
+	var default_theme := ThemeDB.get_default_theme()
+	if default_theme != null:
+		default_theme.default_font = target_font
+	var project_theme := ThemeDB.get_project_theme()
+	if project_theme != null:
+		project_theme.default_font = target_font
+	return true
+
+func is_web_fullscreen() -> bool:
+	if is_web():
+		return bool(JavaScriptBridge.eval("!!document.fullscreenElement"))
+	return DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED
+
+func set_web_fullscreen(enabled: bool) -> void:
+	if is_web():
+		var expr := "window.HomesteadWeb && typeof window.HomesteadWeb.setFullscreen === 'function' ? (window.HomesteadWeb.setFullscreen(%s), true) : false" % ("true" if enabled else "false")
+		if bool(JavaScriptBridge.eval(expr)):
+			return
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if enabled else DisplayServer.WINDOW_MODE_WINDOWED)
+
+func toggle_web_fullscreen() -> void:
+	set_web_fullscreen(not is_web_fullscreen())
 
 func _drop_overflow(item_id: String, count: int) -> void:
 	if world_node != null and player_node != null:
@@ -86,7 +151,7 @@ func _setup_input_map() -> void:
 	_bind_keys("toggle_map", [KEY_M])
 	_bind_keys("toggle_almanac", [KEY_G])
 	_bind_keys("toggle_cookbook", [KEY_K])
-	_bind_keys("pause_menu", [KEY_ESCAPE])
+	_bind_keys("pause_menu", [KEY_ESCAPE, KEY_P] if is_web() else [KEY_ESCAPE])
 	_bind_keys("debug_speed", [KEY_F6])
 	_bind_keys("debug_next_day", [KEY_F7])
 

@@ -3,6 +3,12 @@
 game/.godot/
 .import/
 
+# Generated Web CJK subset font (built automatically before Web export)
+game/assets/fonts/web_cjk.otf
+game/assets/fonts/web_cjk.otf.import
+game/assets/fonts/web_cjk.ttf
+game/assets/fonts/web_cjk.ttf.import
+
 # Local export / build outputs (built automatically on GitHub Actions)
 dist/
 build/

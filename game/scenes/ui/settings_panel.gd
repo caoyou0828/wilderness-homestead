@@ -66,17 +66,21 @@ func _ready() -> void:
 	add_child(disp_row)
 
 	var modes := [
+		["windowed", "网页窗口"],
+		["fullscreen", "浏览器全屏"]
+	] if GameManager.is_web() else [
 		["windowed", "窗口模式 (1280×720)"],
 		["borderless", "无边框全屏"],
 		["fullscreen", "独占全屏"]
 	]
+	var active_mode := ("fullscreen" if GameManager.is_web_fullscreen() else "windowed") if GameManager.is_web() else Preferences.display_mode
 	for mpair in modes:
 		var mkey: String = mpair[0]
 		var mname: String = mpair[1]
 		var mb := Button.new()
-		mb.text = ("✓ " + mname) if Preferences.display_mode == mkey else mname
+		mb.text = ("✓ " + mname) if active_mode == mkey else mname
 		mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		if Preferences.display_mode == mkey:
+		if active_mode == mkey:
 			UIHelper.style_button(mb, Color("#32674e"), Color("#4d8762"))
 		else:
 			UIHelper.style_button(mb)

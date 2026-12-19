@@ -44,7 +44,7 @@ void fragment() {
 	vec3 sky = mix(cool,vec3(0.89,0.55,0.49),dusk*0.58);
 	float sun_path = 0.5 + 0.5*sin(0.024*p.x + 0.003*p.y + wind*0.4);
 	float tip = step(1.29, chop+wind*0.4) * step(0.49,hash2(vec2(floor(p.x*0.17),band)));
-	float glint = (0.12+0.75*pow(sun_path,4.0))*tip*(1.0-0.88*storm);
+	float glint = (0.12+0.75*pow(max(sun_path, 0.0),4.0))*tip*(1.0-0.88*storm);
 	vec3 highlight = mix(vec3(0.66,0.88,1.0),vec3(1.0,0.91,0.63),dusk);
 	vec3 water = mix(sky, reflected, mirror*0.92);
 	float opacity = 0.11+0.31*mirror+0.045*chop+0.048*wind;

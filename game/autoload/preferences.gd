@@ -37,7 +37,7 @@ func _ready() -> void:
 		for key in data.favorites:
 			if key is String and not key.is_empty() and not favorites.has(key):
 				favorites.append(key)
-	if data.get("display_mode") in MODES and data.display_mode != "windowed":
+	if not OS.has_feature("web") and data.get("display_mode") in MODES and data.display_mode != "windowed":
 		apply_display_mode(data.display_mode, false)
 
 func _read_scale(data: Dictionary, key: String, fallback: float, low: float, high: float) -> float:
@@ -97,6 +97,13 @@ func save() -> void:
 	EventBus.toast_requested.emit("偏好设置写入失败，本次修改仅在游戏中生效。", Color("#ff9985"))
 
 func apply_display_mode(mode_name: String, persist: bool = true) -> void:
+	if OS.has_feature("web"):
+		display_mode = "fullscreen" if mode_name in ["fullscreen", "borderless"] else "windowed"
+		if DisplayServer.get_name() != "headless":
+			GameManager.set_web_fullscreen(display_mode == "fullscreen")
+		if persist:
+			save()
+		return
 	display_mode = mode_name if mode_name in MODES else "windowed"
 	if DisplayServer.get_name() != "headless":
 		match display_mode:
