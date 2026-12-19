@@ -32,6 +32,9 @@ var strike := Vector2.ZERO
 var slow := 0.0
 var mirror := false
 var reveal := false
+var _graze_timer := 0.0
+var _nap_timer := 0.0
+var _walk_cycle := 0.0
 
 func anger() -> void:
 	_provoked = true
@@ -99,6 +102,8 @@ func wild_step(dt: float) -> void:
 	highlight = maxf(0,highlight-dt)
 	slow = maxf(0,slow-dt)
 	_state_timer -= dt
+	_graze_timer = maxf(0.0, _graze_timer - dt)
+	_nap_timer = maxf(0.0, _nap_timer - dt)
 	_attack_cd = maxf(0,_attack_cd-dt)
 	_hurt_flash = maxf(0,_hurt_flash-dt)
 	queue_redraw()
@@ -214,11 +219,33 @@ func wild_step(dt: float) -> void:
 			step = weave * (0.72 if creature_id == "bat" else 0.55)
 		else:
 			if _state_timer<=0 or state not in ["wander","idle"]:
-				state = "wander" if randf()<0.55 else "idle"
-				_state_timer = randf_range(0.9,2.6)
-				_wander_dir = Vector2.RIGHT.rotated(randf()*TAU)
+				if randf()<0.48:
+					state = "wander"
+					_state_timer = randf_range(1.1,2.5)
+					_wander_dir = Vector2.RIGHT.rotated(randf()*TAU)
+					_graze_timer = 0.0
+					_nap_timer = 0.0
+				else:
+					state = "idle"
+					if creature_id in ["cat","dog","wolf","fox","wild_rabbit","oak_boar"] and dist>140.0 and randf()<0.22:
+						_nap_timer = randf_range(3.5,6.0)
+						_state_timer = _nap_timer
+						_graze_timer = 0.0
+					elif creature_id not in ["spider","crab","beetle"] and dist>110.0 and randf()<0.68:
+						_graze_timer = randf_range(2.0,3.8)
+						_state_timer = _graze_timer
+						_nap_timer = 0.0
+					else:
+						_state_timer = randf_range(0.9,2.0)
+						_graze_timer = 0.0
+						_nap_timer = 0.0
 			if state=="wander":
 				step = _wander_dir*0.34
+	if state != "idle" or dist < 105.0 or _provoked:
+		_graze_timer = 0.0
+		_nap_timer = 0.0
+	if state != "idle" or creature_id in ["bat", "bee"]:
+		_walk_cycle += dt * (10.0 if state in ["flee", "chase", "rush"] else 6.8)
 	if absf(step.x)>0.05:
 		mirror = step.x<0
 	step *= move_speed*dt*(0.36 if hounded>0 or slow>0 else 1.0)
@@ -248,15 +275,46 @@ func wild_draw() -> void:
 			draw_arc(Vector2.ZERO,r,0,TAU,6,Color("#fff6e966"))
 	if highlight>0 or creature_id=="beetle":
 		draw_circle(Vector2(0,-12),20,Color("#ffbb654d") if highlight>0 else Color("#41fbd75c"))
-	var frame := int(_hop_phase)%2 if state!="idle" or creature_id in ["bat","bee"] else 0
-	var tex: Texture2D = ArtDB.animals[creature_id+str(frame)]
+	var is_napping: bool = state == "idle" and _nap_timer > 0.0
+	var is_grazing: bool = state == "idle" and not is_napping and _graze_timer > 0.0
+	var is_moving: bool = state != "idle" or creature_id in ["bat", "bee"]
+	var frame := 3 if is_napping else (2 if is_grazing else (int(_walk_cycle) % 2 if is_moving else 0))
+	var tex: Texture2D = ArtDB.animals.get(creature_id + str(frame), ArtDB.animals[creature_id + "0"])
 	draw_set_transform(Vector2.ZERO,0,Vector2(1,0.32))
-	draw_circle(Vector2.ZERO,12,Color("#24192954"))
-	draw_set_transform(Vector2(0,-9 if creature_id in ["bee","bat"] else 0),0,Vector2(-1 if mirror else 1,1))
+	draw_circle(Vector2.ZERO,13.5 if is_napping else 12.0,Color("#24192954"))
+	var base_y := -9.0 if creature_id in ["bee","bat"] else 0.0
+	var anim_y := 0.0
+	var tilt := 0.0
+	var sx := 1.0
+	var sy := 1.0
+	var dir_sign := -1.0 if mirror else 1.0
+	if is_napping:
+		var breath := sin(_hop_phase * 0.3)
+		sx = 1.0 + breath * 0.032
+		sy = 1.0 - breath * 0.032
+		anim_y = 2.0
+	elif is_grazing:
+		var chew := sin(_hop_phase * 1.15)
+		anim_y = chew * 0.65
+		tilt = (0.025 + chew * 0.025) * dir_sign
+	elif is_moving:
+		if creature_id in ["bee","bat"]:
+			anim_y = sin(_walk_cycle * PI) * 2.2
+		else:
+			anim_y = -absf(sin(_walk_cycle * PI)) * 1.8
+			tilt = sin(_walk_cycle * PI) * 0.042 * dir_sign
+	draw_set_transform(Vector2(0,base_y + anim_y),tilt,Vector2(-sx if mirror else sx,sy))
 	draw_texture(tex,Vector2(-24,-36),Color("#ff9585") if _hurt_flash>0 else Color.WHITE)
 	if cub:
 		draw_texture_rect(tex,Rect2(10,-17,24,20),false)
 	draw_set_transform(Vector2.ZERO)
+	if is_napping:
+		for i in range(2):
+			var t_z := fmod(_hop_phase * 0.08 + float(i) * 0.5, 1.0)
+			var zx := (5.0 if not mirror else -9.0) + sin(t_z * TAU) * 2.5 + float(i) * 2.5
+			var zy := -18.0 - t_z * 16.0
+			var za := clampf(sin(t_z * PI) * 1.15, 0.0, 0.9)
+			draw_string(ThemeDB.fallback_font, Vector2(zx, zy), "z" if i == 0 else "Z", HORIZONTAL_ALIGNMENT_LEFT, -1, 9 if i == 0 else 11, Color(1.0, 0.95, 0.7, za))
 	if state=="windup":
 		draw_line(Vector2.ZERO,strike*100,Color("#ff6738b9"),2)
 	if state=="stunned":

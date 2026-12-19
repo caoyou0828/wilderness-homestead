@@ -1,0 +1,15 @@
+# <type>(<optional-scope>): <一行简明扼要说明本次提交具体做了什么>
+#
+# 常用 type 类型前缀（注意使用英文半角冒号 + 一个空格 ": "）：
+#   feat:     新增玩法或功能       例: feat: add bamboo fish trap
+#   fix:      修复 Bug 或异常      例: fix: prevent bat from freezing at chunk edge
+#   docs:     文档与注释整理       例: docs: add team git workflow guide
+#   refactor: 重构代码（不改行为） 例: refactor: split animal art generator modules
+#   perf:     性能与内存优化       例: perf: cache visible workshop recipe rows
+#   test:     新增或调整测试用例   例: test: add save backup rotation check
+#   ci:       CI/CD 工作流配置     例: ci: trigger headless tests on develop
+#   chore:    零碎勘误、配置与杂项 例: chore(release): bump version to 0.6.0
+#
+# 注意：
+#   1. 不要在开头写版本号（如 v0.5.6: xxx），版本号请仅在 main 发版时用 git tag v0.5.6
+#   2. 如需补充详细背景或多点改动，请在首行下方空一行后再分段填写

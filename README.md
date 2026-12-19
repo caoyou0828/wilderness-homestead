@@ -14,6 +14,7 @@
 
 ## 目录结构
 
+- [团队协作与 Git 规范](./CONTRIBUTING.md)　分支策略（`main` / `develop` / `feat/*`）、Commit Message 规范与发版打 Tag 流程。
 - [操作与存档指南](./game/README.md)　查看配方搜索、收藏、缩放和历史备份的用法。
 - [模块维护指南](./docs/模块维护指南.md)　按功能定位脚本，了解 JSON 配方、存档和界面更新流程。
 - [`game/`](./game/)：Godot 4 游戏工程根目录（含 `project.godot`、GDScript 源码、Shader、JSON 数据配置表与无头回归测试套件 `tests/`）
@@ -32,13 +33,13 @@
 1. 使用 **Godot Engine 4.8** 打开并导入 `game/project.godot`。
 2. 按 **`F5`** 直接运行游戏（详细操作按键见 [`game/README.md`](./game/README.md)）。
 
-## GitHub 云端自动构建与发布（无需本地打包）
+## 团队协作与 GitHub 云端自动构建发布
 
-本仓库已配置 **GitHub Actions** 自动化流水线：
+多人协作请遵循 **[团队协作与 Git 规范](./CONTRIBUTING.md)**（首次克隆后请先运行 `.\tools\setup_git.ps1` 启用本地防呆钩子）：
 
-1. 推送到 `main`、提交 Pull Request，或在 **Actions → Windows x64 Build** 手动运行工作流。流水线运行 6 套无头回归测试，随后导出 Windows x64 免安装包，并在 Windows 运行器上解压和验证启动。
-2. 构建成功后，从该次运行的 **Artifacts** 下载 `Homestead-0.1.0-Windows-x64`。解开 GitHub 下载的外层压缩包，再解压里面的 `Homestead-0.1.0-Windows-x64.zip`，双击 `Homestead/Homestead.exe` 即可游玩。包名随 `game/project.godot` 中的版本号更新。
-3. 正式发版时推送与工程版本一致的标签，例如 `v0.1.0`。全部检查通过后，工作流会将同一个免安装 ZIP 上传到 **Releases**。
+1. **日常开发流程（禁止直接 push 到 `main`）**：从 `develop` 切出功能或修复分支（如 `feat/xxx`、`fix/xxx`），按约定式提交规范（`feat: ...`、`fix: ...`、`docs: ...`、`refactor: ...`、`chore: ...`）提交后，向 **`develop`** 发起 Pull Request。流水线会自动校验分支流向与 Commit 规范、运行无头回归测试，并导出 Windows x64 免安装包进行启动验证。
+2. **下载测试构建**：构建成功后，可从该次 Actions 运行的 **Artifacts** 下载 `Homestead-<版本号>-Windows-x64`，解压其中的 `Homestead-<版本号>-Windows-x64.zip` 后双击 `Homestead/Homestead.exe` 即可游玩。
+3. **正式发版与打 Tag**：当 `develop` 版本稳定后，更新 `game/project.godot` 版本号与 `CHANGELOG.md`，通过 PR 将 `develop`（或 `release/*`）合并至 **`main`**，再在 `main` 上推送语义化版本标签（例如 `git tag -a v0.6.1 -m "Release v0.6.1" && git push origin v0.6.1`）。全部检查通过后，工作流会自动将该免安装 ZIP 发布到 **GitHub Releases**。
 
 ## 网页游玩（GitHub Pages 纯静态免服务器部署）
 

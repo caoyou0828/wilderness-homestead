@@ -1,0 +1,111 @@
+#!/usr/bin/env sh
+# Commit Message 格式校验钩子（Conventional Commits 约定式提交）
+
+msg_file="$1"
+first_line="$(grep -v '^[[:space:]]*#' "$msg_file" | sed '/^[[:space:]]*$/d' | head -n 1 | tr -d '\r')"
+
+if [ -z "$first_line" ]; then
+	echo "[Commit 规范拦截] Commit message 不能为空。" >&2
+	exit 1
+fi
+
+# 放行 Git 自动生成的 Merge / Revert 提交
+case "$first_line" in
+	Merge\ *|Revert\ \"*\")
+		exit 0
+		;;
+esac
+
+# 1. 拦截把版本号写在 Commit 开头的旧习惯（如 v0.5.5: ... 或 0.5.5: ...）
+if printf '%s\n' "$first_line" | grep -Eq '^[vV]?[0-9]+\.[0-9]+(\.[0-9]+)?([[:space:]:：-]|$)'; then
+	cat >&2 <<EOF
+====================================================================
+[Commit 规范拦截] 请不要在 Commit Message 开头写版本号！
+当前提交: $first_line
+--------------------------------------------------------------------
+版本号（如 v0.5.6）应使用 Git Tag 打在正式发布节点上：
+  git tag -a v0.5.6 -m "Release v0.5.6"
+
+本次提交请按实际改动使用类型前缀，例如：
+  feat: add automatic fish trap
+  fix: prevent wild bat from freezing at chunk border
+  chore(release): bump version to 0.5.6
+====================================================================
+EOF
+	exit 1
+fi
+
+# 2. 拦截中文全角冒号（如 feat：xxx）
+if printf '%s\n' "$first_line" | grep -Eq '^(feat|fix|docs|refactor|perf|style|test|build|ci|chore|revert)(\([a-zA-Z0-9_./-]+\))?!?[[:space:]]*：'; then
+	cat >&2 <<EOF
+====================================================================
+[Commit 规范拦截] 检测到中文全角冒号 "："！
+当前提交: $first_line
+--------------------------------------------------------------------
+请改用【英文半角冒号 + 一个空格】（": "），例如：
+  feat: 新增鱼篓自动捕鱼功能
+  fix: 修复幽影蝠在区块边缘停滞的问题
+====================================================================
+EOF
+	exit 1
+fi
+
+# 3. 校验标准 Conventional Commits 格式：<type>[optional (scope)]: <summary>
+if ! printf '%s\n' "$first_line" | grep -Eq '^(feat|fix|docs|refactor|perf|style|test|build|ci|chore|revert)(\([a-zA-Z0-9_./-]+\))?!?: [^[:space:]].+'; then
+	cat >&2 <<EOF
+====================================================================
+[Commit 规范拦截] Commit Message 格式不符合团队约定！
+当前提交: $first_line
+--------------------------------------------------------------------
+标准格式（一行简明写清本次做了什么，注意英文冒号后留一个空格）：
+  <类型>: <简明改动说明>
+  或
+  <类型>(<模块>): <简明改动说明>
+
+常用类型前缀：
+  feat:     新增功能（如 feat: add automatic fish trap）
+  fix:      修复 Bug（如 fix: fix cat stuck near barn obstacle）
+  docs:     文档增改（如 docs: update pasture manual）
+  refactor: 代码重构，不改功能（如 refactor: split animal sprite generator）
+  perf:     性能优化（如 perf: reuse unchanged inventory slots）
+  test:     新增或修改回归测试（如 test: add mount summon check）
+  ci:       GitHub Actions 流水线修改（如 ci: run tests on develop branch）
+  chore:    构建配置、美术生成或零碎勘误（如 chore: redraw base ore icons）
+====================================================================
+EOF
+	exit 1
+fi
+
+# 4. 拦截过于敷衍的无意义描述（如 "fix: bug"、"chore: update"、"feat: 111"）
+summary="$(printf '%s\n' "$first_line" | sed -E 's/^[a-z]+(\([^)]+\))?!?:[[:space:]]*//')"
+lower_summary="$(printf '%s' "$summary" | tr '[:upper:]' '[:lower:]')"
+case "$lower_summary" in
+	update|fix|bug|bugfix|wip|test|temp|tmp|.|..|...|1|11|111|修改|更新|修复|测试)
+		cat >&2 <<EOF
+====================================================================
+[Commit 规范拦截] 提交说明过于笼统: "$summary"
+--------------------------------------------------------------------
+请具体写清楚本次 Commit 做了什么，方便协作者看懂历史记录。
+示例：
+  ✗ fix: bug
+  ✓ fix: repair knockback distance overflow when hit by wild boar
+====================================================================
+EOF
+		exit 1
+		;;
+esac
+
+# 5. 首行长度建议不超过 100 字符
+char_count="$(printf '%s' "$first_line" | wc -m | tr -d ' ')"
+if [ "$char_count" -gt 100 ]; then
+	cat >&2 <<EOF
+====================================================================
+[Commit 规范拦截] 首行简介过长（当前 ${char_count} 字符，上限 100 字符）。
+--------------------------------------------------------------------
+第一行请只写核心简介；如需补充多条细节，请空一行后写在正文中。
+====================================================================
+EOF
+	exit 1
+fi
+
+exit 0

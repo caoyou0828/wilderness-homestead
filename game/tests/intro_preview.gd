@@ -1,6 +1,6 @@
 extends SceneTree
 ## Run with Godot --path game --script res://tests/intro_preview.gd --fixed-fps 60
-## Captures real in-engine screenshots of the updated title screen and all 4 opening story cards.
+## Captures real in-engine Godot screenshots of the 27-shot prologue player.
 var folder := "res://../docs/intro-preview/"
 
 func _initialize() -> void:
@@ -22,18 +22,14 @@ func run() -> void:
 	root.size = Vector2i(1280, 720)
 	root.get_node("SfxManager").muted = true
 
-	await wait_frames(4)
-	shoot("title_menu")
-
 	var intro = game.intro_cards
 	game.title_screen.visible = false
 	intro.play(Callable(), false)
-	for i in range(4):
-		intro._show_card(i, false)
-		# 快进到插画淡入完成且文案完整显示的稳定帧
-		for _t in range(45):
-			intro._process(0.05)
+	for shot_idx in [5, 17, 19, 20, 24, 25]:
+		intro._show_card(shot_idx, false)
+		for _t in range(40):
+			intro._process(0.04)
 		await wait_frames(3)
-		shoot("card_%d" % (i + 1))
+		shoot("shot_%02d_ingame" % (shot_idx + 1))
 
 	quit(0)
