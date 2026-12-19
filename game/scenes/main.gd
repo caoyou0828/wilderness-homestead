@@ -63,7 +63,7 @@ func _ready() -> void:
 	title_screen.replay_intro_requested.connect(_on_replay_intro_from_title)
 	ui_layer.attach(title_screen, Vector2(820, 592))
 
-	ui_layer.attach(intro_cards, Vector2(920, 660))
+	ui_layer.attach(intro_cards, Vector2(900, 684))
 	ui_layer.attach(transition, Vector2(750, 440))
 	ui_layer.attach(mount_picker, Vector2(560, 520))
 
