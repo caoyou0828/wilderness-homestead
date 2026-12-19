@@ -1,0 +1,45 @@
+#!/usr/bin/env sh
+# 本地提交分支保护钩子：防止误在 main 或 develop 上直接改代码提交
+
+branch="$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
+git_dir="$(git rev-parse --git-dir 2>/dev/null || echo ".git")"
+
+if [ "$branch" = "main" ]; then
+	cat >&2 <<'EOF'
+====================================================================
+[Git 规范拦截] 禁止直接在 main 分支上提交代码！
+--------------------------------------------------------------------
+main 分支仅用于生产环境与正式版本发布（通过 develop 发起 PR 合并）。
+
+你的修改不会丢失，请按以下步骤切到开发分支再提交：
+  1. 如果是要开发新功能/修 Bug（推荐从 develop 切出临时分支）：
+     git checkout -b feat/你的功能名 develop
+     （或 fix/问题名、docs/文档名、refactor/模块名、chore/事项名）
+  2. 然后重新执行 git commit
+====================================================================
+EOF
+	exit 1
+fi
+
+if [ "$branch" = "develop" ] && [ ! -f "$git_dir/MERGE_HEAD" ]; then
+	cat >&2 <<'EOF'
+====================================================================
+[Git 规范拦截] 请勿直接在 develop 分支上直接提交散碎改动！
+--------------------------------------------------------------------
+develop 是团队开发集成分支，日常开发请按功能切出临时分支：
+
+你当前暂存的修改不会丢失，直接运行下面任意一条即可带着修改切过去：
+  - 新增功能：git checkout -b feat/功能简称
+  - 修复问题：git checkout -b fix/问题简称
+  - 文档整理：git checkout -b docs/文档简称
+  - 代码重构：git checkout -b refactor/模块简称
+  - 杂项配置：git checkout -b chore/事项简称
+
+切好分支后再次执行 git commit 即可。
+（注：本地执行 git merge 合并分支到 develop 不受影响；极特殊情况可加 --no-verify 绕过）
+====================================================================
+EOF
+	exit 1
+fi
+
+exit 0

@@ -1,0 +1,105 @@
+name: PR & Commit Convention Check
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+    branches:
+      - main
+      - develop
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  convention-check:
+    name: Validate Branch Flow & Commit Messages
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BASE_REF: ${{ github.base_ref }}
+      HEAD_REF: ${{ github.head_ref }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      PR_TITLE: ${{ github.event.pull_request.title }}
+    steps:
+      - name: Check Branch Flow Rules
+        run: |
+          echo "Checking PR branch flow: ${HEAD_REF} -> ${BASE_REF}"
+
+          if [[ "$BASE_REF" == "main" ]]; then
+            if [[ "$HEAD_REF" != "develop" && ! "$HEAD_REF" =~ ^(release|hotfix)/.+ ]]; then
+              echo "::error::禁止将开发分支 '${HEAD_REF}' 直接合并到 'main'！请在页面右上角点击 Edit 将目标分支（base）改为 'develop'。'main' 仅接收来自 'develop'、'release/*' 或 'hotfix/*' 的版本发布合并。"
+              exit 1
+            fi
+          fi
+
+          if [[ "$BASE_REF" == "develop" ]]; then
+            if [[ "$HEAD_REF" != "main" && ! "$HEAD_REF" =~ ^(feat|fix|docs|refactor|perf|style|test|build|ci|chore|hotfix)/[a-z0-9._-]+$ ]]; then
+              echo "::warning::建议功能/修复分支采用 '<类型>/<简短英文名>' 命名（如 feat/fish-trap、fix/bat-wander、docs/pasture-guide），当前分支名为 '${HEAD_REF}'。"
+            fi
+          fi
+
+      - name: Validate PR Title & Commit Messages
+        run: |
+          validate_subject() {
+            local label="$1"
+            local line="$2"
+            line="${line%$'\r'}"
+
+            if [[ "$line" =~ ^Merge\  || "$line" =~ ^Revert\ \" ]]; then
+              return 0
+            fi
+
+            # Release PR title from develop -> main allows "Release vX.Y.Z" or Conventional Commits
+            if [[ "$BASE_REF" == "main" && "$label" == "PR 标题" && "$line" =~ ^(Release\ v[0-9]+\.[0-9]+\.[0-9]+|chore(\(release\))?:\ .+) ]]; then
+              return 0
+            fi
+
+            if [[ "$line" =~ ^[vV]?[0-9]+\.[0-9]+(\.[0-9]+)?([[:space:]:：-]|$) ]]; then
+              echo "::error::${label} '${line}' 请不要以版本号开头（版本号仅用于发版时的 Git Tag，如 v0.6.0）。请改用 'feat: ...' / 'fix: ...' / 'chore(release): ...'。"
+              return 1
+            fi
+
+            if [[ "$line" =~ ^(feat|fix|docs|refactor|perf|style|test|build|ci|chore|revert)(\([a-zA-Z0-9_./-]+\))?!?[[:space:]]*： ]]; then
+              echo "::error::${label} '${line}' 使用了中文全角冒号 '：'，请改为英文半角冒号加空格 ': '（例如 'feat: ...'）。"
+              return 1
+            fi
+
+            if [[ ! "$line" =~ ^(feat|fix|docs|refactor|perf|style|test|build|ci|chore|revert)(\([a-zA-Z0-9_./-]+\))?!?:[[:space:]][^[:space:]].+ ]]; then
+              echo "::error::${label} '${line}' 不符合约定式提交规范！格式应为 '<type>: <简明改动说明>'（如 'feat: add fishing trap'、'fix: prevent bat freeze'、'docs: ...'、'refactor: ...'、'chore: ...'）。"
+              return 1
+            fi
+
+            local summary
+            summary="$(printf '%s' "$line" | sed -E 's/^[a-z]+(\([^)]+\))?!?:[[:space:]]*//')"
+            local lower="${summary,,}"
+            case "$lower" in
+              update|fix|bug|bugfix|wip|test|temp|tmp|.|..|...|1|11|111|修改|更新|修复|测试)
+                echo "::error::${label} '${line}' 描述过于笼统，请具体说明本次改动做了什么。"
+                return 1
+                ;;
+            esac
+
+            return 0
+          }
+
+          failed=0
+
+          echo "Validating PR title: ${PR_TITLE}"
+          if ! validate_subject "PR 标题" "$PR_TITLE"; then
+            failed=1
+          fi
+
+          echo "Validating commits in PR #${PR_NUMBER}..."
+          while IFS= read -r sha_and_msg; do
+            [[ -z "$sha_and_msg" ]] && continue
+            sha="${sha_and_msg%%$'\t'*}"
+            subject="${sha_and_msg#*$'\t'}"
+            echo "  - ${sha:0:7}: ${subject}"
+            if ! validate_subject "Commit (${sha:0:7})" "$subject"; then
+              failed=1
+            fi
+          done < <(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/commits" --jq '.[] | [.sha, (.commit.message | split("\n")[0])] | @tsv')
+
+          exit "$failed"
