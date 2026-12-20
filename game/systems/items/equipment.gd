@@ -148,6 +148,8 @@ func get_active_buffs_text() -> String:
 	return " | ".join(tags)
 
 func damage_tool_in_slot(slot_idx: int, amount: int = 1) -> void:
+	if DevMode.is_infinite_durability():
+		return
 	if slot_idx < 0 or slot_idx >= bag.inventory.size():
 		return
 	var slot = bag.inventory[slot_idx]

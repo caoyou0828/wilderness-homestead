@@ -57,7 +57,7 @@ func run() -> void:
 func fresh(day: int) -> void:
 	gm.reset_player_state()
 	tm.load_state({"day":day,"weather":"sunny","time_of_day":0.25})
-	world.start_world(12345,{})
+	world.start_world(12345,{"world":{"landscape_version":2}}) # 固定山谷坐标的场景
 
 func clear_tile(x: int, y: int, till := false) -> void:
 	var sp = world._split_tile(x,y)
@@ -307,7 +307,7 @@ func inventory() -> void:
 	for i in 4:
 		if gm.inventory[i].get("quality",0)==3:
 			var before: int = gm.gold
-			game.container_shop_modal._sell_inventory_slot(i,false)
+			gm.economy.sell(i,false)
 			check(gm.gold-before==46,"stall premium")
 			gm.transfer_slot_to_array(gm.inventory,i,gm.shipping_bin,true)
 	reload_memory()

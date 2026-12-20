@@ -1,5 +1,8 @@
 extends Node2D
 
+const MountPainter := preload("res://scenes/entities/mount_painter.gd")
+const AnimalPainter := preload("res://scenes/entities/animal_motion_painter.gd")
+
 var farm
 var data: Dictionary
 var target := Vector2.ZERO
@@ -16,6 +19,11 @@ var _stuck_time := 0.0
 var _rest_spot := Vector2.ZERO
 var _rest_home := Vector2(-99999.0, -99999.0)
 var _walk_cycle := 0.0
+var _move_blend := 0.0
+var _run_blend := 0.0
+var _turn_cd := 0.0
+var _last_mirror := false
+var _flip_squeeze := 1.0
 var graze_timer := 0.0
 var nap_timer := 0.0
 var _crumb_cd := 0.0
@@ -30,6 +38,8 @@ func setup(owner_farm, pet: Dictionary, start: Vector2) -> void:
 	_rest_home = start
 
 func _is_point_walkable(pos: Vector2) -> bool:
+	if not farm.w.in_interior and farm.w.generator.in_fog(pos):
+		return false
 	if data.id == "owl":
 		return true
 	var t: Vector2i = farm.w.world_to_tile(pos)
@@ -220,7 +230,7 @@ func _process(delta: float) -> void:
 		if state == "PARKED" and graze_timer > 0.0 and _crumb_cd <= 0.0 and data.id != "falcon":
 			if farm.w.player != null and global_position.distance_to(farm.w.player.global_position) < 260.0:
 				_crumb_cd = randf_range(1.0, 1.7)
-				farm.w.spawn_hit_particles(global_position + Vector2(-11.0 if mirror else 11.0, -3.0), Color("#7cb342"), 2)
+				farm.w.spawn_hit_particles(global_position + Vector2(-22.0 if mirror else 22.0, -3.0), Color("#7cb342"), 2)
 		queue_redraw()
 		return
 
@@ -231,7 +241,9 @@ func _process(delta: float) -> void:
 		global_position = global_position.lerp(aim, minf(1.0, delta * 6.5))
 		_stuck_time = 0.0
 	elif dist > 5.0:
-		mirror = step.x < 0
+		if absf(step.x) > 1.5 and _turn_cd <= 0.0:
+			mirror = step.x < 0
+			_turn_cd = 0.14
 		var speed := 27.0
 		if helper:
 			if data.id == "cat":
@@ -260,11 +272,22 @@ func _process(delta: float) -> void:
 		walking = owl_follow
 		_stuck_time = 0.0
 
+	var fdt := minf(delta, 0.05)
+	_turn_cd = maxf(0.0, _turn_cd - fdt)
+	var is_running: bool = walking and (state == "SUMMON_RUN" or fetch_target != null or (helper and data.mode == "follow" and dist > 72.0))
+	_run_blend = lerpf(_run_blend, 1.0 if is_running else 0.0, 1.0 - exp(-(10.0 if is_running else 7.0) * fdt))
 	if walking:
 		graze_timer = 0.0
 		nap_timer = 0.0
-		_walk_cycle += delta * (9.5 if (helper and data.id != "cat") else 6.8)
-	elif graze_timer > 0.0 and state != "SLEEP" and _crumb_cd <= 0.0 and data.id not in ["cat", "dog", "owl", "falcon"]:
+		_walk_cycle += delta * lerpf(6.8, 13.5, _run_blend)
+	elif state != "SLEEP":
+		_walk_cycle += delta * 2.0
+	_move_blend = lerpf(_move_blend, 1.0 if walking else 0.0, 1.0 - exp(-(12.0 if walking else 9.0) * fdt))
+	if mirror != _last_mirror:
+		_flip_squeeze = 0.74
+		_last_mirror = mirror
+	_flip_squeeze = lerpf(_flip_squeeze, 1.0, 1.0 - exp(-22.0 * fdt))
+	if not walking and graze_timer > 0.0 and state != "SLEEP" and _crumb_cd <= 0.0 and data.id not in ["cat", "dog", "owl", "falcon"]:
 		if farm.w.player != null and global_position.distance_to(farm.w.player.global_position) < 260.0:
 			_crumb_cd = randf_range(0.95, 1.65)
 			var crumb_col := Color("#f4d06f") if data.id in ["hen", "silkie", "duck", "goose"] else Color("#7cb342")
@@ -288,7 +311,7 @@ func assist() -> void:
 	var owl: bool = data.id == "owl"
 	var busy_combat := false
 	for mob in get_tree().get_nodes_in_group("creatures"):
-		if not mob.visible or mob.is_queued_for_deletion() or mob.global_position.distance_to(target) > 340:
+		if not mob.is_visible_in_tree() or mob.is_queued_for_deletion() or mob.global_position.distance_to(target) > 340:
 			continue
 		var hostile: bool = mob.behavior in ["hostile", "boar", "slime"] or mob._provoked
 		if owl and hostile and (TimeManager.is_night() or data.mode == "follow"):
@@ -343,46 +366,36 @@ func _draw() -> void:
 	var scale_by := 0.6 if data.age < 3 else 1.0
 	var is_sleeping: bool = (state == "SLEEP" and not walking) or (nap_timer > 0.0 and not walking)
 	var is_grazing: bool = (not is_sleeping) and (not walking) and graze_timer > 0.0
-	var frame := 0
-	if is_sleeping:
-		frame = 3
-	elif is_grazing:
-		frame = 2
-	elif walking:
-		frame = int(_walk_cycle) % 2
-	var tex: Texture2D = ArtDB.animals.get(data.id + str(frame), ArtDB.animals[data.id + "0"])
-	if data.id != "owl" or data.mode != "follow":
-		draw_set_transform(Vector2.ZERO, 0, Vector2(1, 0.35))
-		draw_circle(Vector2.ZERO, (11.5 if is_sleeping else 10.0) * scale_by, Color("#311e3544"))
-	var draw_y := -36.0
-	if state == "SUMMON_RUN" and data.id == "falcon":
-		draw_y = -48.0
-	var offset_y := 0.0
-	var tilt := 0.0
-	var sx := scale_by
-	var sy := scale_by
-	var dir_sign := -1.0 if mirror else 1.0
-	if is_sleeping:
-		var breath := sin(phase * 2.1)
-		sx = scale_by * (1.0 + breath * 0.032)
-		sy = scale_by * (1.0 - breath * 0.032)
-		offset_y = 2.0 * scale_by
-	elif is_grazing:
-		var chew := sin(phase * 8.0)
-		offset_y = chew * 0.65
-		tilt = (0.025 + chew * 0.025) * dir_sign
-	elif walking:
-		if data.id in ["owl", "falcon"]:
-			offset_y = sin(_walk_cycle * PI) * 2.2
-		else:
-			offset_y = -absf(sin(_walk_cycle * PI)) * 1.9
-			tilt = sin(_walk_cycle * PI) * 0.045 * dir_sign
+	var is_adult_mount: bool = data.id in ["horse", "ox", "falcon"] and int(data.get("age", 3)) >= 3
+	if is_adult_mount:
+		var summon_run: bool = (state == "SUMMON_RUN")
+		var mount_alt: float = (18.0 + sin(_walk_cycle * PI) * 4.0) if (summon_run and data.id == "falcon") else 0.0
+		var mount_phase: float = _walk_cycle * PI if walking else phase * 2.2
+		MountPainter.draw_world_mount(
+			self,
+			String(data.id),
+			mirror,
+			mount_phase,
+			walking,
+			summon_run,
+			is_grazing,
+			is_sleeping,
+			bool(data.get("saddle", false)),
+			String(data.get("gear", "")),
+			mount_alt,
+			Color.WHITE
+		)
 	else:
-		var idle_b := sin(phase * 2.5)
-		sy = scale_by * (1.0 + idle_b * 0.014)
-	draw_set_transform(Vector2(0.0, offset_y), tilt, Vector2(-sx if mirror else sx, sy))
-	draw_texture(tex, Vector2(-24, draw_y))
-	draw_set_transform(Vector2.ZERO)
+		if data.id != "owl" or data.mode != "follow":
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.35))
+			draw_circle(Vector2.ZERO, (11.5 if is_sleeping else 10.0) * scale_by, Color("#311e3544"))
+		var base_y := -12.0 if (state == "SUMMON_RUN" and data.id == "falcon") else 0.0
+		var sx := scale_by * _flip_squeeze
+		var sy := scale_by
+		draw_set_transform(Vector2(0.0, base_y), 0.0, Vector2(-sx if mirror else sx, sy))
+		var anim_phase := phase * 2.2 if (is_sleeping or is_grazing) else _walk_cycle
+		AnimalPainter.draw_animal(self, String(data.id), anim_phase, _move_blend, _run_blend, is_sleeping, is_grazing, Color.WHITE)
+		draw_set_transform(Vector2.ZERO)
 	var symbol := ""
 	if data.state == "TAMING":
 		symbol = "%d%%" % int(100 * data.progress / data.days)
@@ -390,13 +403,14 @@ func _draw() -> void:
 		symbol = "+"
 	if state == "SUMMON_RUN":
 		symbol = "!"
+	var label_y := -46.0 if is_adult_mount else -30.0
 	if symbol != "":
-		draw_string(ThemeDB.fallback_font, Vector2(-5, -30), symbol, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#fff1b1"))
+		draw_string(ThemeDB.fallback_font, Vector2(-5, label_y), symbol, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#fff1b1"))
 	elif is_sleeping:
 		for i in range(2):
 			var t_z := fmod(phase * 0.55 + float(i) * 0.5, 1.0)
 			var zx := (5.0 if not mirror else -9.0) + sin(t_z * TAU) * 2.5 + float(i) * 2.5
-			var zy := -18.0 - t_z * 16.0
+			var zy := (-24.0 if is_adult_mount else -18.0) - t_z * 16.0
 			var za := clampf(sin(t_z * PI) * 1.15, 0.0, 0.92)
 			var z_glyph := "z" if i == 0 else "Z"
 			var z_size := 9 if i == 0 else 11

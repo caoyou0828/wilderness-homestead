@@ -14,6 +14,8 @@ var almanac := preload("res://scenes/ui/crop_almanac.gd").new()
 var intro_cards := preload("res://scenes/ui/intro_cards.gd").new()
 var transition := preload("res://scenes/ui/transition_overlay.gd").new()
 var mount_picker := preload("res://scenes/ui/mount_picker.gd").new()
+var dev_hud := preload("res://scenes/ui/dev_hud_strip.gd").new()
+var dev_panel := preload("res://scenes/ui/dev_panel.gd").new()
 
 const R_HOLD_THRESHOLD := 0.35
 var _r_down := false
@@ -63,9 +65,12 @@ func _ready() -> void:
 	title_screen.replay_intro_requested.connect(_on_replay_intro_from_title)
 	ui_layer.attach(title_screen, Vector2(820, 592))
 
-	ui_layer.attach(intro_cards, Vector2(900, 684))
+	ui_layer.attach(intro_cards, Vector2(980, 688))
 	ui_layer.attach(transition, Vector2(750, 440))
 	ui_layer.attach(mount_picker, Vector2(560, 520))
+	ui_layer.attach(dev_hud, Vector2(940, 520))
+	ui_layer.attach(dev_panel, Vector2(780, 560))
+	DevMode.panel_toggle_requested.connect(_toggle_dev_panel)
 
 	EventBus.open_chest_requested.connect(func(cdata: Dictionary):
 		_close_all_modals()
@@ -160,9 +165,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if inv_modal.visible and inv_modal.catalog.editing() and event is InputEventKey:
 		return
+	if dev_panel.is_editing_search() and event is InputEventKey:
+		if event.pressed and not event.echo and (event.keycode == KEY_F1 or event.keycode == KEY_ESCAPE):
+			SfxManager.play("ui_click")
+			dev_panel.close_modal()
+			get_viewport().set_input_as_handled()
+		return
 	if transition != null and transition.is_active():
 		return
 	if intro_cards != null and intro_cards.is_active():
+		return
+
+	if event.is_action_pressed("toggle_dev_panel"):
+		if DevMode.enabled:
+			SfxManager.play("ui_click")
+			_toggle_dev_panel()
+			get_viewport().set_input_as_handled()
 		return
 
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -230,21 +248,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if event.is_action_pressed("debug_speed"):
-		if TimeManager.speed_multiplier < 2.0:
-			TimeManager.speed_multiplier = 5.0
-		elif TimeManager.speed_multiplier < 10.0:
-			TimeManager.speed_multiplier = 15.0
-		else:
-			TimeManager.speed_multiplier = 1.0
-		EventBus.toast_requested.emit("时间流逝速度已切换为 %.0fx" % TimeManager.speed_multiplier, Color("#80deea"))
+		if not DevMode.enabled:
+			return
+		DevMode.cycle_time_speed()
 		hud.refresh_all()
+		get_viewport().set_input_as_handled()
 		return
 
 	if event.is_action_pressed("debug_next_day"):
+		if not DevMode.enabled:
+			return
 		if almanac.visible or cookbook.visible or pasture.visible:
 			_close_all_modals()
-		TimeManager.advance_to_next_morning(false)
+		DevMode.skip_days(1)
 		hud.refresh_all()
+		get_viewport().set_input_as_handled()
 		return
 
 	if event.is_action_pressed("toggle_inventory"):
@@ -269,7 +287,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event.is_action_pressed("pause_menu"):
 		SfxManager.play("ui_click")
-		if almanac.visible:
+		if dev_panel.visible:
+			dev_panel.close_modal()
+		elif almanac.visible:
 			almanac.close_modal()
 		elif cookbook.visible:
 			cookbook.close_modal()
@@ -280,13 +300,27 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 
+func _toggle_dev_panel() -> void:
+	if not DevMode.enabled or not GameManager.in_game:
+		return
+	if transition != null and transition.is_active():
+		return
+	if intro_cards != null and intro_cards.is_active():
+		return
+	if dev_panel.visible:
+		dev_panel.close_modal()
+	else:
+		_close_all_modals()
+		dev_panel.open_modal()
+
 func _is_any_modal_open() -> bool:
-	return inv_modal.visible or container_shop_modal.visible or map_pause_modal.visible or almanac.visible or cookbook.visible or pasture.visible or mount_picker.visible or (transition != null and transition._dialog_open)
+	return dev_panel.visible or inv_modal.visible or container_shop_modal.visible or map_pause_modal.visible or almanac.visible or cookbook.visible or pasture.visible or mount_picker.visible or (transition != null and transition._dialog_open)
 
 func _close_all_modals() -> void:
 	_reset_r_hold()
 	if transition != null:
 		transition.cancel_dialog()
+	dev_panel.close_modal()
 	mount_picker.close_modal()
 	pasture.close_modal()
 	cookbook.close_modal()
@@ -323,6 +357,7 @@ func _on_start_new_game(seed_val: int, save_slot: int) -> void:
 		TimeManager.paused = false
 		GameManager.ui_modal_open = false
 		hud.refresh_all()
+		dev_hud.refresh_visibility()
 		EventBus.toast_requested.emit("欢迎来到翠汐初岛！先捡取身旁的树枝碎石，按 Tab 手搓工具，入夜前记得点亮篝火。", Color("#ffe082"))
 	, false)
 
@@ -367,6 +402,7 @@ func _on_load_game(save_slot: int, copy: int = 0) -> void:
 
 	world.start_world(seed_val, data)
 	hud.refresh_all()
+	dev_hud.refresh_visibility()
 	var source := "槽位 %d" % save_slot
 	if SaveManager.loaded_backup > 0:
 		source += " 的备份 %d" % SaveManager.loaded_backup
@@ -378,5 +414,6 @@ func _return_to_title() -> void:
 	TimeManager.paused = true
 	world.visible = false
 	hud.visible = false
+	dev_hud.refresh_visibility()
 	title_screen.refresh_slots()
 	title_screen.visible = true

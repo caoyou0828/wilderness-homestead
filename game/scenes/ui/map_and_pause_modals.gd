@@ -103,13 +103,16 @@ func _build_map_panel() -> void:
 	hbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vbox.add_child(hbox)
 
+	var world: MainWorld = GameManager.world_node
+	var gen := world.generator
 	var map_canvas := Control.new()
 	map_canvas.custom_minimum_size = Vector2(384, 384)
+	map_canvas.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	map_canvas.draw.connect(func(): _draw_full_map(map_canvas))
 	map_canvas.gui_input.connect(func(ev: InputEvent):
 		if ev is InputEventMouseButton and ev.pressed:
-			var tx := clampi(int(ev.position.x / 2.0), 0, WorldGenerator.WORLD_TILES_X - 1)
-			var ty := clampi(int(ev.position.y / 2.0), 0, WorldGenerator.WORLD_TILES_Y - 1)
+			var tx := clampi(int(ev.position.x * gen.size / map_canvas.size.x), 0, gen.size-1)
+			var ty := clampi(int(ev.position.y * gen.size / map_canvas.size.y), 0, gen.size-1)
 			if ev.button_index == MOUSE_BUTTON_LEFT:
 				GameManager.add_or_cycle_map_marker(tx, ty)
 			elif ev.button_index == MOUSE_BUTTON_RIGHT:
@@ -129,14 +132,16 @@ func _build_map_panel() -> void:
 	legend.add_child(lg_title)
 
 	var items := [
-		[Color("#6dbf4b"), "平地家园（中心安全区）"],
+		[Color("#6dbf4b"), "平地家园（安全区）"],
 		[Color("#a8c94a"), "开阔草原（野兔/麦草/遗迹）"],
 		[Color("#2f7a43"), "密林区（蘑菇/史莱姆/遗迹）"],
-		[Color("#7c7f87"), "采石矿区（铁矿/野猪/遗迹）"],
-		[Color("#2868a8"), "水域 / 海洋边界"],
+		[Color("#7c7f87"), "采石矿区（铜矿/矿洞/遗迹）"],
+		[Color("#2868a8"), "河湖与海洋"],
+		[Color("#f4d493"), "沙滩"],
+		[Color("#b0a4be"), "中央云巅（南麓登山）"],
 		[Color("#ff5252"), "● 你的当前位置"],
 		[Color("#4dd0e1"), "● 营地 / 帐篷复活点"],
-		[Color("#ffd54f"), "● 家园自助货摊"],
+		[Color("#ffd54f"), "● 月影商店"],
 		[Color("#ce93d8"), "⚑ 自定义插旗标点（点击地图添加）"]
 	]
 	for entry in items:
@@ -162,10 +167,15 @@ func _build_map_panel() -> void:
 	)
 	legend.add_child(clear_m_btn)
 
-	var explored_cnt := 0
-	if GameManager.world_node != null:
-		explored_cnt = GameManager.world_node.explored_chunks.size()
-	var total_chunks := WorldGenerator.WORLD_CHUNKS_X * WorldGenerator.WORLD_CHUNKS_Y
+	var explored_cnt := world.explored_chunks.size()
+	var total_chunks := gen.chunk_count * gen.chunk_count
+	# 外海的纯水区块不能抵达，不计入岛屿进度。
+	if gen.island != null:
+		total_chunks = gen.island.land_chunks.size()
+		explored_cnt = 0
+		for c in gen.island.land_chunks:
+			if world.explored_chunks.has("%d,%d" % [c.x,c.y]):
+				explored_cnt += 1
 	var prog_lbl := Label.new()
 	prog_lbl.text = "当前季节：%s 第 %d/%d 天\n已探索区块：%d / %d (%.0f%%)" % [
 		TimeManager.get_season_cn(),
@@ -180,14 +190,15 @@ func _build_map_panel() -> void:
 	legend.add_child(prog_lbl)
 
 func _draw_full_map(canvas: Control) -> void:
-	var scale_px := 2.0
-	canvas.draw_rect(Rect2(Vector2.ZERO, Vector2(384, 384)), Color(0.08, 0.09, 0.11))
-	var world = GameManager.world_node
+	canvas.draw_rect(Rect2(Vector2.ZERO, canvas.size), Color(0.08, 0.09, 0.11))
+	var world: MainWorld = GameManager.world_node
 	if world == null:
 		return
 
-	for cy in range(WorldGenerator.WORLD_CHUNKS_Y):
-		for cx in range(WorldGenerator.WORLD_CHUNKS_X):
+	var gen := world.generator
+	var scale_px := canvas.size.x / gen.size
+	for cy in range(gen.chunk_count):
+		for cx in range(gen.chunk_count):
 			var ckey := "%d,%d" % [cx, cy]
 			if not world.explored_chunks.has(ckey):
 				continue
@@ -206,7 +217,11 @@ func _draw_full_map(canvas: Control) -> void:
 						col = Color(String(ItemDB.get_biome(bid).get("map_color", "#6dbf4b")))
 						if t in ["tilled_dry", "tilled_wet"]:
 							col = Color("#8d5a2b")
-						elif t == "bridge":
+						elif t == "sand":
+							col = Color("#f4d493")
+						elif t == "mountain":
+							col = Color("#b0a4be")
+						elif t in ["bridge","pier"]:
 							col = Color("#ffd680")
 						elif t == "cliff":
 							col = Color("#805241")
@@ -216,6 +231,9 @@ func _draw_full_map(canvas: Control) -> void:
 							col = Color("#d7a167")
 					var px := (cx * WorldGenerator.CHUNK_SIZE + lx) * scale_px
 					var py := (cy * WorldGenerator.CHUNK_SIZE + ly) * scale_px
+					if gen.island != null and t == "water" and biomes[idx] == "ocean":
+						var fog := gen.island.fog.get_pixel(cx*WorldGenerator.CHUNK_SIZE+lx,cy*WorldGenerator.CHUNK_SIZE+ly).r
+						col = col.lerp(Color("#918bbd"), smoothstep(0.25,0.85,fog))
 					canvas.draw_rect(Rect2(Vector2(px, py), Vector2(scale_px, scale_px)), col)
 
 	# 绘制玩家自定义旗帜标点
@@ -230,18 +248,26 @@ func _draw_full_map(canvas: Control) -> void:
 		)
 		canvas.draw_string(font, mp + Vector2(-18, 9), String(m.get("label", "")), HORIZONTAL_ALIGNMENT_CENTER, 36, 9, mcol)
 
-	var total_px := Vector2(WorldGenerator.WORLD_TILES_X * WorldGenerator.TILE_SIZE, WorldGenerator.WORLD_TILES_Y * WorldGenerator.TILE_SIZE)
-	var shop_tile := WorldGenerator.get_center_tile() + Vector2i(7, -3)
+	var total_px := Vector2.ONE * gen.size * WorldGenerator.TILE_SIZE
+	var shop_tile := gen.shop_anchor + Vector2i.ONE
 	canvas.draw_circle(Vector2(shop_tile) * scale_px, 4.5, Color("#ffd54f"))
 
+	var peak := Vector2(world.mountain.trailhead)*scale_px
+	canvas.draw_colored_polygon(PackedVector2Array([peak+Vector2(-8,0),peak+Vector2(0,-14),peak+Vector2(8,0)]),Color("#b5efff"))
+	canvas.draw_string(font,peak+Vector2(-44,13),"中央云巅 · 山门",HORIZONTAL_ALIGNMENT_CENTER,88,11,Color("#dcffff"))
+	for i in world.caves.entrances.size():
+		var door := Vector2(world.caves.entrances[i])*scale_px
+		canvas.draw_circle(door,6,Color("#22172e"))
+		canvas.draw_arc(door,5,PI,TAU,10,Color("#ebbbff"),2)
+		canvas.draw_string(font,door+Vector2(-34,15),world.caves.Layout.NAMES[i],HORIZONTAL_ALIGNMENT_CENTER,68,10,Color("#fff0bf"))
 	if GameManager.player_node != null:
 		var h_uv: Vector2 = GameManager.player_node.respawn_position / total_px
-		var p_uv: Vector2 = GameManager.player_node.global_position / total_px
-		canvas.draw_circle(h_uv * 384.0, 4.8, Color("#4dd0e1"))
-		canvas.draw_circle(p_uv * 384.0, 5.2, Color.WHITE)
-		canvas.draw_circle(p_uv * 384.0, 3.4, Color("#ff5252"))
+		var p_uv: Vector2 = (world.mountain.return_pos if world.mountain.active else world.caves.return_pos if world.caves.active else world.outdoor_return_pos if world.in_interior else GameManager.player_node.global_position) / total_px
+		canvas.draw_circle(h_uv * canvas.size, 4.8, Color("#4dd0e1"))
+		canvas.draw_circle(p_uv * canvas.size, 5.2, Color.WHITE)
+		canvas.draw_circle(p_uv * canvas.size, 3.4, Color("#ff5252"))
 
-	canvas.draw_rect(Rect2(Vector2.ZERO, Vector2(384, 384)), Color(0.58, 0.45, 0.28), false, 2.0)
+	canvas.draw_rect(Rect2(Vector2.ZERO, canvas.size), Color(0.58, 0.45, 0.28), false, 2.0)
 
 func _build_pause_panel() -> void:
 	var panel := PanelContainer.new()
@@ -393,29 +419,17 @@ func _build_pause_save_tab(vbox: VBoxContainer) -> void:
 	)
 	opt_row.add_child(mute_btn)
 
-	var spd_btn := Button.new()
-	spd_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spd_btn.text = "时间倍率：%.0fx [F6]" % TimeManager.speed_multiplier
-	UIHelper.style_button(spd_btn)
-	spd_btn.pressed.connect(func():
-		if TimeManager.speed_multiplier < 2.0:
-			TimeManager.speed_multiplier = 5.0
-		elif TimeManager.speed_multiplier < 10.0:
-			TimeManager.speed_multiplier = 15.0
-		else:
-			TimeManager.speed_multiplier = 1.0
-		_rebuild()
-	)
-	opt_row.add_child(spd_btn)
-
-	var next_day_btn := Button.new()
-	next_day_btn.text = "跳至次日 [F7]"
-	UIHelper.style_button(next_day_btn)
-	next_day_btn.pressed.connect(func():
-		TimeManager.advance_to_next_morning(false)
-		_rebuild()
-	)
-	opt_row.add_child(next_day_btn)
+	if DevMode.enabled:
+		var dev_btn := Button.new()
+		dev_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		dev_btn.text = "打开开发者面板 [F1 / `]"
+		UIHelper.style_button(dev_btn, Color("#1f5f70"), Color("#2c8096"))
+		dev_btn.pressed.connect(func():
+			SfxManager.play("ui_click")
+			close_modal()
+			DevMode.request_toggle_panel()
+		)
+		opt_row.add_child(dev_btn)
 
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -449,6 +463,17 @@ func _build_pause_save_tab(vbox: VBoxContainer) -> void:
 	quit_btn.pressed.connect(_save_and_leave)
 	bottom_actions.add_child(quit_btn)
 
+	if DevMode.is_autosave_disabled():
+		var skip_quit := Button.new()
+		skip_quit.text = "不保存返回"
+		UIHelper.style_button(skip_quit, Color("#40342d"), Color("#57463d"))
+		skip_quit.pressed.connect(func():
+			SfxManager.play("ui_click")
+			close_modal()
+			request_return_to_title.emit()
+		)
+		bottom_actions.add_child(skip_quit)
+
 func _request_save(slot: int) -> void:
 	if SaveManager.has_save(slot):
 		dialog.confirm("覆盖槽位 %d？" % slot,
@@ -467,7 +492,8 @@ func _save_to(slot: int) -> void:
 	_rebuild()
 
 func _save_and_leave() -> void:
-	if not SaveManager.auto_save():
+	var saved := SaveManager.save_game(GameManager.active_save_slot, false) if DevMode.is_autosave_disabled() else SaveManager.auto_save()
+	if not saved:
 		dialog.alert(SaveManager.last_error + "仍在当前游戏中，请重试或另存到其他槽位。")
 		return
 	SfxManager.play("ui_click")
@@ -527,15 +553,17 @@ func _build_pause_controls_tab(vbox: VBoxContainer) -> void:
 		["Shift + 点熔炉", "熔炉一次连投最多 5 份烧炼"],
 		["拖入垃圾桶", "直接销毁无用物品"]
 	])
-	_add_shortcut_group(right_col, "牧场、图鉴与系统", [
+	var sys_entries := [
 		["F", "抚摸/喂食/驯化野生动物或掏蛋"],
 		["R / 长按 R", "短按上下坐骑 / 长按选坐骑并召唤"],
 		["Shift / T", "坐骑疾驰撞击 / 铁犁驮牛翻耕3格"],
 		["V", "动物牧场管理、驮包与商队面板"],
 		["G", "打开四季作物图鉴"],
-		["K / M", "打开美食食谱 / 世界探索大地图"],
-		["F6 / F7", "切换倍速 / 跳至次日"]
-	])
+		["K / M", "打开美食食谱 / 世界探索大地图"]
+	]
+	if DevMode.enabled:
+		sys_entries.append(["F1 / ` / F6 / F7", "开发者面板 / 倍速 / 跳至次日"])
+	_add_shortcut_group(right_col, "牧场、图鉴与系统", sys_entries)
 
 func _add_shortcut_group(parent: VBoxContainer, group_title: String, entries: Array) -> void:
 	var card := PanelContainer.new()

@@ -25,11 +25,25 @@ func run() -> void:
 	var intro = game.intro_cards
 	game.title_screen.visible = false
 	intro.play(Callable(), false)
-	for shot_idx in [5, 17, 19, 20, 24, 25]:
+	intro.set_voice_lang("zh")
+	for shot_idx in [5, 17, 20, 24, 26]:
 		intro._show_card(shot_idx, false)
-		for _t in range(40):
+		for _t in range(28):
 			intro._process(0.04)
 		await wait_frames(3)
-		shoot("shot_%02d_ingame" % (shot_idx + 1))
+		shoot("shot_%02d_start" % (shot_idx + 1))
+		var steps := int((intro._shot_target_dur * 0.86 - 1.12) / 0.04)
+		for _t in range(maxi(10, steps)):
+			intro._process(0.04)
+		await wait_frames(3)
+		shoot("shot_%02d_end" % (shot_idx + 1))
 
+	intro.set_voice_lang("en")
+	intro._show_card(20, false)
+	for _t in range(150):
+		intro._process(0.04)
+	await wait_frames(3)
+	shoot("shot_21_en")
+
+	intro.set_voice_lang("zh")
 	quit(0)

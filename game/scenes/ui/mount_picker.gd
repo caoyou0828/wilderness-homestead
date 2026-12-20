@@ -99,7 +99,7 @@ func _rebuild() -> void:
 	_items = _farm.available_mounts()
 	if _items.is_empty():
 		var empty := Label.new()
-		empty.text = "尚未拥有坐骑。可在草原驯养野牛/骏马、在矿区拾取巨隼蛋，或按 V 在动物商队购买骏马。"
+		empty.text = "尚未拥有坐骑。可在草原驯养野牛/骏马、在中央云巅山顶拾取巨隼蛋，或按 V 在动物商队购买骏马。"
 		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		empty.add_theme_color_override("font_color", Color("#ffcc80"))
 		empty.add_theme_font_size_override("font_size", 13)

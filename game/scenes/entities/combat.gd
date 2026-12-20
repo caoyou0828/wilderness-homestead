@@ -8,7 +8,13 @@ func _init(owner: FarmPlayer) -> void:
 func punch() -> void:
 	actor.motion.play("punch", actor.facing, 0.28)
 	SfxManager.play("swing")
-	try_melee_attack(roundi(7.0 * GameManager.get_damage_multiplier()))
+	var dmg := roundi(7.0 * GameManager.get_damage_multiplier())
+	try_melee_attack(dmg)
+	var world = GameManager.world_node
+	if world != null and not world.in_interior:
+		var t: Vector2i = actor.get_target_tile()
+		if String(world.get_prop_at(t.x, t.y).get("type", "")) == "wild_hive":
+			world.hit_prop(t.x, t.y, "hand", dmg, 1)
 
 func _damage(item: Dictionary, base: int) -> int:
 	return roundi(float(item.get("combat_damage", base)) * GameManager.get_damage_multiplier())
@@ -41,7 +47,7 @@ func try_melee_attack(damage: int) -> bool:
 	var hit_any := false
 	var reach := 54.0
 	for mob in actor.get_tree().get_nodes_in_group("creatures"):
-		if not is_instance_valid(mob) or not mob.visible:
+		if not is_instance_valid(mob) or not mob.is_visible_in_tree():
 			continue
 		var diff: Vector2 = mob.global_position - actor.global_position
 		var dist := diff.length()
@@ -55,4 +61,6 @@ func try_melee_attack(damage: int) -> bool:
 				if GameManager.world_node != null:
 					GameManager.world_node.spawn_hit_particles(mob.global_position + Vector2(0, -10), Color("#ff8a65"), 6)
 				hit_any = true
+	if hit_any:
+		actor.on_action_impact(1.15)
 	return hit_any

@@ -137,6 +137,8 @@ func save_settings() -> void:
 	Preferences.save()
 
 func _resolve_bgm_key() -> String:
+	if GameManager.world_node!=null and GameManager.world_node.caves.active:
+		return "cave"
 	if GameManager.world_node != null and bool(GameManager.world_node.in_interior):
 		return "indoor"
 	if TimeManager.is_night():
@@ -178,7 +180,7 @@ func _process(delta: float) -> void:
 	_env_timer = 0.6
 
 	var want_key := "day"
-	if GameManager.world_node != null and bool(GameManager.world_node.in_interior):
+	if GameManager.world_node != null and (GameManager.world_node.in_interior or GameManager.world_node.caves.active):
 		want_key = "indoor"
 	elif TimeManager.is_raining():
 		want_key = "rain"
@@ -257,6 +259,8 @@ func get_current_bgm_label() -> String:
 			return "秋日丰收"
 		"winter":
 			return "冬雪八音盒"
+		"cave":
+			return "晶岩回声"
 		"night":
 			return "星夜摇篮曲"
 		"indoor":

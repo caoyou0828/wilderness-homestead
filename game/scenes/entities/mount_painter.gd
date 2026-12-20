@@ -54,12 +54,12 @@ static func get_rider_offset(rid: String, dir: String, bob: float, alt: float) -
 			return Vector2(0.0, -18.0 + bob)
 		"falcon":
 			if dir == "right":
-				return Vector2(-1.0, -10.5 - alt + bob)
+				return Vector2(-2.0, -14.5 - alt + bob)
 			elif dir == "left":
-				return Vector2(1.0, -10.5 - alt + bob)
+				return Vector2(2.0, -14.5 - alt + bob)
 			elif dir == "up":
-				return Vector2(0.0, -11.5 - alt + bob)
-			return Vector2(0.0, -12.5 - alt + bob)
+				return Vector2(0.0, -15.5 - alt + bob)
+			return Vector2(0.0, -16.5 - alt + bob)
 		_:
 			# horse
 			if dir == "right":
@@ -71,10 +71,38 @@ static func get_rider_offset(rid: String, dir: String, bob: float, alt: float) -
 			return Vector2(0.0, -17.0 + bob)
 
 static func draw_shadow(canvas: CanvasItem, rid: String, alt: float) -> void:
-	var rx := 22.0 if rid == "ox" else (21.0 if rid == "falcon" else 20.0)
-	var ry := 6.5
-	var shrink := clampf(1.0 - alt / 92.0, 0.42, 1.0)
+	var rx := 22.0 if rid == "ox" else (29.0 if rid == "falcon" else 20.0)
+	var ry := 7.8 if rid == "falcon" else 6.5
+	var shrink := clampf(1.0 - alt / 96.0, 0.44, 1.0)
 	_oval(canvas, Vector2(0, 1.0), rx * shrink, ry * shrink, Color(0.14, 0.08, 0.16, 0.38 * shrink))
+
+static func draw_world_mount(canvas: CanvasItem, rid: String, mirror: bool, phase: float, walking: bool, sprinting: bool, grazing: bool, sleeping: bool, has_saddle: bool, gear: String, alt: float, tint: Color = Color.WHITE) -> void:
+	# 地面/停靠/漫游坐骑与骑乘形态共用完全一致的 1:1 比例与细节，避免上下骑大小突变
+	var dir_s := -1.0 if mirror else 1.0
+	var bob := 0.0
+	var tilt := 0.0
+	if sleeping:
+		bob = 6.5 if rid != "falcon" else 4.5
+	elif rid == "falcon" and (alt > 2.0 or sprinting):
+		bob = sin(phase) * 3.2
+		tilt = 0.055 if walking else 0.0
+	elif walking:
+		var amp := 2.4 if rid == "horse" else (1.8 if rid == "ox" else 2.2)
+		bob = -absf(sin(phase)) * amp
+		tilt = cos(phase) * 0.032
+	else:
+		bob = sin(phase * 0.85) * 0.45
+
+	draw_shadow(canvas, rid, alt)
+	var tf := Transform2D(tilt * dir_s, Vector2(dir_s, 1.0), 0.0, Vector2(0.0, -alt + bob))
+	canvas.draw_set_transform_matrix(tf)
+	if rid == "falcon":
+		_draw_falcon_world(canvas, phase, walking, sprinting, grazing, sleeping, has_saddle, gear, alt, tint)
+	else:
+		_draw_quadruped_side(canvas, rid, phase, walking, sprinting, gear, tint, has_saddle, grazing, sleeping)
+		if gear == "icebag" and rid == "ox" and has_saddle:
+			_draw_icebag(canvas, Vector2(-15.5, -24.5), tint)
+	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 static func draw_mount_back_layer(canvas: CanvasItem, rid: String, dir: String, phase: float, moving: bool, sprinting: bool, gear: String, alt: float, bob: float, tilt: float, tint: Color) -> Dictionary:
 	# 返回 {"bridle": Vector2, "saddle_y": float}（均在 canvas 本地坐标下）
@@ -112,7 +140,7 @@ static func draw_mount_front_layer(canvas: CanvasItem, rid: String, dir: String,
 
 # ==================== 四足坐骑（骏马 / 驮牛）侧面 ====================
 
-static func _draw_quadruped_side(canvas: CanvasItem, rid: String, phase: float, moving: bool, sprinting: bool, gear: String, tint: Color) -> Vector2:
+static func _draw_quadruped_side(canvas: CanvasItem, rid: String, phase: float, moving: bool, sprinting: bool, gear: String, tint: Color, has_saddle: bool = true, grazing: bool = false, sleeping: bool = false) -> Vector2:
 	var is_ox := (rid == "ox")
 	var coat := (Color("#ab6338") if is_ox else Color("#c16d3c")) * tint
 	var coat_hi := (Color("#cb8454") if is_ox else Color("#dc8d54")) * tint
@@ -121,16 +149,21 @@ static func _draw_quadruped_side(canvas: CanvasItem, rid: String, phase: float, 
 	var hoof_col := Color("#3a2a26") * tint
 	var golden_shoe := (gear == "shoes" and not is_ox)
 	var leg_w := 4.4 if is_ox else 3.2
-	var swing_amp := (1.0 if moving else 0.0) * (1.28 if sprinting else 0.85)
+	var swing_amp := (1.0 if moving and not sleeping else 0.0) * (1.35 if sprinting else 0.80)
 	var stride := func(off: float) -> Vector2:
-		if not moving:
+		if not moving or sleeping:
 			return Vector2.ZERO
 		var s := sin(phase + off)
 		var l := maxf(0.0, cos(phase + off))
-		return Vector2(s * (7.2 if not is_ox else 5.2) * swing_amp, -l * (5.2 if not is_ox else 3.2) * swing_amp)
+		return Vector2(s * (7.8 if not is_ox else 5.6) * swing_amp, -l * (5.8 if not is_ox else 3.6) * swing_amp)
+	# 区分慢步（四拍对角步）与疾驰（前对前探、后对蹬伸的回旋奔跑）
+	var p_fn := 0.0
+	var p_ff := 0.52 if sprinting else PI
+	var p_hn := (PI + 0.14) if sprinting else (PI + 0.55)
+	var p_hf := (PI + 0.66) if sprinting else 0.55
 
 	# 1. 铁犁架（若驮牛装备铁犁则拖在臀后地面，不压住后腿）
-	if is_ox and gear == "plow":
+	if is_ox and gear == "plow" and not sleeping:
 		canvas.draw_line(Vector2(-14, -20), Vector2(-34, -4), OUTLINE, 4.2)
 		canvas.draw_line(Vector2(-14, -20), Vector2(-34, -4), Color("#8a5832") * tint, 2.2)
 		canvas.draw_line(Vector2(-16, -15), Vector2(-33, -2), Color("#5c3a20") * tint, 1.8)
@@ -138,14 +171,15 @@ static func _draw_quadruped_side(canvas: CanvasItem, rid: String, phase: float, 
 		_px_rect(canvas, Vector2(-36, -6), Vector2(5, 6), Color("#a8b4bd") * tint)
 		_px_rect(canvas, Vector2(-38, -1), Vector2(6, 2), Color("#dce5eb") * tint)
 
-	# 2. 远侧双腿（暗一档，增强前后体积感）
-	var f_back: Vector2 = stride.call(PI)
-	var h_back: Vector2 = stride.call(0.35)
-	_draw_limb(canvas, Vector2(-12, -15), Vector2(-13 + h_back.x * 0.55, -7 + h_back.y * 0.5), Vector2(-13 + h_back.x, -1 + h_back.y), leg_w, coat_dark, hoof_col, golden_shoe)
-	_draw_limb(canvas, Vector2(9, -15), Vector2(10 + f_back.x * 0.65, -7 + f_back.y * 0.5), Vector2(10 + f_back.x, -1 + f_back.y), leg_w, coat_dark, hoof_col, golden_shoe)
+	# 2. 远侧双腿（睡眠时折收腹下；后腿飞节后弯、前腿膝盖前弯）
+	if not sleeping:
+		var f_back: Vector2 = stride.call(p_ff)
+		var h_back: Vector2 = stride.call(p_hf)
+		_draw_limb(canvas, Vector2(-12, -15), Vector2(-14.5 + h_back.x * 0.48, -7.5 + h_back.y * 0.45), Vector2(-13 + h_back.x, -1 + h_back.y), leg_w, coat_dark, hoof_col, golden_shoe)
+		_draw_limb(canvas, Vector2(9, -15), Vector2(11.5 + f_back.x * 0.65, -7.5 + f_back.y * 0.55), Vector2(10 + f_back.x, -1 + f_back.y), leg_w, coat_dark, hoof_col, golden_shoe)
 
 	# 3. 尾巴（随步伐摇摆）
-	var tail_sway := sin(phase * (1.2 if moving else 0.55)) * (5.5 if sprinting else 3.2)
+	var tail_sway := sin(phase * (1.2 if moving else 0.55)) * (5.5 if sprinting else (1.2 if sleeping else 3.2))
 	var tail_pts := PackedVector2Array([
 		Vector2(-16, -23),
 		Vector2(-23 - (3.0 if moving else 0.0), -18 + tail_sway * 0.4),
@@ -166,29 +200,36 @@ static func _draw_quadruped_side(canvas: CanvasItem, rid: String, phase: float, 
 		# 骏马胸肌弧度
 		_outlined_ellipse(canvas, Vector2(11, -19.0), 7.2, 7.6, coat, coat_hi)
 
-	# 5. 近侧双腿（与远侧反相）
-	var h_near: Vector2 = stride.call(PI + 0.35)
-	var f_near: Vector2 = stride.call(0.0)
-	_draw_limb(canvas, Vector2(-10, -14), Vector2(-11 + h_near.x * 0.55, -7 + h_near.y * 0.5), Vector2(-11 + h_near.x, -1 + h_near.y), leg_w, coat, hoof_col, golden_shoe)
-	_draw_limb(canvas, Vector2(11, -14), Vector2(12 + f_near.x * 0.65, -7 + f_near.y * 0.5), Vector2(12 + f_near.x, -1 + f_near.y), leg_w, coat, hoof_col, golden_shoe)
-	if not is_ox:
-		# 骏马白蹄袜细节
-		for fpos in [Vector2(-11 + h_near.x, -3.5 + h_near.y), Vector2(12 + f_near.x, -3.5 + f_near.y)]:
-			_px_rect(canvas, fpos + Vector2(-1.4, 0), Vector2(2.8, 2.2), Color("#f6e7d4") * tint)
+	# 5. 近侧双腿（与远侧反相；睡眠时收腿卧地）
+	if sleeping:
+		for tx in [-11.0, 10.0]:
+			_outlined_ellipse(canvas, Vector2(tx, -10.5), 4.6, 2.4, coat_dark, coat)
+			_px_rect(canvas, Vector2(tx + 2.5, -11.5), Vector2(3.0, 2.4), hoof_col)
+	else:
+		var h_near: Vector2 = stride.call(p_hn)
+		var f_near: Vector2 = stride.call(p_fn)
+		_draw_limb(canvas, Vector2(-10, -14), Vector2(-12.5 + h_near.x * 0.48, -7.5 + h_near.y * 0.45), Vector2(-11 + h_near.x, -1 + h_near.y), leg_w, coat, hoof_col, golden_shoe)
+		_draw_limb(canvas, Vector2(11, -14), Vector2(13.5 + f_near.x * 0.65, -7.5 + f_near.y * 0.55), Vector2(12 + f_near.x, -1 + f_near.y), leg_w, coat, hoof_col, golden_shoe)
+		if not is_ox:
+			# 骏马白蹄袜细节
+			for fpos in [Vector2(-11 + h_near.x, -3.5 + h_near.y), Vector2(12 + f_near.x, -3.5 + f_near.y)]:
+				_px_rect(canvas, fpos + Vector2(-1.4, 0), Vector2(2.8, 2.2), Color("#f6e7d4") * tint)
 
-	# 6. 马鞍鞍毯与肚带（压在马背上）
-	var blanket_col := (Color("#376775") if is_ox else Color("#8f3430")) * tint
-	var trim_col := Color("#e9c46a") * tint
-	_px_rect(canvas, Vector2(-12, -27.5), Vector2(18, 11.0), OUTLINE)
-	_px_rect(canvas, Vector2(-11, -26.5), Vector2(16, 9.0), blanket_col)
-	_px_rect(canvas, Vector2(-11, -19.2), Vector2(16, 1.6), trim_col)
-	# 皮肚带
-	_px_rect(canvas, Vector2(-3.5, -19.5), Vector2(3.2, 10.2), Color("#4a2d1b") * tint)
+	# 6. 马鞍鞍毯与肚带（已装鞍时显示）
+	if has_saddle:
+		var blanket_col := (Color("#376775") if is_ox else Color("#8f3430")) * tint
+		var trim_col := Color("#e9c46a") * tint
+		_px_rect(canvas, Vector2(-12, -27.5), Vector2(18, 11.0), OUTLINE)
+		_px_rect(canvas, Vector2(-11, -26.5), Vector2(16, 9.0), blanket_col)
+		_px_rect(canvas, Vector2(-11, -19.2), Vector2(16, 1.6), trim_col)
+		# 皮肚带
+		_px_rect(canvas, Vector2(-3.5, -19.5), Vector2(3.2, 10.2), Color("#4a2d1b") * tint)
 
-	# 7. 颈部与头部（微微点头律动）
+	# 7. 颈部与头部（支持行进点头、低头吃草、闭眼安睡）
 	var head_nod := sin(phase * 1.0) * (1.8 if moving else 0.4)
+	var graze_drop := 9.0 + sin(phase * 3.2) * 1.1 if (grazing and not sleeping and not moving) else 0.0
 	if is_ox:
-		var head_c := Vector2(19.0, -22.5 + head_nod * 0.6)
+		var head_c := Vector2(19.0 + graze_drop * 0.3, -22.5 + head_nod * 0.6 + graze_drop)
 		_outlined_ellipse(canvas, head_c, 7.6, 6.4, coat, coat_hi)
 		# 牛角
 		var h_pts := PackedVector2Array([head_c + Vector2(-2, -4), head_c + Vector2(-1, -10), head_c + Vector2(3, -12)])
@@ -197,34 +238,52 @@ static func _draw_quadruped_side(canvas: CanvasItem, rid: String, phase: float, 
 		# 宽鼻吻 + 铜鼻环
 		_outlined_ellipse(canvas, head_c + Vector2(5.5, 2.0), 4.0, 3.0, Color("#b98468") * tint, Color("#d4a389") * tint)
 		canvas.draw_arc(head_c + Vector2(7.0, 4.2), 2.1, 0.0, TAU, 10, Color("#e8c35f") * tint, 1.3)
-		_px_rect(canvas, head_c + Vector2(1.5, -2.2), Vector2(2.2, 2.8), Color("#221c2a"))
-		_px_rect(canvas, head_c + Vector2(1.8, -1.9), Vector2(1.0, 1.0), Color("#ffffdf"))
-		# 笼头皮带
-		canvas.draw_line(head_c + Vector2(-2, -5), head_c + Vector2(3, 4), Color("#4e2c18") * tint, 1.6)
+		if sleeping:
+			_px_rect(canvas, head_c + Vector2(1.0, -1.0), Vector2(3.2, 1.2), Color("#221c2a"))
+		else:
+			_px_rect(canvas, head_c + Vector2(1.5, -2.2), Vector2(2.2, 2.8), Color("#221c2a"))
+			_px_rect(canvas, head_c + Vector2(1.8, -1.9), Vector2(1.0, 1.0), Color("#ffffdf"))
+		if has_saddle:
+			canvas.draw_line(head_c + Vector2(-2, -5), head_c + Vector2(3, 4), Color("#4e2c18") * tint, 1.6)
 		return head_c + Vector2(4.0, 2.6)
 	else:
-		# 骏马优雅前拱颈部
-		var neck_pts := PackedVector2Array([Vector2(9, -20), Vector2(15, -34 + head_nod), Vector2(22, -31 + head_nod), Vector2(16, -18)])
+		# 骏马优雅颈部（低头吃草时向下俯伸）
+		var neck_top := Vector2(15.0 + graze_drop * 0.75, -34.0 + head_nod + graze_drop * 1.45)
+		var neck_pts := PackedVector2Array([Vector2(9, -20), neck_top, neck_top + Vector2(7.0, 3.0), Vector2(16, -18)])
 		canvas.draw_colored_polygon(neck_pts, OUTLINE)
-		canvas.draw_colored_polygon(PackedVector2Array([Vector2(10.5, -20), Vector2(15.5, -32.5 + head_nod), Vector2(20.6, -30.5 + head_nod), Vector2(15.5, -19)]), coat)
-		# 飘逸鬃毛
+		canvas.draw_colored_polygon(PackedVector2Array([Vector2(10.5, -20), neck_top + Vector2(0.5, 1.5), neck_top + Vector2(5.6, 3.5), Vector2(15.5, -19)]), coat)
+		# 飘逸鬃毛（沿颈背法线偏移，避免低头吃草时多边形自交）
 		var mane_wave := sin(phase * 1.4) * (1.8 if moving else 0.3)
-		var mane_pts := PackedVector2Array([Vector2(8, -23), Vector2(10 + mane_wave, -29 + head_nod * 0.6), Vector2(14, -36 + head_nod), Vector2(17, -33 + head_nod), Vector2(13, -24)])
+		var neck_base := Vector2(9.0, -20.0)
+		var neck_dir := (neck_top - neck_base).normalized()
+		var neck_out := Vector2(neck_dir.y, -neck_dir.x)
+		if neck_out.y > 0.2:
+			neck_out = -neck_out
+		var neck_mid := neck_base.lerp(neck_top, 0.5)
+		var mane_pts := PackedVector2Array([
+			neck_base + neck_out * 1.5,
+			neck_mid + neck_out * (4.6 + mane_wave * 0.45),
+			neck_top + neck_out * 2.8,
+			neck_top + Vector2(1.5, 1.5),
+			neck_base + Vector2(3.5, -1.0)
+		])
 		canvas.draw_colored_polygon(mane_pts, mane)
 		# 马头
-		var hc := Vector2(21.5, -33.0 + head_nod)
+		var hc := neck_top + Vector2(6.5, 1.0)
 		_outlined_ellipse(canvas, hc, 6.2, 4.6, coat, coat_hi)
 		_outlined_ellipse(canvas, hc + Vector2(5.2, 2.4), 4.0, 2.8, coat.darkened(0.08), coat)
 		# 尖耳
 		canvas.draw_colored_polygon(PackedVector2Array([hc + Vector2(-3.5, -3.5), hc + Vector2(-2.0, -9.5), hc + Vector2(1.0, -4.5)]), OUTLINE)
 		canvas.draw_colored_polygon(PackedVector2Array([hc + Vector2(-2.5, -4.2), hc + Vector2(-1.8, -8.2), hc + Vector2(0.1, -4.6)]), coat)
-		# 眼睛 & 白额斑
-		_px_rect(canvas, hc + Vector2(0.8, -2.0), Vector2(2.0, 2.5), Color("#221c2a"))
-		_px_rect(canvas, hc + Vector2(1.0, -1.7), Vector2(0.9, 0.9), Color("#ffffe0"))
+		if sleeping:
+			_px_rect(canvas, hc + Vector2(0.5, -1.0), Vector2(3.0, 1.2), Color("#221c2a"))
+		else:
+			_px_rect(canvas, hc + Vector2(0.8, -2.0), Vector2(2.0, 2.5), Color("#221c2a"))
+			_px_rect(canvas, hc + Vector2(1.0, -1.7), Vector2(0.9, 0.9), Color("#ffffe0"))
 		_px_rect(canvas, hc + Vector2(4.2, -1.5), Vector2(3.0, 1.5), Color("#f6e7d4") * tint)
-		# 笼头与衔铁铜环
-		canvas.draw_line(hc + Vector2(-1.5, -3.5), hc + Vector2(4.2, 3.8), Color("#4e2c18") * tint, 1.4)
-		canvas.draw_circle(hc + Vector2(5.0, 3.5), 1.4, Color("#ffe066") * tint)
+		if has_saddle:
+			canvas.draw_line(hc + Vector2(-1.5, -3.5), hc + Vector2(4.2, 3.8), Color("#4e2c18") * tint, 1.4)
+			canvas.draw_circle(hc + Vector2(5.0, 3.5), 1.4, Color("#ffe066") * tint)
 		return hc + Vector2(5.0, 3.5)
 
 static func _draw_icebag(canvas: CanvasItem, at: Vector2, tint: Color) -> void:
@@ -333,113 +392,444 @@ static func _draw_quadruped_rear_forelayer(canvas: CanvasItem, rid: String, phas
 	canvas.draw_polyline(tail, OUTLINE, 5.2 if not is_ox else 4.0)
 	canvas.draw_polyline(tail, mane, 3.0 if not is_ox else 2.2)
 
-# ==================== 巡风巨隼（平滑双翼扇动 + 骑手伏背御风） ====================
+# ==================== 巡风巨隼（雄伟凶猛巨鹰形态：阔翼指羽、锐利钩喙怒眉、宽扇尾、健壮利爪） ====================
 
-static func _draw_falcon_wing(canvas: CanvasItem, root: Vector2, side_s: float, flap: float, gear: String, tint: Color, span_scale: float = 1.0) -> void:
-	var wing_col := Color("#6079a9") * tint
-	var wing_hi := Color("#88a2d1") * tint
-	var wing_dark := wing_col.darkened(0.30)
+static func _draw_falcon_wing(canvas: CanvasItem, root: Vector2, side_s: float, inner_flap: float, outer_flap: float, gear: String, tint: Color, span_scale: float = 1.0, shade_mul: float = 1.0) -> void:
+	var wing_col := Color("#455d87").darkened(1.0 - shade_mul) * tint
+	var wing_hi := Color("#7d9fd1").darkened(1.0 - shade_mul) * tint
+	var wing_mid := Color("#5b78ab").darkened(1.0 - shade_mul) * tint
+	var wing_tip := Color("#212f4a") * tint
 	var sp := span_scale
-	var mid_y := (-10.0 + flap * 13.0) * sp
-	var tip_y := (-18.0 + flap * 24.0) * sp
-	# 宽厚弧形猛禽飞翼外轮廓
+
+	# 腕关节与翼尖带相位滞后，模拟大型猛禽有力的鞭打式扇翅
+	var wrist := root + Vector2(side_s * 17.5 * sp, (-11.0 + inner_flap * 15.5) * sp)
+	var tip_base := root + Vector2(side_s * 36.5 * sp, (-21.0 + outer_flap * 29.0) * sp)
+
+	# 1. 翼尖 5 根张开的指状初级飞羽（老鹰标志性轮廓）
+	for f in range(5):
+		var frac := float(f) / 4.0
+		var f_len := lerpf(15.5, 9.5, frac) * sp
+		var f_ang := lerpf(-0.22, 0.62, frac) + outer_flap * 0.22
+		var dir_v := Vector2(side_s * cos(f_ang), sin(f_ang))
+		var perp := Vector2(-dir_v.y * side_s, dir_v.x * side_s)
+		var base_p := wrist.lerp(tip_base, lerpf(0.72, 1.0, 1.0 - frac * 0.55)) + Vector2(0.0, frac * 5.2 * sp)
+		var end_p := base_p + dir_v * f_len
+		var f_out := PackedVector2Array([
+			base_p - perp * 2.5,
+			end_p - perp * 1.1,
+			end_p + dir_v * 2.2,
+			end_p + perp * 1.3,
+			base_p + perp * 2.6
+		])
+		var f_in := PackedVector2Array([
+			base_p - perp * 1.3,
+			end_p - perp * 0.5,
+			end_p + dir_v * 0.9,
+			end_p + perp * 0.6,
+			base_p + perp * 1.4
+		])
+		canvas.draw_colored_polygon(f_out, OUTLINE)
+		canvas.draw_colored_polygon(f_in, wing_tip if f < 3 else wing_col.darkened(0.22))
+
+	# 2. 宽阔主翼面与次级飞羽
 	var outer := PackedVector2Array([
-		root + Vector2(0.0, -3.0),
-		root + Vector2(side_s * 11.0 * sp, mid_y - 3.5),
-		root + Vector2(side_s * 24.0 * sp, tip_y - 1.5),
-		root + Vector2(side_s * 34.0 * sp, tip_y + 3.0),
-		root + Vector2(side_s * 30.0 * sp, tip_y + 11.0),
-		root + Vector2(side_s * 21.0 * sp, mid_y + 13.5),
-		root + Vector2(side_s * 10.0 * sp, mid_y + 12.0),
-		root + Vector2(side_s * 1.0, 6.0)
+		root + Vector2(-side_s * 1.5, -4.5),
+		wrist + Vector2(0.0, -5.0 * sp),
+		tip_base + Vector2(side_s * 2.5 * sp, -2.5 * sp),
+		tip_base + Vector2(-side_s * 3.0 * sp, 11.5 * sp),
+		wrist + Vector2(-side_s * 2.0 * sp, 15.0 * sp),
+		root + Vector2(side_s * 7.5 * sp, 13.0 * sp),
+		root + Vector2(-side_s * 1.0, 8.0)
 	])
 	canvas.draw_colored_polygon(outer, OUTLINE)
 	var inner := PackedVector2Array([
-		root + Vector2(side_s * 1.2, -1.2),
-		root + Vector2(side_s * 11.0 * sp, mid_y - 1.8),
-		root + Vector2(side_s * 23.0 * sp, tip_y),
-		root + Vector2(side_s * 31.4 * sp, tip_y + 3.6),
-		root + Vector2(side_s * 28.0 * sp, tip_y + 9.8),
-		root + Vector2(side_s * 20.0 * sp, mid_y + 11.6),
-		root + Vector2(side_s * 10.0 * sp, mid_y + 10.2),
-		root + Vector2(side_s * 1.2, 4.4)
+		root + Vector2(0.0, -2.8),
+		wrist + Vector2(0.0, -3.2 * sp),
+		tip_base + Vector2(side_s * 0.8 * sp, -0.8 * sp),
+		tip_base + Vector2(-side_s * 3.8 * sp, 9.6 * sp),
+		wrist + Vector2(-side_s * 2.2 * sp, 13.0 * sp),
+		root + Vector2(side_s * 7.0 * sp, 11.2 * sp),
+		root + Vector2(0.0, 6.2)
 	])
 	canvas.draw_colored_polygon(inner, wing_col)
-	# 翼肩高光覆羽与深色主飞羽分层
-	var hi_pts := PackedVector2Array([
-		root + Vector2(side_s * 2.0, -0.5),
-		root + Vector2(side_s * 12.0 * sp, mid_y - 0.5),
-		root + Vector2(side_s * 22.0 * sp, tip_y + 1.5),
-		root + Vector2(side_s * 18.0 * sp, mid_y + 4.0),
-		root + Vector2(side_s * 4.0, 1.5)
+
+	# 3. 翼前缘厚实覆羽与银蓝高光棱
+	var covert := PackedVector2Array([
+		root + Vector2(side_s * 0.8, -2.2),
+		wrist + Vector2(0.0, -2.4 * sp),
+		tip_base + Vector2(-side_s * 2.5 * sp, 0.5 * sp),
+		wrist + Vector2(0.0, 4.8 * sp),
+		root + Vector2(side_s * 3.5 * sp, 3.8 * sp)
 	])
-	canvas.draw_colored_polygon(hi_pts, wing_hi)
-	for f in range(4):
-		var u := 0.28 + float(f) * 0.20
-		var p1 := root.lerp(root + Vector2(side_s * 30.0 * sp, tip_y + 4.0), u)
-		var p2 := p1 + Vector2(-side_s * 2.5, 7.5)
-		canvas.draw_line(p1, p2, wing_dark, 1.9)
+	canvas.draw_colored_polygon(covert, wing_mid)
+	var hi_ridge := PackedVector2Array([
+		root + Vector2(side_s * 1.4, -1.6),
+		wrist + Vector2(0.0, -1.6 * sp),
+		wrist.lerp(tip_base, 0.65) + Vector2(0.0, 0.5 * sp),
+		wrist + Vector2(0.0, 1.8 * sp),
+		root + Vector2(side_s * 2.5 * sp, 1.2)
+	])
+	canvas.draw_colored_polygon(hi_ridge, wing_hi)
+
+	# 4. 羽轴纹路与暗色羽缘
+	for k in range(5):
+		var u := 0.22 + float(k) * 0.16
+		var p1 := root.lerp(tip_base, u) + Vector2(0.0, 2.0 * sp)
+		var p2 := p1 + Vector2(-side_s * 3.2 * sp, 9.5 * sp)
+		canvas.draw_line(p1, p2, wing_tip, 1.8)
+
+	# 5. 舒风飞翼束带（金色翼肩护扣 + 飞扬金蓝风带）
 	if gear == "harness":
-		# 舒风飞翼束带金色尾飘带
-		var rb := root + Vector2(side_s * 13.0 * sp, mid_y + 5.5)
-		var wave := sin(flap * 3.0) * 3.0
-		canvas.draw_polyline(PackedVector2Array([rb, rb + Vector2(side_s * 5.0, 5.5 + wave), rb + Vector2(side_s * 9.0, 11.0 - wave)]), Color("#ffe082") * tint, 1.6)
+		var clasp := root.lerp(wrist, 0.42) + Vector2(0.0, 2.0)
+		_outlined_ellipse(canvas, clasp, 3.4, 2.4, Color("#e8b84b") * tint, Color("#fff0a8") * tint)
+		canvas.draw_circle(clasp, 1.3, Color("#4dd0e1") * tint)
+		var rb := root.lerp(wrist, 0.72) + Vector2(0.0, 6.2 * sp)
+		var wave := sin(outer_flap * 3.2) * 3.8
+		var ribbon := PackedVector2Array([
+			rb,
+			rb + Vector2(side_s * 6.5 * sp, 6.5 + wave),
+			rb + Vector2(side_s * 12.5 * sp, 12.5 - wave * 0.8),
+			rb + Vector2(side_s * 17.0 * sp, 16.0 + wave * 0.5)
+		])
+		canvas.draw_polyline(ribbon, Color("#4dd0e1", 0.75) * tint, 2.6)
+		canvas.draw_polyline(ribbon, Color("#ffe082") * tint, 1.4)
+
+static func _draw_eagle_tail(canvas: CanvasItem, root: Vector2, spread: float, tint: Color) -> void:
+	var body_dark := Color("#23314d") * tint
+	var body_mid := Color("#455d87") * tint
+	var band_col := Color("#e8d4a2") * tint
+	var outer := PackedVector2Array([
+		root + Vector2(0.0, -4.5),
+		root + Vector2(-20.0, -11.5 * spread),
+		root + Vector2(-26.0, -3.5 * spread),
+		root + Vector2(-24.5, 4.0 * spread),
+		root + Vector2(-17.5, 8.5 * spread),
+		root + Vector2(0.0, 4.0)
+	])
+	canvas.draw_colored_polygon(outer, OUTLINE)
+	var inner := PackedVector2Array([
+		root + Vector2(-1.2, -3.2),
+		root + Vector2(-18.2, -9.4 * spread),
+		root + Vector2(-23.8, -3.0 * spread),
+		root + Vector2(-22.4, 3.2 * spread),
+		root + Vector2(-16.2, 6.8 * spread),
+		root + Vector2(-1.0, 2.6)
+	])
+	canvas.draw_colored_polygon(inner, body_mid)
+	# 鹰尾招牌浅金横带与深色羽端
+	var band := PackedVector2Array([
+		root + Vector2(-13.0, -6.8 * spread),
+		root + Vector2(-18.0, -8.5 * spread),
+		root + Vector2(-20.5, 2.5 * spread),
+		root + Vector2(-14.5, 5.2 * spread)
+	])
+	canvas.draw_colored_polygon(band, band_col)
+	var tips := PackedVector2Array([
+		root + Vector2(-17.8, -8.4 * spread),
+		root + Vector2(-23.8, -3.0 * spread),
+		root + Vector2(-22.4, 3.2 * spread),
+		root + Vector2(-16.5, 6.2 * spread)
+	])
+	canvas.draw_colored_polygon(tips, body_dark)
+	for k in [-1.0, 0.0, 1.0]:
+		canvas.draw_line(root + Vector2(-3.0, k * 2.0), root + Vector2(-22.0, k * 6.0 * spread), OUTLINE, 1.2)
+
+static func _draw_eagle_talon(canvas: CanvasItem, hip: Vector2, foot: Vector2, tucked: bool, tint: Color) -> void:
+	var leg_c := Color("#e8a234") * tint
+	var claw_c := Color("#231926") * tint
+	var thigh_c := Color("#364a6e") * tint
+	# 蓬松猛禽腿羽
+	_outlined_ellipse(canvas, hip, 4.4, 4.0, thigh_c, Color("#5b78ab") * tint)
+	canvas.draw_line(hip + Vector2(0.0, 2.0), foot, OUTLINE, 4.6)
+	canvas.draw_line(hip + Vector2(0.0, 2.0), foot, leg_c, 2.6)
+	if tucked:
+		# 飞行收拢的锋利弯爪
+		for off in [Vector2(3.5, 1.5), Vector2(1.0, 3.2), Vector2(-3.0, 2.2)]:
+			canvas.draw_line(foot, foot + off, OUTLINE, 2.6)
+			canvas.draw_line(foot, foot + off, leg_c, 1.4)
+			canvas.draw_line(foot + off, foot + off + Vector2(1.4, 2.2), claw_c, 1.4)
+	else:
+		# 落地抓地雄鹰利爪
+		for tx in [-4.5, 0.5, 5.2]:
+			var toe_end := foot + Vector2(tx, 2.2)
+			canvas.draw_line(foot, toe_end, OUTLINE, 2.8)
+			canvas.draw_line(foot, toe_end, leg_c, 1.5)
+			canvas.draw_line(toe_end, toe_end + Vector2(signf(tx) * 1.4, 1.6), claw_c, 1.4)
+
+static func _draw_eagle_head_side(canvas: CanvasItem, hc: Vector2, sleeping: bool, tint: Color) -> Vector2:
+	var crown_c := Color("#f5e8c8") * tint
+	var crown_hi := Color("#fff9e6") * tint
+	var beak_c := Color("#f09c2b") * tint
+	var beak_hi := Color("#ffd966") * tint
+	var beak_tip := Color("#5e2c0e") * tint
+	var brow_c := Color("#202d45") * tint
+
+	# 后掠炸裂冠羽与雄壮颈羽领环
+	var ruff := PackedVector2Array([
+		hc + Vector2(-9.5, 6.5),
+		hc + Vector2(-13.5, 1.5),
+		hc + Vector2(-10.5, -2.5),
+		hc + Vector2(-13.0, -5.8),
+		hc + Vector2(-6.5, -6.5),
+		hc + Vector2(-9.0, -9.8),
+		hc + Vector2(-2.0, -8.5),
+		hc + Vector2(5.0, -5.5),
+		hc + Vector2(4.5, 6.0),
+		hc + Vector2(-3.5, 9.5)
+	])
+	canvas.draw_colored_polygon(ruff, OUTLINE)
+	var ruff_in := PackedVector2Array([
+		hc + Vector2(-8.0, 5.5),
+		hc + Vector2(-11.4, 1.5),
+		hc + Vector2(-9.0, -2.0),
+		hc + Vector2(-10.8, -4.8),
+		hc + Vector2(-5.5, -5.4),
+		hc + Vector2(-7.2, -8.2),
+		hc + Vector2(-1.5, -7.0),
+		hc + Vector2(4.2, -4.4),
+		hc + Vector2(3.6, 5.0),
+		hc + Vector2(-3.0, 7.8)
+	])
+	canvas.draw_colored_polygon(ruff_in, crown_c)
+	_outlined_ellipse(canvas, hc + Vector2(-0.5, -1.0), 7.6, 6.0, crown_c, crown_hi)
+
+	# 粗壮锋利的猛禽大钩喙（带蜡膜与下弯尖钩）
+	var beak_out := PackedVector2Array([
+		hc + Vector2(5.2, -4.2),
+		hc + Vector2(12.8, -2.2),
+		hc + Vector2(16.2, 1.4),
+		hc + Vector2(14.5, 5.8),
+		hc + Vector2(11.4, 2.8),
+		hc + Vector2(5.2, 3.6)
+	])
+	var beak_in := PackedVector2Array([
+		hc + Vector2(5.8, -2.8),
+		hc + Vector2(12.0, -1.2),
+		hc + Vector2(14.6, 1.5),
+		hc + Vector2(13.6, 4.2),
+		hc + Vector2(11.0, 1.8),
+		hc + Vector2(5.8, 2.4)
+	])
+	canvas.draw_colored_polygon(beak_out, OUTLINE)
+	canvas.draw_colored_polygon(beak_in, beak_c)
+	# 喙背高光与深色尖钩
+	canvas.draw_line(hc + Vector2(6.5, -2.0), hc + Vector2(12.0, -0.5), beak_hi, 1.6)
+	canvas.draw_line(hc + Vector2(13.2, 1.2), hc + Vector2(14.2, 4.2), beak_tip, 1.5)
+	# 嘴裂线
+	canvas.draw_line(hc + Vector2(6.0, 1.2), hc + Vector2(11.6, 1.6), OUTLINE, 1.3)
+
+	# 凶猛压低眉骨 + 金琥珀鹰眼
+	if sleeping:
+		canvas.draw_line(hc + Vector2(0.2, -1.0), hc + Vector2(4.8, -0.5), OUTLINE, 1.8)
+	else:
+		# 锐利金眼
+		_px_rect(canvas, hc + Vector2(1.0, -2.8), Vector2(3.6, 3.0), OUTLINE)
+		_px_rect(canvas, hc + Vector2(1.5, -2.3), Vector2(2.6, 2.0), Color("#ffcf33") * tint)
+		_px_rect(canvas, hc + Vector2(2.4, -2.1), Vector2(1.3, 1.7), Color("#18121f"))
+		_px_rect(canvas, hc + Vector2(1.7, -2.1), Vector2(0.9, 0.9), Color("#ffffff"))
+		# 压低的斜怒眉骨（立即呈现老鹰的威严凶猛）
+		var brow := PackedVector2Array([
+			hc + Vector2(-1.5, -5.2),
+			hc + Vector2(6.2, -3.2),
+			hc + Vector2(5.8, -1.6),
+			hc + Vector2(-1.2, -3.2)
+		])
+		canvas.draw_colored_polygon(brow, brow_c)
+	return hc + Vector2(-2.0, 3.0)
+
+static func _draw_falcon_saddle_and_gear(canvas: CanvasItem, center: Vector2, has_saddle: bool, gear: String, tint: Color) -> void:
+	if has_saddle:
+		# 轻羽飞行皮鞍 + 金边胸带
+		_px_rect(canvas, center + Vector2(-9.5, -9.5), Vector2(17.5, 8.5), OUTLINE)
+		_px_rect(canvas, center + Vector2(-8.5, -8.5), Vector2(15.5, 6.5), Color("#6b362b") * tint)
+		_px_rect(canvas, center + Vector2(-8.5, -3.6), Vector2(15.5, 1.6), Color("#e9c46a") * tint)
+		canvas.draw_line(center + Vector2(6.0, -6.5), center + Vector2(14.5, 1.0), Color("#4e2c18") * tint, 2.4)
+	if gear == "harness":
+		# 舒风飞翼束带胸甲金扣与风纹绑带
+		canvas.draw_line(center + Vector2(5.0, -7.0), center + Vector2(16.0, 2.5), Color("#e8b84b") * tint, 2.0)
+		_outlined_ellipse(canvas, center + Vector2(11.5, -1.5), 3.2, 3.2, Color("#e8b84b") * tint, Color("#fff2b2") * tint)
+		canvas.draw_circle(center + Vector2(11.5, -1.5), 1.4, Color("#4dd0e1") * tint)
 
 static func _draw_falcon_back(canvas: CanvasItem, dir: String, phase: float, moving: bool, sprinting: bool, gear: String, tint: Color) -> Vector2:
-	var flap := sin(phase * (1.2 if sprinting else 1.0)) * (0.95 if moving else 0.38)
-	var body_c := Color("#6079a9") * tint
-	var breast_c := Color("#edd89f") * tint
-	var beak_c := Color("#e88636") * tint
+	var spd_mul := 1.18 if sprinting else 1.0
+	var inner_flap := sin(phase * spd_mul) * (1.0 if moving else 0.42)
+	var outer_flap := sin(phase * spd_mul - 0.55) * (1.05 if moving else 0.46)
+	var body_c := Color("#455d87") * tint
+	var body_hi := Color("#7494c7") * tint
+	var breast_c := Color("#f4e5c0") * tint
+	var breast_hi := Color("#fff8e3") * tint
 
-	# 远侧翅膀（始终在骑手后方）
 	if dir == "right" or dir == "left":
-		_draw_falcon_wing(canvas, Vector2(-1.0, -17.0), -0.82, flap * 0.90, gear, tint, 0.92)
-		# 扇形尾羽
-		var tail := PackedVector2Array([Vector2(-10, -14), Vector2(-24, -18), Vector2(-26, -11), Vector2(-22, -7), Vector2(-9, -10)])
-		canvas.draw_colored_polygon(tail, OUTLINE)
-		canvas.draw_colored_polygon(PackedVector2Array([Vector2(-11, -13.5), Vector2(-22.5, -16.5), Vector2(-24, -11.5), Vector2(-21, -8.5), Vector2(-10.5, -10.5)]), body_c.darkened(0.22))
-		# 鹰躯干
-		_outlined_ellipse(canvas, Vector2(0, -14.5), 14.5, 7.2, body_c, body_c.lightened(0.18))
-		_outlined_ellipse(canvas, Vector2(5.5, -12.0), 8.2, 4.4, breast_c, breast_c.lightened(0.12))
+		# 远侧巨翼（宽阔舒展，层次压暗）
+		_draw_falcon_wing(canvas, Vector2(-1.5, -21.5), -0.94, inner_flap * 0.92, outer_flap * 0.96, gear, tint, 1.16, 0.84)
+		# 宽大扇形鹰尾
+		_draw_eagle_tail(canvas, Vector2(-14.5, -15.5), 1.15 if sprinting else 1.0, tint)
+		# 雄壮猛禽身躯与饱满胸羽
+		_outlined_ellipse(canvas, Vector2(-0.5, -17.0), 20.5, 9.8, body_c, body_hi)
+		_outlined_ellipse(canvas, Vector2(9.5, -14.0), 11.2, 6.8, breast_c, breast_hi)
+		# 胸腹斑纹羽鳞
+		for sx in [5.0, 9.5, 13.5]:
+			canvas.draw_line(Vector2(sx, -13.0), Vector2(sx - 2.0, -10.5), Color("#9c7b52") * tint, 1.3)
 		# 收拢利爪
-		_px_rect(canvas, Vector2(-6, -8.5), Vector2(5.0, 2.8), beak_c)
-		# 鹰头与弯喙
-		var hc := Vector2(14.5, -19.5)
-		_outlined_ellipse(canvas, hc, 6.2, 5.4, breast_c, breast_c.lightened(0.15))
-		canvas.draw_colored_polygon(PackedVector2Array([hc + Vector2(4.5, -1.8), hc + Vector2(11.0, 1.4), hc + Vector2(4.2, 3.2)]), OUTLINE)
-		canvas.draw_colored_polygon(PackedVector2Array([hc + Vector2(4.6, -0.8), hc + Vector2(9.2, 1.2), hc + Vector2(4.6, 2.3)]), beak_c)
-		_px_rect(canvas, hc + Vector2(1.4, -2.0), Vector2(2.2, 2.4), Color("#221c2a"))
-		_px_rect(canvas, hc + Vector2(1.6, -1.7), Vector2(0.9, 0.9), Color("#ffffe0"))
-		return Vector2(9.0, -18.0)
+		_draw_eagle_talon(canvas, Vector2(-5.5, -9.5), Vector2(-9.5, -5.5), true, tint)
+		# 飞行鞍与飞翼束带
+		_draw_falcon_saddle_and_gear(canvas, Vector2(-1.5, -17.5), true, gear, tint)
+		# 凶猛鹰首（微微前探御风）
+		var hc := Vector2(19.5, -24.5 + sin(phase * spd_mul) * 1.1)
+		return _draw_eagle_head_side(canvas, hc, false, tint)
 	else:
-		# 正面 / 背面：展开双翼与宽尾
-		_draw_falcon_wing(canvas, Vector2(-9.5, -16.0), -1.0, flap, gear, tint, 1.05)
-		_draw_falcon_wing(canvas, Vector2(9.5, -16.0), 1.0, flap, gear, tint, 1.05)
-		_outlined_ellipse(canvas, Vector2(0, -15.0), 11.5, 8.0, body_c, body_c.lightened(0.16))
-		_px_rect(canvas, Vector2(-5.5, -9.0), Vector2(3.5, 3.2), beak_c)
-		_px_rect(canvas, Vector2(2.0, -9.0), Vector2(3.5, 3.2), beak_c)
-		return Vector2(0.0, -21.0)
+		# 正面 / 背面：霸气全展双翼（总翼展超 110px！）
+		_draw_falcon_wing(canvas, Vector2(-12.5, -19.5), -1.0, inner_flap, outer_flap, gear, tint, 1.28, 1.0)
+		_draw_falcon_wing(canvas, Vector2(12.5, -19.5), 1.0, inner_flap, outer_flap, gear, tint, 1.28, 1.0)
+		_outlined_ellipse(canvas, Vector2(0.0, -18.0), 15.0, 10.2, body_c, body_hi)
+		_draw_eagle_talon(canvas, Vector2(-6.5, -10.0), Vector2(-7.5, -5.5), true, tint)
+		_draw_eagle_talon(canvas, Vector2(6.5, -10.0), Vector2(7.5, -5.5), true, tint)
+		return Vector2(0.0, -25.0)
 
 static func _draw_falcon_front(canvas: CanvasItem, dir: String, phase: float, moving: bool, gear: String, tint: Color) -> void:
-	var flap := sin(phase) * (0.95 if moving else 0.38)
-	var body_c := Color("#6079a9") * tint
-	var breast_c := Color("#edd89f") * tint
-	var beak_c := Color("#e88636") * tint
+	var inner_flap := sin(phase) * (1.0 if moving else 0.42)
+	var outer_flap := sin(phase - 0.55) * (1.05 if moving else 0.46)
+	var body_c := Color("#455d87") * tint
+	var body_dark := Color("#23314d") * tint
+	var breast_c := Color("#f4e5c0") * tint
+	var breast_hi := Color("#fff8e3") * tint
+	var beak_c := Color("#f09c2b") * tint
+	var brow_c := Color("#202d45") * tint
+
 	if dir == "right" or dir == "left":
-		# 近侧翅膀展开在身侧下方，凸显羽翼饱满度且不挡骑手上半身
-		_draw_falcon_wing(canvas, Vector2(0.0, -13.0), -0.90, flap * 0.35 + 0.55, gear, tint, 0.88)
+		# 近侧巨翼展开在身侧下方，凸显翼展气势且不遮挡骑手与鹰头
+		_draw_falcon_wing(canvas, Vector2(0.5, -15.5), -0.96, inner_flap * 0.40 + 0.52, outer_flap * 0.44 + 0.58, gear, tint, 1.08, 1.0)
 	elif dir == "down":
-		# 正面：鹰头胸羽清晰露在骑手腰胸下方，不再被骑手挡住脸！
-		var hc := Vector2(0.0, -17.0)
-		_outlined_ellipse(canvas, hc + Vector2(0, 3.5), 9.0, 5.2, breast_c, breast_c.lightened(0.1))
-		_outlined_ellipse(canvas, hc, 6.8, 5.8, breast_c, breast_c.lightened(0.16))
+		# 正面：雄壮蓬松鹰胸、金蓝飞翼胸带与极具威慑力的正面鹰脸
+		var hc := Vector2(0.0, -20.5)
+		_outlined_ellipse(canvas, hc + Vector2(0.0, 6.2), 12.6, 6.8, breast_c, breast_hi)
+		if gear == "harness":
+			canvas.draw_line(hc + Vector2(-9.5, 4.0), hc + Vector2(9.5, 4.0), Color("#e8b84b") * tint, 2.2)
+			_outlined_ellipse(canvas, hc + Vector2(0.0, 5.2), 3.0, 3.0, Color("#e8b84b") * tint, Color("#fff2b2") * tint)
+			canvas.draw_circle(hc + Vector2(0.0, 5.2), 1.3, Color("#4dd0e1") * tint)
+		# 外张冠羽轮廓
+		var crest := PackedVector2Array([
+			hc + Vector2(-10.5, 1.5),
+			hc + Vector2(-12.0, -4.5),
+			hc + Vector2(-6.5, -8.5),
+			hc + Vector2(0.0, -9.8),
+			hc + Vector2(6.5, -8.5),
+			hc + Vector2(12.0, -4.5),
+			hc + Vector2(10.5, 1.5),
+			hc + Vector2(0.0, 5.5)
+		])
+		canvas.draw_colored_polygon(crest, OUTLINE)
+		_outlined_ellipse(canvas, hc, 8.8, 7.2, breast_c, breast_hi)
+		# 双眼与倒八字压低凶眉
 		for s in [-1.0, 1.0]:
-			_px_rect(canvas, hc + Vector2(s * 3.0 - 1.0, -1.8), Vector2(2.0, 2.2), Color("#221c2a"))
-			_px_rect(canvas, hc + Vector2(s * 3.0 - 0.8, -1.5), Vector2(0.8, 0.8), Color("#ffffe0"))
-		canvas.draw_colored_polygon(PackedVector2Array([hc + Vector2(-2.2, 0.5), hc + Vector2(2.2, 0.5), hc + Vector2(0.0, 5.2)]), OUTLINE)
-		canvas.draw_colored_polygon(PackedVector2Array([hc + Vector2(-1.4, 1.0), hc + Vector2(1.4, 1.0), hc + Vector2(0.0, 4.0)]), beak_c)
+			_px_rect(canvas, hc + Vector2(s * 4.2 - 1.6, -2.5), Vector2(3.2, 2.8), OUTLINE)
+			_px_rect(canvas, hc + Vector2(s * 4.2 - 1.1, -2.0), Vector2(2.2, 1.8), Color("#ffcf33") * tint)
+			_px_rect(canvas, hc + Vector2(s * 4.2 - 0.5, -1.8), Vector2(1.1, 1.5), Color("#18121f"))
+			var brow := PackedVector2Array([
+				hc + Vector2(s * 0.8, -2.6),
+				hc + Vector2(s * 7.6, -5.0),
+				hc + Vector2(s * 7.4, -3.2),
+				hc + Vector2(s * 1.0, -1.2)
+			])
+			canvas.draw_colored_polygon(brow, brow_c)
+		# 锐利下弯正面鹰喙
+		canvas.draw_colored_polygon(PackedVector2Array([hc + Vector2(-3.2, -0.4), hc + Vector2(3.2, -0.4), hc + Vector2(0.0, 7.8)]), OUTLINE)
+		canvas.draw_colored_polygon(PackedVector2Array([hc + Vector2(-2.2, 0.3), hc + Vector2(2.2, 0.3), hc + Vector2(0.0, 6.2)]), beak_c)
+		canvas.draw_line(hc + Vector2(0.0, 0.8), hc + Vector2(0.0, 4.8), Color("#ffd966") * tint, 1.3)
 	else:
-		# 背面：扇形尾羽展开在骑手身后
-		var tail := PackedVector2Array([Vector2(-10, -12), Vector2(-13, -3), Vector2(0, -1), Vector2(13, -3), Vector2(10, -12)])
-		canvas.draw_colored_polygon(tail, OUTLINE)
-		canvas.draw_colored_polygon(PackedVector2Array([Vector2(-8.5, -11), Vector2(-10.5, -4), Vector2(0, -2.5), Vector2(10.5, -4), Vector2(8.5, -11)]), body_c.darkened(0.22))
+		# 背面：宽大扇形尾羽展开在骑手身后
+		var tail_out := PackedVector2Array([Vector2(-14, -15), Vector2(-19, -2), Vector2(0, 2), Vector2(19, -2), Vector2(14, -15)])
+		canvas.draw_colored_polygon(tail_out, OUTLINE)
+		canvas.draw_colored_polygon(PackedVector2Array([Vector2(-12.2, -13.8), Vector2(-16.5, -3.4), Vector2(0, 0.4), Vector2(16.5, -3.4), Vector2(12.2, -13.8)]), body_c)
+		canvas.draw_colored_polygon(PackedVector2Array([Vector2(-14.5, -7.0), Vector2(-16.5, -3.4), Vector2(0, 0.4), Vector2(16.5, -3.4), Vector2(14.5, -7.0)]), body_dark)
+		canvas.draw_line(Vector2(-14.0, -7.2), Vector2(14.0, -7.2), Color("#e8d4a2") * tint, 2.2)
+
+static func _draw_falcon_world(canvas: CanvasItem, phase: float, walking: bool, sprinting: bool, grazing: bool, sleeping: bool, has_saddle: bool, gear: String, alt: float, tint: Color) -> void:
+	# 与骑乘形态完全统一的 1:1 巨鹰尺寸：地面停靠时昂首收翼立于利爪，召唤飞来时霸气展翼俯冲！
+	var airborne := alt > 2.0 or sprinting
+	var body_c := Color("#455d87") * tint
+	var body_hi := Color("#7494c7") * tint
+	var body_dark := Color("#23314d") * tint
+	var breast_c := Color("#f4e5c0") * tint
+	var breast_hi := Color("#fff8e3") * tint
+
+	if airborne:
+		var inner_flap := sin(phase * 1.15)
+		var outer_flap := sin(phase * 1.15 - 0.55)
+		_draw_falcon_wing(canvas, Vector2(-1.5, -21.5), -0.94, inner_flap * 0.92, outer_flap * 0.96, gear, tint, 1.16, 0.84)
+		_draw_eagle_tail(canvas, Vector2(-14.5, -15.5), 1.12, tint)
+		_outlined_ellipse(canvas, Vector2(-0.5, -17.0), 20.5, 9.8, body_c, body_hi)
+		_outlined_ellipse(canvas, Vector2(9.5, -14.0), 11.2, 6.8, breast_c, breast_hi)
+		_draw_eagle_talon(canvas, Vector2(-5.5, -9.5), Vector2(-9.5, -5.5), true, tint)
+		_draw_falcon_saddle_and_gear(canvas, Vector2(-1.5, -17.5), has_saddle, gear, tint)
+		_draw_eagle_head_side(canvas, Vector2(19.5, -24.5 + sin(phase) * 1.0), false, tint)
+		_draw_falcon_wing(canvas, Vector2(0.5, -15.5), -0.96, inner_flap * 0.40 + 0.52, outer_flap * 0.44 + 0.58, gear, tint, 1.08, 1.0)
+		return
+
+	# 地面停靠 / 漫步 / 睡眠：同体型巨鹰雄姿
+	var step_l := sin(phase) * 4.5 if (walking and not sleeping) else 0.0
+	var lift_l := maxf(0.0, cos(phase)) * 3.0 if (walking and not sleeping) else 0.0
+	var lift_r := maxf(0.0, -cos(phase)) * 3.0 if (walking and not sleeping) else 0.0
+
+	# 宽大斜垂鹰尾
+	_draw_eagle_tail(canvas, Vector2(-13.5, -14.5), 0.85 if sleeping else 0.95, tint)
+
+	# 远侧利爪
+	if not sleeping:
+		_draw_eagle_talon(canvas, Vector2(-2.5, -12.0), Vector2(-3.0 - step_l, -2.0 - lift_r), false, tint)
+
+	# 挺拔鹰身与洁白金胸
+	_outlined_ellipse(canvas, Vector2(0.0, -19.5), 19.5, 10.6, body_c, body_hi)
+	_outlined_ellipse(canvas, Vector2(10.0, -17.5), 10.8, 7.6, breast_c, breast_hi)
+	for sx in [5.5, 9.5, 13.5]:
+		canvas.draw_line(Vector2(sx, -16.5), Vector2(sx - 2.0, -13.5), Color("#9c7b52") * tint, 1.3)
+
+	# 近侧利爪
+	if not sleeping:
+		_draw_eagle_talon(canvas, Vector2(4.5, -11.5), Vector2(4.5 + step_l, -1.5 - lift_l), false, tint)
+
+	# 停靠时收拢于背侧的厚重鹰翼（漫步时略微半张维持平衡）
+	var wing_lift := (-4.5 + sin(phase) * 3.5) if (walking and not sleeping) else 0.0
+	var folded_out := PackedVector2Array([
+		Vector2(6.5, -26.0),
+		Vector2(-8.0, -27.5 + wing_lift * 0.5),
+		Vector2(-24.5, -19.0 + wing_lift),
+		Vector2(-28.0, -12.5 + wing_lift),
+		Vector2(-15.5, -10.0 + wing_lift * 0.4),
+		Vector2(3.5, -13.5)
+	])
+	var folded_in := PackedVector2Array([
+		Vector2(5.2, -24.4),
+		Vector2(-7.5, -25.8 + wing_lift * 0.5),
+		Vector2(-22.5, -18.2 + wing_lift),
+		Vector2(-25.6, -13.2 + wing_lift),
+		Vector2(-14.5, -11.6 + wing_lift * 0.4),
+		Vector2(2.8, -14.8)
+	])
+	canvas.draw_colored_polygon(folded_out, OUTLINE)
+	canvas.draw_colored_polygon(folded_in, body_c)
+	# 翼肩银蓝高光与深色层叠初级飞羽
+	canvas.draw_colored_polygon(PackedVector2Array([
+		Vector2(4.5, -23.5),
+		Vector2(-6.5, -24.5 + wing_lift * 0.5),
+		Vector2(-15.0, -20.5 + wing_lift * 0.7),
+		Vector2(-2.0, -19.5)
+	]), body_hi)
+	for k in range(4):
+		var fx := -11.0 - float(k) * 3.4
+		var fy := -19.0 + float(k) * 1.4 + wing_lift * (0.6 + float(k) * 0.1)
+		canvas.draw_line(Vector2(fx, fy), Vector2(fx - 4.5, fy + 4.8), body_dark, 2.0)
+
+	# 鞍具与舒风飞翼束带
+	_draw_falcon_saddle_and_gear(canvas, Vector2(-1.5, -21.0), has_saddle, gear, tint)
+	if gear == "harness":
+		var rb := Vector2(-7.0, -17.5 + wing_lift * 0.5)
+		var wave := sin(phase * 2.2) * 2.4
+		var ribbon := PackedVector2Array([rb, rb + Vector2(-7.0, 4.0 + wave), rb + Vector2(-14.0, 7.5 - wave)])
+		canvas.draw_polyline(ribbon, Color("#4dd0e1", 0.78) * tint, 2.4)
+		canvas.draw_polyline(ribbon, Color("#ffe082") * tint, 1.3)
+
+	# 昂首威严鹰头（警觉/打理羽毛时微扬点头）
+	var head_scan := Vector2(1.2, -1.8 + sin(phase * 1.8) * 1.2) if (grazing and not sleeping) else Vector2(0.0, sin(phase * 0.85) * 0.6)
+	var hc := Vector2(18.5, -27.5 if not sleeping else -23.0) + head_scan
+	_draw_eagle_head_side(canvas, hc, sleeping, tint)

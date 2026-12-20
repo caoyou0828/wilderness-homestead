@@ -24,7 +24,7 @@ func _initialize() -> void:
 func fresh(day: int) -> void:
 	gm.reset_player_state()
 	tm.load_state({"day":day,"weather":"sunny"})
-	world.start_world(12345,{})
+	world.start_world(12345,{"world":{"landscape_version":2}}) # 固定山谷坐标的场景
 
 func bed(tile: Vector2i, wet := false) -> void:
 	var sp = world._split_tile(tile.x, tile.y)

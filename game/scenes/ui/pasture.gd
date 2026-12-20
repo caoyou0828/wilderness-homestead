@@ -12,20 +12,20 @@ const TIPS := {
 	"hen":"每天产蛋，适合刚起步的农场。","duck":"禽舍须紧邻水面。放牧时让周围五格水稻加速 15%。",
 	"goose":"夜间有敌人靠近时鸣叫示警。","cow":"每天两份浓厚厩肥。牛奶可用乳品桶做黄油和奶酪。",
 	"sheep":"每三天产一至两份羊毛，可做冬衣。","pig":"晴天放牧找松露，日产浓厚厩肥。可投喂腐烂果蔬。",
-	"goat":"靠近野山羊按 F，用套绳和生菜、食盐或盐砖牵回。","bunny":"草原放活捕笼，下饵过夜。次日在兔笼安置。",
+	"goat":"靠近野山羊按 F，用套绳和生菜、食盐或盐砖牵回。","bunny":"在野兔洞旁放活捕笼加萝卜诱捕，再安置到兔笼。",
 	"silkie":"草原找巢按 F 捡蛋，带去禽舍孵化。","dog":"随行时追堵猎物、叼回肉皮。留家时守卫畜舍。",
 	"cat":"只留家。八格内室外木箱与畜舍减缓腐败 25%，每日可抚摸。",
 	"badger":"随行时探查十格矿脉与岩蟹，留家时清理杂草碎石。",
 	"owl":"林间拾蛋孵化。随行照明、标敌和拾取六格内物品。",
 	"ox":"给草原野牛喂麦穗或干草。装铁犁后骑行按住 T 翻三格土。",
 	"horse":"草原按 C 慢走接近，按 F 喂食。可以骑射和冲刺。",
-	"falcon":"矿区拾蛋孵四天，再喂肉三天。R 起降，空中不能作业。",
-	"wild_rabbit":"活捕笼放在草原，投入一份生菜或胡萝卜，隔日收笼。",
+	"falcon":"中央云巅山顶拾蛋孵四天，再喂肉三天。R 起降，空中不能作业。",
+	"wild_rabbit":"受惊会逃回最近兔洞。须在洞口旁放活捕笼并加萝卜，远离等它靠近落网。",
 	"pheasant":"受惊滑翔，挨打掉羽毛。草原与水岸的鸟巢可拾蛋。",
 	"bison":"喂干草或小麦驯成驮牛。受击会激怒附近同伴，侧闪避开冲撞。",
 	"wolf":"夜间结伴扑咬，带猎犬可分担攻击。","deer":"按住 C 慢走，或让猎犬追堵。",
 	"oak_boar":"用土豆与套绳牵回。不带套绳时可抱幼崽，注意母猪反击。",
-	"bee":"靠近按 F 取蜜会激怒蜂群，冬季不活动。","spider":"蛛网减速，毒咬持续伤血。",
+	"bee":"仅在野生蜂巢附近出现（最多8只），攻击或采蜜会激怒整巢蜂群。打破蜂巢可得蜂蜜和蜂后。","spider":"蛛网减速，毒咬持续伤血。",
 	"beetle":"见光或受伤三秒后钻地消失。","wild_goat":"套绳加生菜或盐砖可牵回，注意躲开顶撞。",
 	"crab":"伪装成矿脉，正面减伤。矿镐伤害翻倍，岩獾可识破。",
 	"bat":"飞跃障碍并吸血。火把、灯光或蒜香烤肉能克制。"
@@ -125,7 +125,7 @@ func _draw() -> void:
 	_center(120,583,140,"%d / %d"%[page+1,maxi(1,ceili(ids.size()/8.0))],15,HONEY)
 	if ids.is_empty():
 		_label(420,190,640,"还没有记录。先按 Tab 制作畜舍，再去家园货摊购买动物。",18,INK)
-		_label(420,247,640,"也可以先建兔笼，在草原放置活捕笼，用生菜或胡萝卜诱捕野兔。",16,LEAF)
+		_label(420,247,640,"也可以先建兔笼，在野外野兔洞旁放活捕笼加萝卜，远离诱捕野兔。",16,LEAF)
 		_label(420,290,630,"猎犬和猫住伙伴小屋，坐骑住兽厩。野外按 F 可以投喂或捡蛋。",16,LEAF)
 	elif mode=="home":
 		draw_yard(choice)
@@ -190,7 +190,7 @@ func draw_animal(c: Dictionary, a: Dictionary) -> void:
 		elif c.price>0:
 			_label(414,510,660,"商队价格    %d 金"%c.price,16,LEAF)
 		return
-	var near: bool = farm.close_to(a.home,6) or a.mode=="follow" or a.uid==farm.riding
+	var near: bool = farm.is_near_animal(a, 6.0)
 	if not a.egg:
 		var x := 414
 		for food_id in c.preferred:
@@ -207,7 +207,7 @@ func draw_animal(c: Dictionary, a: Dictionary) -> void:
 			button("bag",584,365,155,"打开驮包",near and a.bag.size()>0)
 			var gear: Array = [a.id+"_saddle"]+farm.ACCESSORIES[a.id]
 			for i in gear.size():
-				var fitted: bool = a.saddle if i==0 else a.gear==gear[i]
+				var fitted: bool = bool(a.get("saddle", false)) if i==0 else String(a.get("gear", ""))==gear[i]
 				button("gear/"+gear[i],414+i*219,412,210,("已装 " if fitted else "装配 ")+ItemDB.get_item_name(gear[i]),not fitted and near,fitted)
 			_label(414,475,654,"耐力 %d%%     驮包 %d 格     短按 R 上下骑 · 长按 R 选坐骑 · V 驮包"%[a.energy,a.bag.size()],15,FADED)
 		elif a.id=="cat":
@@ -251,7 +251,12 @@ func draw_yard(k: String) -> void:
 			button("breed",856,245,165,"添崽开" if y.auto else "添崽关",near,y.auto)
 		_label(415,303,650,"晴天放牧免费吃草，冬天和雨雪天需干草。投喂偏好物可提升品质。",15,FADED)
 	if y.id=="trap":
-		button("bait",420,268,295,"已下饵，明早收笼" if y.bait else "放入生菜或胡萝卜",near and not y.bait)
+		if farm.trap_has_bunny(k):
+			button("collect",420,268,315,"已捕获野兔！点击收入背包",near,true)
+		elif y.bait:
+			button("bait",420,268,345,"已放%s，远离6格等待野兔靠近…"%ItemDB.get_item_name(String(y.get("bait_item","carrot"))),false)
+		else:
+			button("bait",420,268,315,"放入萝卜（胡萝卜/白萝卜/生萝卜）",near)
 	var x := 413
 	if y.id=="pigpen":
 		button("rot",415,329,258,"沤制手持作物（已放 %d）"%y.rot,near)
@@ -320,13 +325,7 @@ func _activate(key: String) -> void:
 			else:
 				farm.say("先在快捷栏选中一种可食作物。")
 		"bait":
-			var t: Vector2i = farm.tile(choice)
-			if farm.w.get_biome_at(t.x,t.y)!="grassland":
-				farm.say("请将活捕笼放在开阔草原。")
-			elif GameManager.remove_item("lettuce") or GameManager.remove_item("carrot"):
-				y.bait = true
-			else:
-				farm.say("需要生菜或胡萝卜。")
+			farm.bait_trap(choice)
 		"hatch": farm.hatch(choice,arg)
 		"command": farm.command(a,arg)
 		"feed": farm.feed(a,arg)

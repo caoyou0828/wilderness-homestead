@@ -53,7 +53,7 @@ func run() -> void:
 	game.hud.show()
 	game.hud._toast_box.hide()
 	game.hud._hover_panel.modulate.a=0.0
-	world.start_world(12345,{})
+	world.start_world(12345,{"world":{"landscape_version":2}}) # 固定山谷坐标的场景
 	game.hud.refresh_all()
 	world.player._camera.reset_smoothing()
 	world.player._camera.force_update_scroll()

@@ -3,6 +3,7 @@ extends VBoxContainer
 signal rebuild_requested
 
 var _dragging_scale := false
+var _ver_taps := 0
 
 func _ready() -> void:
 	add_theme_constant_override("separation", 7)
@@ -114,7 +115,33 @@ func _ready() -> void:
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(spacer)
 
+	if DevMode.is_entry_visible():
+		var dev_row := HBoxContainer.new()
+		dev_row.add_theme_constant_override("separation", 8)
+		add_child(dev_row)
+
+		var dev_btn := Button.new()
+		dev_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		dev_btn.text = "开发者模式：已开启（按 F1 / ` 打开面板，点击关闭）" if DevMode.enabled else "开发者模式：已关闭（点击开启调试工具与 F6/F7 热键）"
+		if DevMode.enabled:
+			UIHelper.style_button(dev_btn, Color("#1f5f70"), Color("#2c8096"))
+		else:
+			UIHelper.style_button(dev_btn, Color("#3a2e25"), Color("#524133"))
+		dev_btn.pressed.connect(func():
+			var next_state := not DevMode.enabled
+			DevMode.set_enabled(next_state, true)
+			SfxManager.play("ui_click")
+			EventBus.toast_requested.emit("开发者模式已开启（游戏中按 F1 / ` 打开面板）" if next_state else "开发者模式已关闭，全部调试开关已复位。", Color("#80deea"))
+			rebuild_requested.emit()
+		)
+		dev_row.add_child(dev_btn)
+
+	var foot_row := HBoxContainer.new()
+	foot_row.add_theme_constant_override("separation", 8)
+	add_child(foot_row)
+
 	var reset_btn := Button.new()
+	reset_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	reset_btn.text = "重置音量、缩放和窗口模式"
 	UIHelper.style_button(reset_btn)
 	reset_btn.pressed.connect(func():
@@ -129,7 +156,26 @@ func _ready() -> void:
 		SfxManager.play("ui_click")
 		rebuild_requested.emit()
 	)
-	add_child(reset_btn)
+	foot_row.add_child(reset_btn)
+
+	var ver_btn := Button.new()
+	ver_btn.text = "v%s" % String(ProjectSettings.get_setting("application/config/version", "0.6.1"))
+	ver_btn.focus_mode = Control.FOCUS_NONE
+	ver_btn.add_theme_font_size_override("font_size", 11)
+	ver_btn.custom_minimum_size.x = 68
+	UIHelper.style_button(ver_btn, Color("#2a221d"), Color("#3c3028"))
+	ver_btn.pressed.connect(func():
+		if DevMode.is_entry_visible():
+			return
+		_ver_taps += 1
+		if _ver_taps >= 5:
+			_ver_taps = 0
+			DevMode.unlock()
+			rebuild_requested.emit()
+		elif _ver_taps >= 2:
+			EventBus.toast_requested.emit("再点击版本号 %d 次解锁开发者模式" % (5 - _ver_taps), Color("#90a4ae"))
+	)
+	foot_row.add_child(ver_btn)
 
 func _slider(lbl_text: String, init_v: float, low: float, high: float, tick: int) -> HSlider:
 	var row := HBoxContainer.new()

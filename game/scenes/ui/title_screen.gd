@@ -116,7 +116,7 @@ func _build_ui() -> void:
 	guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	guide.add_theme_font_size_override("font_size", 12)
 	guide.add_theme_color_override("font_color", Color("#b0bec5"))
-	guide.text = "新手提示：开局先捡取身旁的【散落树枝】与【碎石】，按 Tab/B 手搓【石斧】【石锄】与【篝火】；家园西侧有淡水池塘可装水种田，东侧有自助货摊可买卖物资；夜晚来临前记得点亮篝火或手举火把！" if SaveManager.is_web() else "新手提示：开局先捡取身旁的【散落树枝】与【碎石】，按 Tab 手搓【石斧】【石锄】与【篝火】；家园西侧有淡水池塘可装水种田，东侧有自助货摊可买卖物资；夜晚来临前记得点亮篝火或手举火把！"
+	guide.text = "新手提示：开局先捡取身旁的【散落树枝】与【碎石】，按 Tab/B 手搓【石斧】【石锄】与【篝火】；从海滩向北可开垦草地，西边是淡水池塘，东边的月影商店每天清晨有商船送货；夜晚来临前记得点亮篝火或手举火把！" if SaveManager.is_web() else "新手提示：开局先捡取身旁的【散落树枝】与【碎石】，按 Tab 手搓【石斧】【石锄】与【篝火】；从海滩向北可开垦草地，西边是淡水池塘，东边的月影商店每天清晨有商船送货；夜晚来临前记得点亮篝火或手举火把！"
 	vbox.add_child(guide)
 
 	var bottom_row := HBoxContainer.new()

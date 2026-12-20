@@ -11,8 +11,7 @@
       "moisture_range": [-1.0, 1.0],
       "prop_weights": {
         "tree": 0.025,
-        "rock": 0.012,
-        "copper_vein": 0.005,
+        "rock": 0.017,
         "twig_pile": 0.028,
         "pebble_pile": 0.024,
         "grass_tuft": 0.05,
@@ -39,8 +38,7 @@
         "wild_flower": 0.045,
         "wild_radish": 0.015,
         "berry_bush": 0.01,
-        "rock": 0.008,
-        "copper_vein": 0.008
+        "rock": 0.016
       },
       "regen_days": 2,
       "creatures": [
@@ -79,11 +77,8 @@
       "elevation_range": [0.32, 1.0],
       "moisture_range": [-1.0, 1.0],
       "prop_weights": {
-        "rock": 0.065,
-        "copper_vein": 0.038,
-        "iron_vein": 0.035,
-        "gold_vein": 0.018,
-        "diamond_vein": 0.008,
+        "rock": 0.114,
+        "copper_vein": 0.050,
         "pebble_pile": 0.026,
         "dead_tree": 0.016
       },

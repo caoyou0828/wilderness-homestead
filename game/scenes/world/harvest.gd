@@ -8,14 +8,9 @@ func _init(owner: MainWorld) -> void:
 func hit_prop(tx: int, ty: int, tool_type: String, power: int, tool_tier: int = 1) -> bool:
 	if world.in_interior:
 		return false
-	var sp := world.split_tile(tx, ty)
-	var cdata := world.chunk_stream.ensure_chunk(sp[0], sp[1])
-	if cdata.is_empty():
+	var prop := world.get_prop_at(tx,ty)
+	if prop.is_empty():
 		return false
-	var lkey := "%d,%d" % [sp[2], sp[3]]
-	if not cdata["props"].has(lkey):
-		return false
-	var prop: Dictionary = cdata["props"][lkey]
 	var ptype := String(prop.get("type", ""))
 	var center_pos := world.tile_to_world_center(Vector2i(tx, ty))
 
@@ -55,20 +50,35 @@ func hit_prop(tx: int, ty: int, tool_type: String, power: int, tool_tier: int = 
 			return harvest_or_pick(tx, ty)
 		SfxManager.play("chop")
 		world.spawn_hit_particles(center_pos, Color("#3a8c44"), 5)
+	elif ptype == "wild_hive":
+		SfxManager.play("chop")
+		world.spawn_hit_particles(center_pos + Vector2(0, -10), Color("#ffb300"), 8)
+		world.anger_bee_hive(Vector2i(tx, ty), center_pos)
 	else:
 		return harvest_or_pick(tx, ty)
 
 	prop["hp"] = int(prop.get("hp", 25)) - power
-	cdata["dirty"] = true
-	var break_tex := world.views.shake(tx, ty, "prop")
+	var cdata := {}
+	var lkey := ""
+	var break_tex: Texture2D
+	if world.caves.active:
+		break_tex = ArtDB.get_prop_texture(ptype)
+		world.caves.rock_hit(Vector2i(tx,ty),prop)
+	else:
+		var sp := world.split_tile(tx,ty)
+		cdata = world.chunk_stream.ensure_chunk(sp[0],sp[1])
+		lkey = "%d,%d" % [sp[2],sp[3]]
+		cdata["dirty"] = true
+		break_tex = world.views.shake(tx, ty, "prop")
 
 	EventBus.floating_text_requested.emit(center_pos + Vector2(0, -18), "-%d" % power, Color("#ffcc80"))
 
 	if int(prop["hp"]) <= 0:
 		var fall_dir := 1.0 if world.player == null or center_pos.x >= world.player.global_position.x else -1.0
 		world.overlay_root.break_prop(Vector2i(tx, ty), ptype, break_tex, fall_dir)
-		cdata["props"].erase(lkey)
-		world.views.remove(Vector2i(tx, ty), "prop")
+		if not world.caves.active:
+			cdata["props"].erase(lkey)
+			world.views.remove(Vector2i(tx, ty), "prop")
 		match ptype:
 			"tree":
 				world.spawn_dropped_item(center_pos, "wood", randi_range(3, 4))
@@ -90,11 +100,17 @@ func hit_prop(tx: int, ty: int, tool_type: String, power: int, tool_tier: int = 
 				world.spawn_dropped_item(center_pos, "stone", 1)
 			"diamond_vein":
 				world.spawn_dropped_item(center_pos, "raw_diamond", randi_range(1, 2))
-				world.spawn_dropped_item(center_pos, "gold_ore", 1)
 			"berry_bush":
 				world.spawn_dropped_item(center_pos, "wood", 1)
 				if randf() < 0.5:
 					world.spawn_dropped_item(center_pos, "berry_seed", 1)
+			"wild_hive":
+				world.spawn_dropped_item(center_pos, "honey", randi_range(2, 3))
+				world.spawn_dropped_item(center_pos, "wax", randi_range(2, 3))
+				world.spawn_dropped_item(center_pos, "queen", 1)
+				world.anger_bee_hive(Vector2i(tx, ty), center_pos)
+				world.spawn_hit_particles(center_pos + Vector2(0, -10), Color("#ffd54f"), 12)
+				EventBus.toast_requested.emit("打破了野生蜂巢！获得蜂蜜、蜂蜡与【蜂后】，快躲避狂怒的蜂群！按 Tab 可制作养蜂箱。", Color("#ffd54f"))
 	return true
 
 func has_ripe_apple(tx: int, ty: int, tree: Dictionary) -> bool:
@@ -102,7 +118,7 @@ func has_ripe_apple(tx: int, ty: int, tree: Dictionary) -> bool:
 		return false
 	if TimeManager.day - int(tree.get("picked_day", -10)) < 3:
 		return false
-	return WorldGenerator.tree_species(Vector2i(tx, ty), world.generator.seed_value, world.get_biome_at(tx, ty)) == "apple"
+	return world.generator.tree_species(Vector2i(tx, ty), world.get_biome_at(tx, ty)) == "apple"
 
 func can_hand_gather(tx: int, ty: int) -> float:
 	if world.in_interior:
@@ -303,9 +319,9 @@ func open_ruin_chest(anchor: Vector2i, sdata: Dictionary) -> void:
 	var bonus_gold := randi_range(45, 95)
 	GameManager.add_gold(bonus_gold)
 	world.spawn_dropped_item(cpos, "copper_ingot", randi_range(1, 2))
-	world.spawn_dropped_item(cpos, "gold_ore", randi_range(1, 3))
+	world.spawn_dropped_item(cpos, "torch", 2)
 	if randf() < 0.35:
-		world.spawn_dropped_item(cpos, "raw_diamond", 1)
+		world.spawn_dropped_item(cpos, "herb_salve", 1)
 	world.spawn_dropped_item(cpos, "arrow", randi_range(10, 16))
 	world.spawn_dropped_item(cpos, ItemDB.random_seasonal_seed(TimeManager.get_season()), randi_range(2, 3))
 
@@ -313,4 +329,4 @@ func open_ruin_chest(anchor: Vector2i, sdata: Dictionary) -> void:
 	var prize_gear: String = rare_gears[randi() % rare_gears.size()]
 	world.spawn_dropped_item(cpos, prize_gear, 1)
 
-	EventBus.toast_requested.emit("开启遗迹宝箱！获得 +%d 金币、贵金属矿石与【%s】！" % [bonus_gold, ItemDB.get_item_name(prize_gear)], Color("#ffe082"))
+	EventBus.toast_requested.emit("开启遗迹宝箱！获得 +%d 金币、铜锭、火把与【%s】！" % [bonus_gold, ItemDB.get_item_name(prize_gear)], Color("#ffe082"))

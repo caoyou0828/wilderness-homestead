@@ -30,8 +30,11 @@ func select_shop_tab(tab: String) -> void:
 	tab_changed.emit()
 
 func build() -> void:
-	view.title.text = "家园自助货摊   ·   %s %d 日   ·   持有 %d 金" % [TimeManager.get_season_cn(), TimeManager.get_season_day(), GameManager.gold]
+	view.title.text = "月影商店   ·   %s %d 日   ·   持有 %d 金" % [TimeManager.get_season_cn(), TimeManager.get_season_day(), GameManager.gold]
 	view.subtitle.text = "按 V 进入动物商队，按 G 查看作物图鉴。按住 Shift 点击商品可批量购买 ×5，Shift / 右键背包物品整组出售。"
+	var island: bool = GameManager.world_node.generator.island != null
+	if island:
+		view.title.text += "   ·   " + ("海盐包已到店 · 物资" if GameManager.economy.ship_delivered() else "商船将于 08:20 送达海盐包")
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 5)
 	view.left.add_child(tabs)
@@ -43,7 +46,7 @@ func build() -> void:
 			tab.text += " · 当前"
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab.focus_mode = Control.FOCUS_NONE
-		UIHelper.style_button(tab, Color("#397358") if key == current_tab else Color("#79432f"))
+		UIHelper.style_button(tab, Color("#8852ac") if key == current_tab else Color("#412d59"), Color("#9867bc"))
 		tab.pressed.connect(select_shop_tab.bind(key))
 		tabs.add_child(tab)
 	var previous_y := current_scroll.scroll_vertical if is_instance_valid(current_scroll) else 0
@@ -61,6 +64,8 @@ func build() -> void:
 	scroll.add_child(list)
 
 	for sitem in ItemDB.shop_items:
+		if sitem.get("delivery",false) and (not island or not GameManager.economy.ship_delivered()):
+			continue
 		var item_key := String(sitem.get("item_id", ""))
 		var cid := String(ItemDB.get_item(item_key).get("crop_id", ""))
 		if not cid.is_empty():
@@ -110,7 +115,7 @@ func build() -> void:
 				info.text = "图鉴"
 				info.focus_mode = Control.FOCUS_NONE
 				info.add_theme_font_size_override("font_size", 13)
-				UIHelper.style_button(info, Color("#3d624c"), Color("#55845f"))
+				UIHelper.style_button(info, Color("#433863"), Color("#69528e"))
 				info.pressed.connect(inspect_requested.emit.bind(cid))
 				var row := card2.get_child(0)
 				row.add_child(info)
@@ -120,7 +125,7 @@ func build() -> void:
 
 	var animals := Button.new()
 	animals.text = "动物商队  [V]    购买家畜、伙伴与坐骑"
-	UIHelper.style_button(animals,Color("#356549"),Color("#498360"))
+	UIHelper.style_button(animals,Color("#543677"),Color("#79529a"))
 	animals.pressed.connect(func(): GameManager.world_node.ranch.requested.emit("shop",""))
 	view.right.add_child(animals)
 	var sell_lbl := Label.new()
@@ -140,6 +145,10 @@ func build() -> void:
 		p.custom_minimum_size = Vector2(s_slot_px, s_slot_px)
 		var slot = GameManager.inventory[i]
 		UIHelper.populate_slot_visual(p, slot, "", false, true)
+		var style := UIHelper.make_slot_style()
+		style.bg_color = Color("#332544")
+		style.border_color = Color("#87629e")
+		p.add_theme_stylebox_override("panel",style)
 		var idx := i
 		p.gui_input.connect(func(ev: InputEvent):
 			if ev is InputEventMouseButton and ev.pressed and (ev.button_index == MOUSE_BUTTON_LEFT or ev.button_index == MOUSE_BUTTON_RIGHT):

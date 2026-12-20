@@ -19,8 +19,14 @@
         -1.0
       ]
     ],
-    "text": "厌倦了永不熄灯的城市，你在雨夜里买下一张去往远海的单程船票。",
-    "file": "shot_01.png"
+    "text": "城市从不肯熄灯。雨夜里，我买下了一张没有归期的船票。",
+    "file": "shot_01.png",
+    "chapter_en": "Chapter I · Departure & Shipwreck",
+    "title_en": "Weary Night Under Neon",
+    "text_en": "The city never slept. On a rain-drenched night, I bought a ticket with no return.",
+    "bgm": "intro_voyage",
+    "dur_zh": 6.36,
+    "dur_en": 6.34
   },
   {
     "id": 2,
@@ -42,8 +48,14 @@
         -0.6
       ]
     ],
-    "text": "黄昏的客船缓缓驶离海港，喧嚣的霓虹终于缩成天际一点微光。",
-    "file": "shot_02.png"
+    "text": "客船缓缓离岸。身后喧嚣的霓虹，终于缩成天际一点微光。",
+    "file": "shot_02.png",
+    "chapter_en": "Chapter I · Departure & Shipwreck",
+    "title_en": "Leaving the Harbor",
+    "text_en": "The liner slipped from the harbor, until the neon clamor shrank to a single ember on the horizon.",
+    "bgm": "intro_voyage",
+    "dur_zh": 7.18,
+    "dur_en": 6.29
   },
   {
     "id": 3,
@@ -65,8 +77,14 @@
         -0.8
       ]
     ],
-    "text": "第三夜，风忽然停了。暗紫色的海雾漫上甲板，手中罗盘疯狂打转。",
-    "file": "shot_03.png"
+    "text": "第三夜，风停了。暗紫海雾悄然漫上甲板，罗盘在我掌心失控打转。",
+    "file": "shot_03.png",
+    "chapter_en": "Chapter I · Departure & Shipwreck",
+    "title_en": "Windless Night",
+    "text_en": "On the third night, the wind died. Violet mist crept over the deck, and the compass spun wild in my palm.",
+    "bgm": "intro_voyage",
+    "dur_zh": 8.23,
+    "dur_en": 8.23
   },
   {
     "id": 4,
@@ -88,8 +106,22 @@
         -1.0
       ]
     ],
-    "text": "海面骤然裂开不属于任何海图的紫雾漩涡——船体折断，你紧抱浮木坠入惊涛。",
-    "file": "shot_04.png"
+    "text": "海面骤然裂开无名漩涡——船体折断，我紧抱浮木坠入惊涛。",
+    "file": "shot_04.png",
+    "chapter_en": "Chapter I · Departure & Shipwreck",
+    "title_en": "The Violet Vortex",
+    "text_en": "The sea tore open into an uncharted vortex—the hull snapped, and I clung to driftwood in the storm.",
+    "bgm": "intro_storm",
+    "dur_zh": 6.58,
+    "dur_en": 6.79,
+    "anim_files": [
+      "shot_04.png",
+      "../../game/assets/intro/anim/shot_04_f2.jpg",
+      "../../game/assets/intro/anim/shot_04_f3.jpg",
+      "../../game/assets/intro/anim/shot_04_f4.jpg",
+      "../../game/assets/intro/anim/shot_04_f5.jpg",
+      "../../game/assets/intro/anim/shot_04_f6.jpg"
+    ]
   },
   {
     "id": 5,
@@ -111,8 +143,14 @@
         1.5
       ]
     ],
-    "text": "冰冷的海水淹没了意识，可深海之下却涌起暖金色的微光——你坠入了一场漫长的梦。",
-    "file": "shot_05.png"
+    "text": "寒潮没过呼吸，深海之下却浮起暖金微光。我坠入了一场漫长的梦。",
+    "file": "shot_05.png",
+    "chapter_en": "Chapter I · Departure & Shipwreck",
+    "title_en": "Sinking into the Dream",
+    "text_en": "Cold tides claimed my breath, yet a warm golden light rose from the deep—and drew me into a dream.",
+    "bgm": "intro_storm",
+    "dur_zh": 7.49,
+    "dur_en": 6.89
   },
   {
     "id": 6,
@@ -134,8 +172,22 @@
         -0.6
       ]
     ],
-    "text": "梦里，潮水把你送上了一座翠绿海岸——岸坡边竟立着一座紫雾萦绕、挂着风铃与幽灯的奇异无人商亭。",
-    "file": "shot_06.png"
+    "text": "潮水将我托上翠绿海岸。岸坡尽头，紫雾轻绕，一座挂着风铃的无人商亭静候来客。",
+    "file": "shot_06.png",
+    "chapter_en": "Chapter II · Homestead in the Dream",
+    "title_en": "Emerald Shore & Violet Stall",
+    "text_en": "The tide bore me to an emerald shore, where a mist-wreathed violet stall chimed softly in the dawn.",
+    "bgm": "intro_oasis",
+    "dur_zh": 9.46,
+    "dur_en": 6.24,
+    "anim_files": [
+      "shot_06.png",
+      "../../game/assets/intro/anim/shot_06_f2.jpg",
+      "../../game/assets/intro/anim/shot_06_f3.jpg",
+      "../../game/assets/intro/anim/shot_06_f4.jpg",
+      "../../game/assets/intro/anim/shot_06_f5.jpg",
+      "../../game/assets/intro/anim/shot_06_f6.jpg"
+    ]
   },
   {
     "id": 7,
@@ -157,8 +209,14 @@
         -0.5
       ]
     ],
-    "text": "你学会了开垦播种、灌溉丰收，在石灶铁锅的热气里，用一饭一蔬安顿身心。",
-    "file": "shot_07.png"
+    "text": "翻土、播种、候雨收成。一锅热腾腾的灶火炊烟，安顿了我漂泊的身心。",
+    "file": "shot_07.png",
+    "chapter_en": "Chapter II · Homestead in the Dream",
+    "title_en": "Harvest & Hearth",
+    "text_en": "I tilled the soil and reaped the seasons—finding quiet peace in the steam of a warm hearth pot.",
+    "bgm": "intro_oasis",
+    "dur_zh": 8.09,
+    "dur_en": 6.24
   },
   {
     "id": 8,
@@ -180,8 +238,14 @@
         -0.4
       ]
     ],
-    "text": "木屋亮起暖灯，牧场牛羊成群；庭院的篝火温柔守夜，将紫雾暗影挡在林外。",
-    "file": "shot_08.png"
+    "text": "暖灯亮起，牛羊入栏。庭院的篝火彻夜未熄，将林外紫雾挡在梦境之外。",
+    "file": "shot_08.png",
+    "chapter_en": "Chapter II · Homestead in the Dream",
+    "title_en": "Cabin, Pasture & Campfire",
+    "text_en": "Lanterns warmed the cabin, herds filled the yard, and my campfire kept the purple night-mist at bay.",
+    "bgm": "intro_oasis",
+    "dur_zh": 8.76,
+    "dur_en": 6.58
   },
   {
     "id": 9,
@@ -203,8 +267,14 @@
         -0.5
       ]
     ],
-    "text": "直到你亲手修好了海边码头与帆船，升起白帆冲向迷雾——你想回家。",
-    "file": "shot_09.png"
+    "text": "可思念终究漫过海岸。我修好旧船，升起白帆——我想回家。",
+    "file": "shot_09.png",
+    "chapter_en": "Chapter II · Homestead in the Dream",
+    "title_en": "Setting Sail for Home",
+    "text_en": "Yet longing still called from beyond the shore. I mended an old boat and raised its sail—I wanted home.",
+    "bgm": "intro_oasis",
+    "dur_zh": 6.7,
+    "dur_en": 7.68
   },
   {
     "id": 10,
@@ -226,8 +296,14 @@
         -1.2
       ]
     ],
-    "text": "劈开雾墙的瞬间，一整片奇幻群岛铺展眼前——极远处，甚至浮着火山与云端天岛的剪影！",
-    "file": "shot_10.png"
+    "text": "劈开雾墙的刹那，群岛铺展天际——极远处，火山与云端浮岛若隐若现。",
+    "file": "shot_10.png",
+    "chapter_en": "Chapter III · Trials of the Archipelago",
+    "title_en": "Beyond the Mist Wall",
+    "text_en": "Beyond the mist wall lay a boundless archipelago—with a distant volcano and a sky isle adrift in the clouds.",
+    "bgm": "intro_oasis",
+    "dur_zh": 7.8,
+    "dur_en": 7.25
   },
   {
     "id": 11,
@@ -249,8 +325,14 @@
         -0.5
       ]
     ],
-    "text": "向南踏入炽热沙海与古老神庙，远海那座冒烟的熔岩火山在热浪中若隐若现。",
-    "file": "shot_11.png"
+    "text": "南方的风卷着滚烫黄沙。残破神庙之外，熔岩火山正吐出赤红烟柱。",
+    "file": "shot_11.png",
+    "chapter_en": "Chapter III · Trials of the Archipelago",
+    "title_en": "Scorching Sands Isle",
+    "text_en": "Southward, hot winds swept sunken temples, while a crimson volcano smoldered across the sea.",
+    "bgm": "intro_battle",
+    "dur_zh": 8.16,
+    "dur_en": 6.48
   },
   {
     "id": 12,
@@ -272,8 +354,22 @@
         -0.4
       ]
     ],
-    "text": "面对苏醒的沙岩魔像与巨蝎，你孤身挥剑，劈开漫天黄沙！",
-    "file": "shot_12.png"
+    "text": "沙岩魔像苏醒，巨蝎伏沙而起。我孤身挥剑，斩开漫天黄沙！",
+    "file": "shot_12.png",
+    "chapter_en": "Chapter III · Trials of the Archipelago",
+    "title_en": "Battle on Burning Sands",
+    "text_en": "Sandstone golem and giant scorpion stirred from the dunes—I drew my blade and cleft the desert storm.",
+    "bgm": "intro_battle",
+    "dur_zh": 7.15,
+    "dur_en": 7.06,
+    "anim_files": [
+      "shot_12.png",
+      "../../game/assets/intro/anim/shot_12_f2.jpg",
+      "../../game/assets/intro/anim/shot_12_f3.jpg",
+      "../../game/assets/intro/anim/shot_12_f4.jpg",
+      "../../game/assets/intro/anim/shot_12_f5.jpg",
+      "../../game/assets/intro/anim/shot_12_f6.jpg"
+    ]
   },
   {
     "id": 13,
@@ -295,8 +391,14 @@
         -0.8
       ]
     ],
-    "text": "向北破冰登峰，极光与温泉之间，高空云端静静悬着一座神秘的天空浮岛。",
-    "file": "shot_13.png"
+    "text": "北境极光垂落冰峰。漫天飞雪之上，一座天空浮岛静悬云端。",
+    "file": "shot_13.png",
+    "chapter_en": "Chapter III · Trials of the Archipelago",
+    "title_en": "Frostcrown Snow Peaks",
+    "text_en": "Northward, auroras draped the frost-crowned peaks, and a silent sky island hovered above the snow.",
+    "bgm": "intro_battle",
+    "dur_zh": 7.25,
+    "dur_en": 6.46
   },
   {
     "id": 14,
@@ -318,8 +420,14 @@
         -0.5
       ]
     ],
-    "text": "绝壁暴雪之中，你闪身避开霜甲巨兽的冰拳重击，孤身迎战严寒。",
-    "file": "shot_14.png"
+    "text": "暴雪绝壁间，冰拳砸裂寒岩。我迎风闪身，与严寒正面相锋。",
+    "file": "shot_14.png",
+    "chapter_en": "Chapter III · Trials of the Archipelago",
+    "title_en": "Duel on Frozen Cliffs",
+    "text_en": "On blizzard cliffs, frost fists shattered stone—yet I stood my ground against the howling cold.",
+    "bgm": "intro_battle",
+    "dur_zh": 7.46,
+    "dur_en": 6.6
   },
   {
     "id": 15,
@@ -341,8 +449,14 @@
         -0.6
       ]
     ],
-    "text": "向东潜入无数失事巨船堆积而成的荧光泽国，一盏暖灯照开毒瘴。",
-    "file": "shot_15.png"
+    "text": "东方雾泽堆满失事巨船。我提着一盏孤灯，照开幽绿毒瘴。",
+    "file": "shot_15.png",
+    "chapter_en": "Chapter III · Trials of the Archipelago",
+    "title_en": "Shipwreck Marsh",
+    "text_en": "Eastward lay a glowing marsh of sunken hulls, where my lone warm lantern parted the emerald miasma.",
+    "bgm": "intro_battle",
+    "dur_zh": 6.62,
+    "dur_en": 6.48
   },
   {
     "id": 16,
@@ -364,8 +478,14 @@
         -0.4
       ]
     ],
-    "text": "沉船甲板之上，你以烈焰剑芒斩断沼泽海怪的触须，拼齐通往终点的海图！",
-    "file": "shot_16.png"
+    "text": "腐朽甲板上，烈焰剑芒斩断海怪触须——最后一片归乡海图，终于入手！",
+    "file": "shot_16.png",
+    "chapter_en": "Chapter III · Trials of the Archipelago",
+    "title_en": "Kraken of the Marsh",
+    "text_en": "On a rotting deck, my flame-lit blade severed the kraken's grasp—and claimed the final piece of the chart.",
+    "bgm": "intro_battle",
+    "dur_zh": 7.66,
+    "dur_en": 6.77
   },
   {
     "id": 17,
@@ -387,8 +507,14 @@
         -0.8
       ]
     ],
-    "text": "航路的尽头，是疆域庞大的亡灵之园——幽灵飘荡、骷髅与僵兵列阵，远海映着火山与天岛微光。",
-    "file": "shot_17.png"
+    "text": "航路尽头，是辽阔的亡灵之园。幽灵游荡，骷髅与僵兵列阵，黑塔在远海火山与天岛间矗立。",
+    "file": "shot_17.png",
+    "chapter_en": "Chapter IV · The Undead Realm",
+    "title_en": "Shores of the Undead Isle",
+    "text_en": "At journey's end rose the vast Undead Isle—ghosts drifting over skeletal ranks beneath a dark lighthouse.",
+    "bgm": "intro_battle",
+    "dur_zh": 10.39,
+    "dur_en": 7.08
   },
   {
     "id": 18,
@@ -410,8 +536,22 @@
         -0.2
       ]
     ],
-    "text": "你驯服并跨上燃着幽蓝魂火的亡灵战马，孤身纵剑冲破亡灵战象、骷髅骑士与僵兵大军！",
-    "file": "shot_18.png"
+    "text": "幽蓝魂火在蹄下燃起。我跨上亡灵战马，纵剑冲破战象与骸骨大军！",
+    "file": "shot_18.png",
+    "chapter_en": "Chapter IV · The Undead Realm",
+    "title_en": "Charge of the Soul Warhorse",
+    "text_en": "Blue soul-fire blazed beneath the hooves—astride an undead warhorse, I charged straight through war elephants and bone legions.",
+    "bgm": "intro_battle",
+    "dur_zh": 7.97,
+    "dur_en": 8.5,
+    "anim_files": [
+      "shot_18.png",
+      "../../game/assets/intro/anim/shot_18_f2.jpg",
+      "../../game/assets/intro/anim/shot_18_f3.jpg",
+      "../../game/assets/intro/anim/shot_18_f4.jpg",
+      "../../game/assets/intro/anim/shot_18_f5.jpg",
+      "../../game/assets/intro/anim/shot_18_f6.jpg"
+    ]
   },
   {
     "id": 19,
@@ -433,8 +573,14 @@
         -0.4
       ]
     ],
-    "text": "杀入幽灵盘旋的苍白古堡，在亡灵巨魔崩碎石柱的重击下灵巧反击！",
-    "file": "shot_19.png"
+    "text": "苍白古堡幽影盘旋，亡灵巨魔挥柱砸落——我在碎石火光中灵巧反斩！",
+    "file": "shot_19.png",
+    "chapter_en": "Chapter IV · The Undead Realm",
+    "title_en": "Ghost Citadel & Undead Troll",
+    "text_en": "Through the ghost-haunted citadel, stone pillars crashed—and I answered the undead troll with a flash of fire.",
+    "bgm": "intro_battle",
+    "dur_zh": 7.51,
+    "dur_en": 6.79
   },
   {
     "id": 20,
@@ -456,8 +602,22 @@
         -0.8
       ]
     ],
-    "text": "高空雷云之间，你驾驭翼展遮天的远古骨龙乘风破浪，直扑归乡大灯塔之巅！",
-    "file": "shot_20.png"
+    "text": "雷云翻涌，星翼蔽空。我驾驭远古骨龙破云直上，扑向大灯塔之巅！",
+    "file": "shot_20.png",
+    "chapter_en": "Chapter IV · The Undead Realm",
+    "title_en": "Riding the Ancient Bone Dragon",
+    "text_en": "Through violet thunderclouds I rode an ancient bone dragon, soaring straight toward the Great Lighthouse peak.",
+    "bgm": "intro_battle",
+    "dur_zh": 7.97,
+    "dur_en": 6.91,
+    "anim_files": [
+      "shot_20.png",
+      "../../game/assets/intro/anim/shot_20_f2.jpg",
+      "../../game/assets/intro/anim/shot_20_f3.jpg",
+      "../../game/assets/intro/anim/shot_20_f4.jpg",
+      "../../game/assets/intro/anim/shot_20_f5.jpg",
+      "../../game/assets/intro/anim/shot_20_f6.jpg"
+    ]
   },
   {
     "id": 21,
@@ -479,8 +639,22 @@
         -0.4
       ]
     ],
-    "text": "王座广场上，化作恶魔之姿的亡灵君主展开蔽天黑翼——你燃起人间烟火的剑芒，与之一战定乾坤！",
-    "file": "shot_21.png"
+    "text": "王座之上，黑翼遮天，紫雷贯地。而我举起的，是一缕不肯熄灭的人间烟火！",
+    "file": "shot_21.png",
+    "chapter_en": "Chapter IV · The Undead Realm",
+    "title_en": "The Undead Lord (Demon Form)",
+    "text_en": "On the throne plaza, demon wings blotted the sky—and I met his dark lightning with a blade of living hearth-fire.",
+    "bgm": "intro_battle",
+    "dur_zh": 8.71,
+    "dur_en": 7.39,
+    "anim_files": [
+      "shot_21.png",
+      "../../game/assets/intro/anim/shot_21_f2.jpg",
+      "../../game/assets/intro/anim/shot_21_f3.jpg",
+      "../../game/assets/intro/anim/shot_21_f4.jpg",
+      "../../game/assets/intro/anim/shot_21_f5.jpg",
+      "../../game/assets/intro/anim/shot_21_f6.jpg"
+    ]
   },
   {
     "id": 22,
@@ -502,8 +676,14 @@
         -0.8
       ]
     ],
-    "text": "恶魔君主碎作漫天温柔紫星，百年大灯塔重燃金光，一举劈开紫雾风暴！",
-    "file": "shot_22.png"
+    "text": "魔影化作漫天温柔紫星。百年灯塔重燃金光，一举劈开无尽风暴！",
+    "file": "shot_22.png",
+    "chapter_en": "Chapter IV · The Undead Realm",
+    "title_en": "Rekindling the Great Lighthouse",
+    "text_en": "The demon lord dissolved into gentle violet stars, and the ancient beacon blazed anew, splitting the century-old storm.",
+    "bgm": "intro_awaken",
+    "dur_zh": 7.85,
+    "dur_en": 7.82
   },
   {
     "id": 23,
@@ -525,8 +705,14 @@
         -0.4
       ]
     ],
-    "text": "历经千帆，帆船沐浴夕阳驶向熟悉的灯火港湾——“终于……回家了。”",
-    "file": "shot_23.png"
+    "text": "夕阳铺满海面，帆船驶向熟悉的灯火港湾。“终于……回家了。”",
+    "file": "shot_23.png",
+    "chapter_en": "Chapter IV · The Undead Realm",
+    "title_en": "Sailing Home on Golden Winds",
+    "text_en": "Golden sunset warmed the sea as my sail glided toward a familiar harbor. \"At long last... home.\"",
+    "bgm": "intro_awaken",
+    "dur_zh": 7.2,
+    "dur_en": 7.87
   },
   {
     "id": 24,
@@ -548,8 +734,14 @@
         -0.8
       ]
     ],
-    "text": "然而，港湾的温暖灯火却在刺眼的晨光中缓缓碎裂，化作耳畔轻柔的拍岸潮声……",
-    "file": "shot_24.png"
+    "text": "然而，港湾的温暖灯火却在晨光中悄然碎裂，化作耳畔轻柔的潮声……",
+    "file": "shot_24.png",
+    "chapter_en": "Chapter V · The Awakening",
+    "title_en": "Shattering of the Dream",
+    "text_en": "Yet the harbor's warm lights rippled and shattered in the morning sun, fading into the hush of real waves...",
+    "bgm": "intro_awaken",
+    "dur_zh": 7.63,
+    "dur_en": 6.46
   },
   {
     "id": 25,
@@ -571,8 +763,22 @@
         -0.4
       ]
     ],
-    "text": "只有海浪轻拍脚踝。你在陌生海滩上浑身湿透地撑起身子——原来，那全是一场梦。",
-    "file": "shot_25.png"
+    "text": "潮水漫过脚踝，冰冷而真实。我湿透着撑起身子——原来千帆历尽，不过南柯一梦。",
+    "file": "shot_25.png",
+    "chapter_en": "Chapter V · The Awakening",
+    "title_en": "Waking on the Shore",
+    "text_en": "Cold tide lapped at my boots. Soaked on a quiet beach, I rose—every voyage, every battle, had been a dream.",
+    "bgm": "intro_awaken",
+    "dur_zh": 9.1,
+    "dur_en": 8.54,
+    "anim_files": [
+      "shot_25.png",
+      "../../game/assets/intro/anim/shot_25_f2.jpg",
+      "../../game/assets/intro/anim/shot_25_f3.jpg",
+      "../../game/assets/intro/anim/shot_25_f4.jpg",
+      "../../game/assets/intro/anim/shot_25_f5.jpg",
+      "../../game/assets/intro/anim/shot_25_f6.jpg"
+    ]
   },
   {
     "id": 26,
@@ -594,8 +800,14 @@
         -0.4
       ]
     ],
-    "text": "可当你顺着海岸抬起头，溪流草坡旁那座萦绕着暗紫雾气的风铃商亭……竟与梦里一模一样！",
-    "file": "shot_26.png"
+    "text": "可当我顺着海岸抬起头——溪坡旁那座紫雾萦绕的风铃商亭，竟与梦里一模一样。",
+    "file": "shot_26.png",
+    "chapter_en": "Chapter VI · The Real Journey Begins",
+    "title_en": "The Familiar Violet Stall",
+    "text_en": "Yet when I looked along the sunlit shore—that same mist-wreathed violet wind-chime stall stood before my eyes.",
+    "bgm": "intro_awaken",
+    "dur_zh": 8.04,
+    "dur_en": 7.03
   },
   {
     "id": 27,
@@ -617,7 +829,21 @@
         -1.0
       ]
     ],
-    "text": "望着岸边破败的旧码头与深不见底的雾海，你握紧行囊——如果梦是真的，那就亲手开启真正的探险吧！",
-    "file": "shot_27.png"
+    "text": "旧码头仍在，雾海未散。我握紧行囊——既然梦已指路，那就亲自走一遭吧！",
+    "file": "shot_27.png",
+    "chapter_en": "Chapter VI · The Real Journey Begins",
+    "title_en": "Setting Out for Real",
+    "text_en": "The broken pier waited; the mist sea shimmered beyond. I gripped my pack—if the dream was real, my true journey begins now.",
+    "bgm": "intro_awaken",
+    "dur_zh": 8.33,
+    "dur_en": 9.38,
+    "anim_files": [
+      "shot_27.png",
+      "../../game/assets/intro/anim/shot_27_f2.jpg",
+      "../../game/assets/intro/anim/shot_27_f3.jpg",
+      "../../game/assets/intro/anim/shot_27_f4.jpg",
+      "../../game/assets/intro/anim/shot_27_f5.jpg",
+      "../../game/assets/intro/anim/shot_27_f6.jpg"
+    ]
   }
 ]

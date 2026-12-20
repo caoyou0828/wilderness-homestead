@@ -57,6 +57,9 @@ func find_interactable_structure(target_tile: Vector2i) -> Dictionary:
 
 func perform_context_interact() -> void:
 	if GameManager.world_node!=null and GameManager.world_node.ranch.flying:
+		var fslot = GameManager.get_selected_item()
+		if fslot != null and GameManager.world_node.ranch.is_mount_gear_item(String(fslot.get("id", ""))) != "":
+			GameManager.world_node.ranch.try_equip_held_gear(String(fslot.get("id", "")))
 		return
 	if not actor.fishing.state.is_empty():
 		actor.fishing.cancel()
@@ -66,6 +69,8 @@ func perform_context_interact() -> void:
 	if GameManager.world_node == null:
 		return
 	var world = GameManager.world_node
+	if world.mountain.interact() or (not world.mountain.active and world.caves.interact()):
+		return
 	var target_tile := actor.get_target_tile()
 
 	# 室内推门外出检查
@@ -86,6 +91,14 @@ func perform_context_interact() -> void:
 	if not prop_here.is_empty():
 		if actor.primary_action.start_hand_gather(target_tile):
 			return
+
+	# 手持坐骑鞍具或配件（如舒风飞翼束带）时，右键 / E 直接为附近或当前骑乘的对应坐骑装配
+	var held_slot = GameManager.get_selected_item()
+	if held_slot != null and not world.in_interior and not world.on_expedition:
+		var hid := String(held_slot.get("id", ""))
+		if world.ranch.is_mount_gear_item(hid) != "":
+			if world.ranch.try_equip_held_gear(hid):
+				return
 
 	# 手持食物/药膏/装备时：只要鼠标未直接指向建筑（或指向工作台），优先进食/吃药/穿戴，不再被附近商店或工作台抢占！
 	var direct_sinfo: Dictionary = world.get_structure_info_at(target_tile.x, target_tile.y)
@@ -115,7 +128,21 @@ func interact_with_structure(anchor: Vector2i, sdata: Dictionary) -> void:
 	var sid := String(sdata.get("id", ""))
 	if ItemDB.get_item(sid).get("ranch",false):
 		var ranch = GameManager.world_node.ranch
-		ranch.requested.emit("home",ranch.key_at(anchor))
+		var ykey: String = ranch.key_at(anchor)
+		if sid == "trap" and ranch.yards.has(ykey):
+			var tyard: Dictionary = ranch.yards[ykey]
+			if ranch.trap_has_bunny(ykey):
+				ranch.collect(ykey)
+				if not ranch.trap_has_bunny(ykey):
+					SfxManager.play("pickup")
+					EventBus.toast_requested.emit("成功抓获【活体野兔】！可安置到兔笼饲养。", Color("#a5d6a7"))
+				return
+			var tslot = GameManager.get_selected_item()
+			var tid := String(tslot["id"]) if tslot != null else ""
+			if not bool(tyard.get("bait", false)) and tid in ranch.TRAP_BAITS:
+				ranch.bait_trap(ykey, tid)
+				return
+		ranch.requested.emit("home",ykey)
 		return
 	if ItemDB.preparations.has(sid):
 		if sdata.has("job") and KitchenRules.minutes_left(sdata) == 0:

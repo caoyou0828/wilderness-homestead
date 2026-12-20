@@ -3,6 +3,7 @@ extends Control
 signal close_requested
 signal refresh_requested
 
+var is_shop := false
 var frame: PanelContainer
 var title: Label
 var subtitle: Label
@@ -67,7 +68,10 @@ func _ready() -> void:
 	right.add_theme_constant_override("separation", 6)
 	cols.add_child(right)
 
-func clear_columns(cooking: bool) -> void:
+func clear_columns(cooking: bool, shopping: bool = false) -> void:
+	is_shop = shopping
+	frame.add_theme_stylebox_override("panel", UIHelper.make_panel_style(Color("#211830fa"), Color("#cd9c65")) if is_shop else UIHelper.make_panel_style())
+	subtitle.add_theme_color_override("font_color", Color("#d6bafa") if is_shop else Color("#b2dfdb"))
 	frame.custom_minimum_size = Vector2(1050, 602) if cooking else Vector2(960, 560)
 	for column in [left, right]:
 		for c in column.get_children():
@@ -78,6 +82,9 @@ func clear_columns(cooking: bool) -> void:
 func make_action_row(tex: Texture2D, title_t: String, desc_t: String, btn_t: String, enabled: bool, on_press: Callable) -> PanelContainer:
 	var card := PanelContainer.new()
 	var st := UIHelper.make_panel_style(Color(0.17, 0.15, 0.12, 0.92), Color(0.45, 0.36, 0.24), 6)
+	if is_shop:
+		st.bg_color = Color("#36244c")
+		st.border_color = Color("#785696")
 	st.set_content_margin_all(7)
 	card.add_theme_stylebox_override("panel", st)
 
@@ -113,7 +120,10 @@ func make_action_row(tex: Texture2D, title_t: String, desc_t: String, btn_t: Str
 	btn.text = btn_t
 	btn.disabled = not enabled
 	btn.custom_minimum_size.x = 82
-	UIHelper.style_button(btn)
+	if is_shop:
+		UIHelper.style_button(btn,Color("#65418b"),Color("#9762af"))
+	else:
+		UIHelper.style_button(btn)
 	btn.pressed.connect(on_press)
 	hb.add_child(btn)
 	return card

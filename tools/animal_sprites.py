@@ -7,6 +7,7 @@ import pixel_art as P
 
 OUT = "33202d"
 INK = "201824"
+_BODY_ONLY = False
 
 
 def _rgb(h):
@@ -105,6 +106,8 @@ def foot(cx, cy, w, col, web=False):
 
 
 def q_leg(tx, ty, bx, by, w, col, hoof_c, far=False, lift=0):
+    if _BODY_ONLY:
+        return
     lc = shade(col, 0.66) if far else col
     hc = shade(hoof_c, 0.72) if far else hoof_c
     by2 = by - lift
@@ -168,10 +171,11 @@ def draw_chicken(frame, silkie=False):
     s = 4 if frame else -3
     l1 = 2 if frame else 0
     l2 = 0 if frame else 2
-    seg(20, 29, 20 + s, 35 - l1, 2, shade(leg, 0.8), out=None)
-    foot(20 + s, 35 - l1, 4, shade(leg, 0.8))
-    seg(26, 29, 26 - s, 35 - l2, 2, leg, out=None)
-    foot(26 - s, 35 - l2, 4, leg)
+    if not _BODY_ONLY:
+        seg(20, 29, 20 + s, 35 - l1, 2, shade(leg, 0.8), out=None)
+        foot(20 + s, 35 - l1, 4, shade(leg, 0.8))
+        seg(26, 29, 26 - s, 35 - l2, 2, leg, out=None)
+        foot(26 - s, 35 - l2, 4, leg)
     if silkie:
         outlined_poly([(15, 22 - bob), (6, 15 - bob), (9, 20 - bob), (5, 21 - bob), (11, 25 - bob), (16, 26 - bob)], "267c8a", out_c=OUT, width=1)
         pgon([(15, 22 - bob), (7, 16 - bob), (11, 21 - bob), (16, 24 - bob)], "3fa9a8", out=None)
@@ -222,10 +226,11 @@ def draw_duck(frame):
     s = 4 if frame else -3
     l1 = 2 if frame else 0
     l2 = 0 if frame else 2
-    seg(19, 29, 19 + s, 35 - l1, 2, shade(leg, 0.8), out=None)
-    foot(19 + s, 35 - l1, 5, shade(leg, 0.8), web=True)
-    seg(25, 29, 25 - s, 35 - l2, 2, leg, out=None)
-    foot(25 - s, 35 - l2, 5, leg, web=True)
+    if not _BODY_ONLY:
+        seg(19, 29, 19 + s, 35 - l1, 2, shade(leg, 0.8), out=None)
+        foot(19 + s, 35 - l1, 5, shade(leg, 0.8), web=True)
+        seg(25, 29, 25 - s, 35 - l2, 2, leg, out=None)
+        foot(25 - s, 35 - l2, 5, leg, web=True)
     pgon([(13, 24 - bob), (7, 19 - bob), (11, 26 - bob), (15, 27 - bob)], "e6e1d3", out=None)
     ell(22, 26 - bob, 10.5, 6.2, "d9d4c7", out=None, hi="f7f5ee", sh="a69f92")
     ell(21, 25.5 - bob, 6.5, 3.8, "9c8f7d", out=None, hi="bfb29e", sh="73685a")
@@ -267,10 +272,11 @@ def draw_goose(frame):
     s = 4 if frame else -3
     l1 = 2 if frame else 0
     l2 = 0 if frame else 2
-    seg(19, 29, 19 + s, 35 - l1, 2, shade(leg, 0.8), out=None)
-    foot(19 + s, 35 - l1, 6, shade(leg, 0.8), web=True)
-    seg(25, 29, 25 - s, 35 - l2, 2, leg, out=None)
-    foot(25 - s, 35 - l2, 6, leg, web=True)
+    if not _BODY_ONLY:
+        seg(19, 29, 19 + s, 35 - l1, 2, shade(leg, 0.8), out=None)
+        foot(19 + s, 35 - l1, 6, shade(leg, 0.8), web=True)
+        seg(25, 29, 25 - s, 35 - l2, 2, leg, out=None)
+        foot(25 - s, 35 - l2, 6, leg, web=True)
     pgon([(12, 24 - bob), (6, 20 - bob), (11, 28 - bob)], "ebe5d6", out=None)
     ell(21, 26 - bob, 11.2, 6.8, "fffaf0", out=None, hi="ffffff", sh="cfc5b4")
     ell(20, 25 - bob, 6.8, 3.8, "e6dfd1", out=None, hi="ffffff", sh="bfb5a3")
@@ -311,10 +317,11 @@ def draw_pheasant(frame):
     s = 4 if frame else -3
     l1 = 2 if frame else 0
     l2 = 0 if frame else 2
-    seg(22, 29, 22 + s, 35 - l1, 2, shade(leg, 0.8), out=None)
-    foot(22 + s, 35 - l1, 4, shade(leg, 0.8))
-    seg(27, 29, 27 - s, 35 - l2, 2, leg, out=None)
-    foot(27 - s, 35 - l2, 4, leg)
+    if not _BODY_ONLY:
+        seg(22, 29, 22 + s, 35 - l1, 2, shade(leg, 0.8), out=None)
+        foot(22 + s, 35 - l1, 4, shade(leg, 0.8))
+        seg(27, 29, 27 - s, 35 - l2, 2, leg, out=None)
+        foot(27 - s, 35 - l2, 4, leg)
     lift = -3 if frame else 0
     pgon([(17, 24 - bob), (2, 15 + lift), (5, 21 + lift), (1, 20 + lift), (12, 26 - bob)], "b87236", out=None)
     for k in range(4):
@@ -365,16 +372,17 @@ def draw_owl(frame):
     bob = -1 if frame else 0
     w_tip_y = 26 if frame else 10
     w_mid_y = 22 if frame else 16
-    for side in (-1, 1):
-        cx = 24
-        pts = [(cx + side * 6, 18 + bob), (cx + side * 14, w_mid_y + bob),
-               (cx + side * 22, w_tip_y + bob), (cx + side * 19, w_tip_y + (5 if not frame else 3) + bob),
-               (cx + side * 12, w_mid_y + 7 + bob), (cx + side * 5, 27 + bob)]
-        pgon(pts, base, out=None)
-        pgon([(cx + side * 6, 19 + bob), (cx + side * 14, w_mid_y + 1 + bob),
-              (cx + side * 18, w_tip_y + 2 + bob), (cx + side * 12, w_mid_y + 5 + bob)], hi, out=None)
-        for k in range(3):
-            px(cx + side * (11 + k * 3), (w_mid_y + w_tip_y) // 2 + 2 + bob, dark)
+    if not _BODY_ONLY:
+        for side in (-1, 1):
+            cx = 24
+            pts = [(cx + side * 6, 18 + bob), (cx + side * 14, w_mid_y + bob),
+                   (cx + side * 22, w_tip_y + bob), (cx + side * 19, w_tip_y + (5 if not frame else 3) + bob),
+                   (cx + side * 12, w_mid_y + 7 + bob), (cx + side * 5, 27 + bob)]
+            pgon(pts, base, out=None)
+            pgon([(cx + side * 6, 19 + bob), (cx + side * 14, w_mid_y + 1 + bob),
+                  (cx + side * 18, w_tip_y + 2 + bob), (cx + side * 12, w_mid_y + 5 + bob)], hi, out=None)
+            for k in range(3):
+                px(cx + side * (11 + k * 3), (w_mid_y + w_tip_y) // 2 + 2 + bob, dark)
     pgon([(19, 28 + bob), (24, 34 + bob), (29, 28 + bob)], dark, out=None)
     ell(24, 24 + bob, 8.2, 7.6, base, out=None, hi=hi, sh=dark)
     ell(24, 25.5 + bob, 5.8, 5.2, belly, out=None, hi="fff6e6", sh="d1bc9a")
@@ -395,55 +403,91 @@ def draw_owl(frame):
 
 
 def draw_falcon(frame):
-    slate = "4f6ea3"
-    hi = "7c9cd1"
-    dark = "2f446b"
-    cream = "f0dcb0"
+    slate = "455d87"
+    hi = "7c9ed4"
+    dark = "212f4a"
+    cream = "f5e7c4"
+    beak = "f09c2b"
+    gold = "ffcf33"
     if frame in (2, 3):
-        bob = 4 if frame == 3 else 2
-        pgon([(19, 29 + bob), (18, 35 + bob), (24, 36 + bob), (30, 35 + bob), (29, 29 + bob)], dark, out=None)
-        ell(24, 25 + bob, 8.0, 7.4, slate, out=None, hi=hi, sh=dark)
-        ell(24, 26.5 + bob, 5.2, 5.0, cream, out=None, hi="fff6de", sh="cbb483")
+        # 2: 昂首收翼雄鹰栖息；3: 闭眼憩息
+        bob = 3 if frame == 3 else 1
+        # 宽扇尾羽与浅金尾带
+        pgon([(17, 28 + bob), (14, 36 + bob), (24, 37 + bob), (34, 36 + bob), (31, 28 + bob)], dark, out=None)
+        rect(17, 32 + bob, 14, 2, "e6d19e")
+        # 雄壮胸腹与收拢宽翼
+        ell(24, 24 + bob, 9.2, 8.0, slate, out=None, hi=hi, sh=dark)
+        ell(24, 25.5 + bob, 6.2, 5.8, cream, out=None, hi="fff8e4", sh="c7ae7e")
         for side in (-1, 1):
-            ell(24 + side * 7.2, 25 + bob, 2.8, 6.2, dark, out=None, hi=slate)
-        ell(24, 16 + bob, 6.0, 5.2, slate, out=None, hi=hi, sh=dark)
-        ell(24, 17.5 + bob, 4.2, 3.4, cream, out=None, hi="fff7e4")
-        eye(20, 15.8 + bob, closed=(frame == 3))
-        eye(26, 15.8 + bob, closed=(frame == 3))
-        pgon([(22, 17.2 + bob), (26, 17.2 + bob), (24, 21 + bob)], "eba034", out=None)
+            pgon([(24 + side * 6, 18 + bob), (24 + side * 11, 22 + bob),
+                  (24 + side * 10, 32 + bob), (24 + side * 5, 29 + bob)], dark, out=None)
+            pgon([(24 + side * 6, 19 + bob), (24 + side * 10, 22 + bob),
+                  (24 + side * 9, 28 + bob), (24 + side * 6, 26 + bob)], slate, out=None)
+        # 白色冠羽鹰头与压低凶眉
+        pgon([(17, 15 + bob), (14, 11 + bob), (19, 10 + bob), (24, 9 + bob),
+              (29, 10 + bob), (34, 11 + bob), (31, 15 + bob), (24, 19 + bob)], cream, out=None)
+        ell(24, 14.5 + bob, 6.6, 5.0, cream, out=None, hi="fff9e6", sh="d1ba8c")
+        if frame == 3:
+            eye(19.5, 14.2 + bob, closed=True)
+            eye(26.5, 14.2 + bob, closed=True)
+        else:
+            for side in (-1, 1):
+                rect(24 + side * 3.5 - 1.5, 13.5 + bob, 3, 2, gold)
+                px(24 + side * 3.5, 13.8 + bob, INK)
+                P.draw.line((24 + side * 1, 13.5 + bob, 24 + side * 6, 11.5 + bob), fill="#" + dark, width=2)
+        # 锋利下弯黄金钩喙
+        pgon([(21.5, 15 + bob), (26.5, 15 + bob), (24, 21.5 + bob)], beak, out=None)
+        px(23.5, 16.5 + bob, "ffe082")
         if frame == 2:
-            for tx in (20, 26):
-                rect(tx, 32 + bob, 3, 2, "f0aa38")
+            for tx in (19, 27):
+                rect(tx, 33 + bob, 4, 2, beak)
+                px(tx, 35 + bob, INK)
+                px(tx + 3, 35 + bob, INK)
         return
+    # 0/1: 霸气全展双翼（翼尖指状初级飞羽 + 怒眉黄金鹰眼）
     bob = -1 if frame else 0
-    w_tip_y = 25 if frame else 7
-    w_mid_y = 20 if frame else 13
+    w_tip_y = 24 if frame else 4
+    w_mid_y = 18 if frame else 10
     for side in (-1, 1):
         cx = 24
-        pts = [(cx + side * 6, 19 + bob), (cx + side * 15, w_mid_y + bob),
-               (cx + side * 23, w_tip_y + bob), (cx + side * 20, w_tip_y + (6 if not frame else 4) + bob),
-               (cx + side * 13, w_mid_y + 8 + bob), (cx + side * 6, 26 + bob)]
+        pts = [(cx + side * 6, 18 + bob), (cx + side * 14, w_mid_y + bob),
+               (cx + side * 23, w_tip_y + bob), (cx + side * 22, w_tip_y + 4 + bob),
+               (cx + side * 20, w_tip_y + (7 if not frame else 5) + bob),
+               (cx + side * 14, w_mid_y + 10 + bob), (cx + side * 6, 27 + bob)]
         pgon(pts, slate, out=None)
-        pgon([(cx + side * 7, 19 + bob), (cx + side * 15, w_mid_y + 1 + bob),
-              (cx + side * 20, w_tip_y + 2 + bob), (cx + side * 12, w_mid_y + 4 + bob)], hi, out=None)
+        pgon([(cx + side * 7, 18 + bob), (cx + side * 14, w_mid_y + 1 + bob),
+              (cx + side * 20, w_tip_y + 2 + bob), (cx + side * 13, w_mid_y + 5 + bob)], hi, out=None)
+        # 翼尖深色指状飞羽
         for k in range(3):
-            P.draw.line((cx + side * (11 + k * 3), w_mid_y + 5 + bob, cx + side * (13 + k * 3), w_tip_y + 5 + bob), fill="#" + dark, width=1)
-    pgon([(18, 27 + bob), (16, 34 + bob), (24, 36 + bob), (32, 34 + bob), (30, 27 + bob)], dark, out=None)
-    rect(18, 31 + bob, 12, 2, slate)
-    ell(24, 23 + bob, 7.6, 7.2, slate, out=None, hi=hi, sh=dark)
-    ell(24, 25 + bob, 5.2, 5.2, cream, out=None, hi="fff6de", sh="cbb483")
-    for sx, sy in ((21, 24), (26, 24), (23, 27)):
-        px(sx, sy + bob, "82593a")
-    ell(24, 14 + bob, 6.2, 5.4, slate, out=None, hi=hi, sh=dark)
-    ell(24, 15.5 + bob, 4.4, 3.6, cream, out=None, hi="fff7e4")
+            P.draw.line((cx + side * (16 + k * 2.5), w_mid_y + 4 + bob,
+                         cx + side * (19 + k * 2.0), w_tip_y + 6 + k + bob), fill="#" + dark, width=2)
+    # 宽大扇形鹰尾与浅金横带
+    pgon([(16, 27 + bob), (13, 35 + bob), (24, 38 + bob), (35, 35 + bob), (32, 27 + bob)], dark, out=None)
+    rect(16, 32 + bob, 16, 2, "e6d19e")
+    rect(17, 29 + bob, 14, 3, slate)
+    # 强壮鹰躯与浅金斑纹胸羽
+    ell(24, 22 + bob, 8.8, 7.8, slate, out=None, hi=hi, sh=dark)
+    ell(24, 24 + bob, 6.2, 5.8, cream, out=None, hi="fff8e4", sh="c7ae7e")
+    for sx, sy in ((21, 23), (26, 23), (23, 26), (25, 26)):
+        px(sx, sy + bob, "99754d")
+    # 白色炸裂冠羽鹰头
+    pgon([(17, 14 + bob), (14, 10 + bob), (19, 8 + bob), (24, 7 + bob),
+          (29, 8 + bob), (34, 10 + bob), (31, 14 + bob), (24, 18 + bob)], cream, out=None)
+    ell(24, 13 + bob, 6.8, 5.2, cream, out=None, hi="fff9e6", sh="d1ba8c")
+    # 倒八字怒眉与锐利金眼
     for side in (-1, 1):
-        P.draw.line((24 + side * 1.5, 12 + bob, 24 + side * 5, 13.5 + bob), fill="#" + dark, width=1)
-    eye(20, 13.5 + bob, col=INK)
-    eye(26, 13.5 + bob, col=INK)
-    pgon([(22, 15 + bob), (26, 15 + bob), (24, 19.5 + bob)], "eba034", out=None)
-    px(23.5, 16 + bob, "ffe082")
-    for tx in (20, 26):
-        rect(tx, 30 + bob, 3, 2, "f0aa38")
+        rect(24 + side * 3.5 - 1.5, 12.2 + bob, 3, 2, gold)
+        px(24 + side * 3.5, 12.5 + bob, INK)
+        P.draw.line((24 + side * 1, 12.5 + bob, 24 + side * 6.5, 10.2 + bob), fill="#" + dark, width=2)
+    # 锋利下弯大钩喙
+    pgon([(21.5, 13.8 + bob), (26.5, 13.8 + bob), (24, 20.5 + bob)], beak, out=None)
+    px(23.5, 15.2 + bob, "ffe082")
+    px(24, 19.5 + bob, "5e2c0e")
+    # 强壮黄金利爪
+    for tx in (19, 27):
+        rect(tx, 30 + bob, 4, 2, beak)
+        px(tx, 32 + bob, INK)
+        px(tx + 3, 32 + bob, INK)
 
 
 # ==================== 3. 家畜与大型四足 ====================
@@ -669,8 +713,9 @@ def draw_rabbit(frame, wild=False):
     hop = -3 if frame else 0
     ell(13, 26 + hop, 3.6, 3.4, "f5ede0" if not wild else "ded2be", out=None, hi="ffffff")
     ell(21, 26 + hop, 8.2, 6.2, c, out=None, hi=hi, sh=sh)
-    ell(17 - (2 if frame else 0), 32 + (hop if frame else 0), 4.8, 2.4, sh, out=None, hi=c)
-    ell(28 + (3 if frame else 0), 32 + (hop if frame else 0), 2.8, 1.8, c, out=None)
+    if not _BODY_ONLY:
+        ell(17 - (2 if frame else 0), 32 + (hop if frame else 0), 4.8, 2.4, sh, out=None, hi=c)
+        ell(28 + (3 if frame else 0), 32 + (hop if frame else 0), 2.8, 1.8, c, out=None)
     ell(28.5, 21 + hop, 5.8, 5.2, c, out=None, hi=hi, sh=sh)
     for ex, tilt in ((25.5, -2), (29.5, 1)):
         ell(ex + tilt * 0.5, 11.5 + hop, 2.2, 5.8, c, out=None, hi=hi, sh=sh)
@@ -1121,8 +1166,9 @@ def draw_boar(frame):
 def draw_bee(frame):
     bob = (3 if frame == 3 else (1 if frame == 2 else (-2 if frame else 0)))
     wy = 19 if frame == 3 else (14 if frame == 2 else (12 if frame else 16))
-    for side in (-1, 1):
-        ell(24 + side * (5 if frame == 3 else 7), wy + bob, 6.0 if frame == 3 else 6.8, 3.6 if frame == 3 else 4.2, "d9f5f0", out=None, hi="ffffff", sh="9ec9c4")
+    if not _BODY_ONLY:
+        for side in (-1, 1):
+            ell(24 + side * (5 if frame == 3 else 7), wy + bob, 6.0 if frame == 3 else 6.8, 3.6 if frame == 3 else 4.2, "d9f5f0", out=None, hi="ffffff", sh="9ec9c4")
     ell(24, 24 + bob, 9.8, 6.6, "f7bf3b", out=None, hi="ffe57a", sh="cc8d1f")
     for sx in (18, 23, 28):
         rect(sx, 18 + bob, 3, 12, "33222b")
@@ -1140,11 +1186,12 @@ def draw_spider(frame):
     lift = 0 if frame in (2, 3) else (-3 if frame else 2)
     leg_c = "42284a"
     tuck = 4 if frame == 3 else 0
-    for side in (-1, 1):
-        for k, (ox, oy) in enumerate(((-6, -4), (-9, 0), (-7, 5))):
-            up = lift if k % 2 else -lift
-            P.draw.line((24 + side * 5, 22 + tuck // 2, 24 + side * (12 - tuck // 2), 16 + oy + up + tuck,
-                         24 + side * (17 + k - tuck), 28 + oy), fill="#" + leg_c, width=2)
+    if not _BODY_ONLY:
+        for side in (-1, 1):
+            for k, (ox, oy) in enumerate(((-6, -4), (-9, 0), (-7, 5))):
+                up = lift if k % 2 else -lift
+                P.draw.line((24 + side * 5, 22 + tuck // 2, 24 + side * (12 - tuck // 2), 16 + oy + up + tuck,
+                             24 + side * (17 + k - tuck), 28 + oy), fill="#" + leg_c, width=2)
     ell(18, 22 + tuck // 2, 7.6, 6.8, "6e3f78", out=None, hi="9e68a8", sh="47264f")
     pgon([(16, 19 + tuck // 2), (20, 19 + tuck // 2), (18, 22 + tuck // 2), (20, 25 + tuck // 2), (16, 25 + tuck // 2), (18, 22 + tuck // 2)], "e63946", out=None)
     ell(29, 22 + tuck // 2, 5.2, 4.8, "4d2a57", out=None, hi="734382", sh="331a3b")
@@ -1159,10 +1206,11 @@ def draw_spider(frame):
 def draw_beetle(frame):
     lift = 0 if frame in (2, 3) else (-2 if frame else 2)
     tuck = 3 if frame == 3 else 0
-    for side in (-1, 1):
-        for k in range(3):
-            P.draw.line((24 + side * 6, 22 + k * 2 + tuck, 24 + side * (13 + k - tuck), 20 + k * 3 + (lift if k % 2 else -lift) + tuck,
-                         24 + side * (15 + k - tuck), 28 + k * 2), fill="#1b4d4a", width=2)
+    if not _BODY_ONLY:
+        for side in (-1, 1):
+            for k in range(3):
+                P.draw.line((24 + side * 6, 22 + k * 2 + tuck, 24 + side * (13 + k - tuck), 20 + k * 3 + (lift if k % 2 else -lift) + tuck,
+                             24 + side * (15 + k - tuck), 28 + k * 2), fill="#1b4d4a", width=2)
     ell(22, 22 + tuck, 9.8, 7.2, "20bfa9", out=None, hi="7efce8", sh="107a6d")
     P.draw.line((13, 22 + tuck, 30, 22 + tuck), fill="#0e544d", width=1)
     for gx, gy in ((17, 19), (22, 18), (26, 20), (19, 24), (24, 25)):
@@ -1177,11 +1225,12 @@ def draw_crab(frame):
     bob = 2 if frame == 3 else (0 if frame == 2 else frame)
     rock = "767387"
     hi = "9f9db5"
-    for side in (-1, 1):
-        for k in range(2):
-            step = (2 if (frame == 1 and k == 0) else (-2 if frame == 1 else 0))
-            P.draw.line((24 + side * 8, 25 + bob, 24 + side * (15 + k * 2), 28 + k * 2 + bob,
-                         24 + side * (17 + k * 2) + step, 34), fill="#4a4659", width=2)
+    if not _BODY_ONLY:
+        for side in (-1, 1):
+            for k in range(2):
+                step = (2 if (frame == 1 and k == 0) else (-2 if frame == 1 else 0))
+                P.draw.line((24 + side * 8, 25 + bob, 24 + side * (15 + k * 2), 28 + k * 2 + bob,
+                             24 + side * (17 + k * 2) + step, 34), fill="#4a4659", width=2)
     for side, ox, oy in ((-1, 10, 15 + bob * 2), (1, 38, 16 + bob * 2)):
         P.draw.line((24 + side * 8, 22 + bob, ox, oy + 4), fill="#6b5c6e", width=3)
         ell(ox, oy, 4.8, 4.2, "c95240", out=None, hi="f07f67", sh="8a3228")
@@ -1208,18 +1257,19 @@ def draw_bat(frame):
         eye(25, 21, closed=True)
         return
     bob = -1 if frame == 1 else 0
-    for side in (-1, 1):
-        cx = 24
-        if frame in (0, 2):
-            pts = [(cx + side * 5, 19 + bob), (cx + side * 14, 10 + bob), (cx + side * 22, 12 + bob),
-                   (cx + side * 18, 22 + bob), (cx + side * 13, 19 + bob), (cx + side * 9, 25 + bob), (cx + side * 5, 24 + bob)]
-            P.draw.polygon(pts, fill="#" + mem)
-            P.draw.line((cx + side * 5, 19 + bob, cx + side * 14, 10 + bob, cx + side * 22, 12 + bob), fill="#" + mem_hi, width=2)
-        else:
-            pts = [(cx + side * 5, 20 + bob), (cx + side * 13, 24 + bob), (cx + side * 21, 30 + bob),
-                   (cx + side * 15, 31 + bob), (cx + side * 11, 27 + bob), (cx + side * 6, 26 + bob)]
-            P.draw.polygon(pts, fill="#" + mem)
-            P.draw.line((cx + side * 5, 20 + bob, cx + side * 13, 24 + bob, cx + side * 21, 30 + bob), fill="#" + mem_hi, width=2)
+    if not _BODY_ONLY:
+        for side in (-1, 1):
+            cx = 24
+            if frame in (0, 2):
+                pts = [(cx + side * 5, 19 + bob), (cx + side * 14, 10 + bob), (cx + side * 22, 12 + bob),
+                       (cx + side * 18, 22 + bob), (cx + side * 13, 19 + bob), (cx + side * 9, 25 + bob), (cx + side * 5, 24 + bob)]
+                P.draw.polygon(pts, fill="#" + mem)
+                P.draw.line((cx + side * 5, 19 + bob, cx + side * 14, 10 + bob, cx + side * 22, 12 + bob), fill="#" + mem_hi, width=2)
+            else:
+                pts = [(cx + side * 5, 20 + bob), (cx + side * 13, 24 + bob), (cx + side * 21, 30 + bob),
+                       (cx + side * 15, 31 + bob), (cx + side * 11, 27 + bob), (cx + side * 6, 26 + bob)]
+                P.draw.polygon(pts, fill="#" + mem)
+                P.draw.line((cx + side * 5, 20 + bob, cx + side * 13, 24 + bob, cx + side * 21, 30 + bob), fill="#" + mem_hi, width=2)
     ell(24, 21 + bob, 6.2, 6.4, body, out=None, hi=mem_hi, sh=bone)
     for side in (-1, 1):
         pgon([(24 + side * 2, 16 + bob), (24 + side * 7, 8 + bob), (24 + side * 6, 17 + bob)], body, out=None)
@@ -1264,8 +1314,15 @@ DRAWERS = {
 
 
 def build_all_animals():
+    global _BODY_ONLY
     for aid, fn in DRAWERS.items():
+        _BODY_ONLY = False
         for frame in (0, 1, 2, 3):
             img = P.new(aid + str(frame), 48, 40)
             fn(frame)
             auto_outline(img, OUT)
+        _BODY_ONLY = True
+        body_img = P.new(aid + "_body", 48, 40)
+        fn(0)
+        auto_outline(body_img, OUT)
+    _BODY_ONLY = False

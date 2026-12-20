@@ -22,7 +22,7 @@ func setup() -> void:
 	game.hud.show()
 	world = game.world
 	world.show()
-	world.start_world(12345,{})
+	world.start_world(12345,{"world":{"landscape_version":2}}) # 固定山谷坐标的场景
 	world.player._camera.reset_smoothing()
 	world.player._camera.force_update_scroll()
 	farm = world.ranch

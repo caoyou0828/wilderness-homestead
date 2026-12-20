@@ -126,7 +126,7 @@ func close_modal() -> void:
 
 func refresh() -> void:
 	_refresh_pending = false
-	_view.clear_columns(mode == "cookpot")
+	_view.clear_columns(mode == "cookpot", mode == "shop")
 	match mode:
 		"chest":
 			storage_panel.build(_active_struct_data.inventory, false, _active_struct_data.get("mount_bag", false))

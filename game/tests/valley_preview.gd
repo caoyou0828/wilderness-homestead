@@ -48,7 +48,7 @@ func run() -> void:
 	game.hud._hover_panel.modulate.a = 0.0
 	gm.in_game = true
 	tm.paused = false
-	world.start_world(12345,{})
+	world.start_world(12345,{"world":{"landscape_version":2}}) # 固定山谷坐标的场景
 	player = gm.player_node
 	root.get_node('SfxManager').muted = true
 	game.hud.refresh_all()

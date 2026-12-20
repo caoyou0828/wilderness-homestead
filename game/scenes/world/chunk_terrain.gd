@@ -4,6 +4,8 @@ extends Node2D
 
 const TILE_SIZE := WorldGenerator.TILE_SIZE
 const CHUNK_SIZE := WorldGenerator.CHUNK_SIZE
+const RiverChannel := preload("res://scenes/world/river_channel.gd")
+const MARGIN := RiverChannel.MARGIN
 const DIRS := [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
 const TURF := ["grass", "savanna_grass", "forest_floor"]
 const RANK := {"rock_ground": 0, "savanna_grass": 1, "grass": 2, "forest_floor": 3}
@@ -13,11 +15,94 @@ var chunk_data: Dictionary
 var waters: Array[Dictionary] = []
 var puddles: Array[Vector2] = []
 var _border := {}
+var ground: Node2D
+var river := Node2D.new()
+var channel: ImageTexture
+var water_area: Rect2i
+
+func _channel_mask() -> Image:
+	var data = GameManager.world_node.rivers.section(chunk_coord)
+	water_area = data.area
+	return data.mask
+
+func _draw_river() -> void:
+	var mask := _channel_mask()
+	if not water_area.has_area():
+		return
+	var mat := river.material as ShaderMaterial
+	if channel == null:
+		channel = ImageTexture.create_from_image(mask)
+		mat.set_shader_parameter("channel",channel)
+	else:
+		channel.update(mask)
+	mat.set_shader_parameter("first_tile",Vector2(chunk_coord * CHUNK_SIZE - Vector2i.ONE * MARGIN))
+	mat.set_shader_parameter("winter",TimeManager.get_season()=="winter")
+	for y in range(water_area.position.y,water_area.end.y):
+		for x in range(water_area.position.x,water_area.end.x):
+			var local := Vector2i(x,y)
+			var tile := _tile(local)
+			if tile not in RiverChannel.SURFACE_TILES:
+				continue
+			var t := chunk_coord * CHUNK_SIZE + local
+			var variant := hash(Vector3i(t.x,t.y,GameManager.world_seed))
+			river.draw_texture(ArtDB.valley["stream_%d" % (variant%8)],Vector2(local*TILE_SIZE))
+
+
+func _draw_ground() -> void:
+	var mat := ground.material as ShaderMaterial
+	var season := TimeManager.get_season()
+	if mat != null:
+		mat.set_shader_parameter("season",TimeManager.SEASONS.find(season))
+	for i in chunk_data.tiles.size():
+		var tile: String = chunk_data.tiles[i]
+		if tile in RANK or tile in ["sand","water"]:
+			var pos := Vector2i(i%CHUNK_SIZE,i/CHUNK_SIZE)*TILE_SIZE
+			if mat != null:
+				ground.draw_rect(Rect2(Vector2(pos), Vector2.ONE*TILE_SIZE),Color.WHITE)
+			else:
+				# 旧地图无生态区混合材质，仍需在弧形河岸下铺好地表。
+				var t := chunk_coord * CHUNK_SIZE + pos / TILE_SIZE
+				var variant := hash(Vector3i(t.x,t.y,GameManager.world_seed))
+				var base := "grass" if tile=="water" else tile
+				var tex: Texture2D
+				match base:
+					"rock_ground": tex = ArtDB.valley["shale_%d" % (variant%6)]
+					"sand": tex = ArtDB.coast["sand_%d" % (variant%12)]
+					_: tex = ArtDB.get_tile_texture(_surface(base,season),variant)
+				ground.draw_texture(tex,Vector2(pos),_tint(base,season))
 
 func setup(coord: Vector2i, data: Dictionary) -> void:
 	chunk_coord = coord
 	chunk_data = data
 	position = Vector2(coord * CHUNK_SIZE * TILE_SIZE)
+	ground = Node2D.new()
+	ground.material = GameManager.world_node.generator.ground_material
+	ground.show_behind_parent = true
+	ground.draw.connect(_draw_ground)
+	add_child(ground)
+	river.material = ShaderMaterial.new()
+	river.material.shader = preload("res://scenes/world/river_bank.gdshader")
+	river.show_behind_parent = true
+	river.draw.connect(_draw_river)
+	add_child(river)
+	# 山峰单独叠在相邻区块的地表上方，避免分块边缘截断山脊。
+	for i in data.tiles.size():
+		if data.tiles[i] != "mountain":
+			continue
+		var local := Vector2i(i%CHUNK_SIZE, i/CHUNK_SIZE)
+		var t := coord*CHUNK_SIZE + local
+		if t.y%4 != 0 or (t.x + t.y/4*3)%5 != 0:
+			continue
+		var variant := hash(Vector3i(t.x,t.y,GameManager.world_seed))
+		var edge := _tile(local+Vector2i(2,0)) != "mountain" or _tile(local-Vector2i(2,0)) != "mountain"
+		var peak := Sprite2D.new()
+		peak.texture = ArtDB.coast["peak_%d" % (variant%6)]
+		peak.position = Vector2(local*TILE_SIZE) + Vector2(12 + variant%10, 28)
+		peak.centered = false
+		peak.offset = Vector2(-120,-193)
+		peak.scale = Vector2.ONE * (0.61 if edge else 0.90 + (variant%5)*0.06)
+		peak.z_index = 1
+		add_child(peak)
 	queue_redraw()
 
 func _tile(local: Vector2i) -> String:
@@ -52,11 +137,13 @@ func _tint(tile: String, season: String) -> Color:
 func _draw() -> void:
 	if chunk_data.is_empty():
 		return
+	ground.queue_redraw()
+	river.queue_redraw()
 	waters.clear()
 	puddles.clear()
 	_border.clear()
 	var season := TimeManager.get_season()
-	var center := WorldGenerator.get_center_tile()
+	var center: Vector2i = GameManager.world_node.generator.home
 	var raised: Array = []
 	var tiles: PackedStringArray = chunk_data.tiles
 	for idx in range(tiles.size()):
@@ -65,26 +152,40 @@ func _draw() -> void:
 		var pos := Vector2(local * TILE_SIZE)
 		var tile := tiles[idx]
 		var variant := hash(Vector3i(t.x, t.y, GameManager.world_seed))
-		var surface := _surface(tile, season)
 		var tex: Texture2D
 		match tile:
 			"tilled_dry","tilled_wet":
 				var fertility := int(chunk_data.fertility.get("%d,%d" % [local.x,local.y],SoilRules.DEFAULT))
 				var key := "soil/%s_%d_%d" % [tile.get_slice("_",1),SoilRules.band(fertility),posmod(variant,5)]
 				tex = ArtDB.kitchen[key]
-			"water": tex = ArtDB.valley["stream_%d" % (variant % 8)]
 			"waterfall": tex = ArtDB.valley["fall_0"]
+			"pier": tex = ArtDB.coast["pier_%d" % (t.x%2)]
+			"mountain": tex = ArtDB.coast["scree_%d" % (variant % 6)]
 			"cliff": tex = ArtDB.valley["crag_%d" % (variant % 6)]
 			"bridge": tex = ArtDB.valley["bridge_%d" % (variant % 4)]
-			"rock_ground": tex = ArtDB.valley["shale_%d" % (variant % 6)]
-			_: tex = ArtDB.get_tile_texture(surface, variant)
-		draw_texture(tex, pos, _tint(tile, season))
+			_:
+				if tile not in RANK and tile not in ["sand","water"]:
+					tex = ArtDB.get_tile_texture(tile,variant)
+		if tex != null:
+			draw_texture(tex, pos, _tint(tile, season))
 
 		if tile == "bridge":
 			if _tile(local + Vector2i.UP) != "bridge":
 				raised.append(pos + Vector2(0, -12))
 			if _tile(local + Vector2i.DOWN) != "bridge":
 				raised.append(pos + Vector2(0, 14))
+			continue
+		if tile == "mountain":
+			continue
+		if tile == "sand" and ground.material != null:
+			continue
+		if tile == "sand":
+			for side in 4:
+				var next := _tile(local + DIRS[side])
+				if next in TURF:
+					draw_set_transform(pos+Vector2(16,16),side*PI*0.5)
+					draw_texture(ArtDB.valley["edge_%s_%d" % [_surface(next,season),variant%3]],Vector2(-16,-16))
+					draw_set_transform(Vector2.ZERO)
 			continue
 		if tile == "cliff":
 			draw_texture(ArtDB.valley["ledge_" + season], pos)
@@ -110,35 +211,29 @@ func _draw() -> void:
 				draw_texture(ArtDB.valley.bridge_entry, pos)
 			if variant % 15 == 0 and not chunk_data.props.has("%d,%d" % [local.x, local.y]):
 				puddles.append(position + pos + Vector2(16, 16))
-		_edges(local, pos, tile, variant, season)
+		if ground.material == null or tile not in RANK:
+			_edges(local, pos, tile, variant, season)
 	for p in raised:
 		draw_texture(ArtDB.valley.rail, p)
 
 func _water(local: Vector2i, pos: Vector2, tile: String, variant: int, season: String) -> void:
 	var banks := 0
+	var inward := Vector2.ZERO
+	var ocean: bool = chunk_data.biomes[local.y*CHUNK_SIZE+local.x] == "ocean"
 	for side in range(4):
-		var next := _tile(local + DIRS[side])
-		if next in STREAM:
-			continue
-		banks |= 1 << side
-		if tile == "water":
-			draw_set_transform(pos + Vector2(16,16), side * PI * 0.5)
-			var tint := Color(0.86, 0.94, 1.16) if season == "winter" else Color.WHITE
-			draw_texture(ArtDB.valley["bank_%d" % ((variant + side) % 8)], Vector2(-16,-16), tint)
-	draw_set_transform(Vector2.ZERO)
+		if _tile(local + DIRS[side]) not in STREAM:
+			banks |= 1 << side
+			inward -= Vector2(DIRS[side])
 	var plant := ""
-	if tile == "water" and banks != 0 and _tile(local + Vector2i.UP) != "waterfall":
+	if not ocean and tile == "water" and banks != 0 and _tile(local + Vector2i.UP) != "waterfall":
 		if variant % 4 == 0:
 			plant = "shore_rock"
 		elif variant % 3 == 0:
 			plant = "reeds"
 		elif variant % 3 == 1 and season != "winter":
 			plant = "lily"
-	var depth := 0
-	# A bridge, waterfall or patch of land stops the reflected column.
-	while depth < 3 and _tile(local - Vector2i(0,depth+1)) == "water":
-		depth += 1
-	waters.append({"depth":depth, "pos": position + pos, "v": variant, "banks": banks, "plant": plant, "fall": tile == "waterfall"})
+	# 斜岸的水线向格子中心收拢，睡莲和芦苇根部也跟着往水里移。
+	waters.append({"pos": position + pos, "v": variant, "banks": banks, "inward":inward, "plant": plant, "fall": tile == "waterfall"})
 
 func _edges(local: Vector2i, pos: Vector2, tile: String, variant: int, season: String) -> void:
 	var rank: int = RANK.get(tile, -1)

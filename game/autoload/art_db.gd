@@ -11,6 +11,7 @@ var _light_texture: Texture2D = null
 var _glow: Texture2D
 
 var valley: Dictionary = {}
+var coast: Dictionary = {}
 var kitchen: Dictionary = {}
 var animals := {}
 
@@ -23,6 +24,30 @@ func _load_atlas(sheet: Texture2D, regions: Dictionary) -> Dictionary:
 		texture.filter_clip = true
 		out[key] = texture
 	return out
+
+var _ground_sheet: Texture2D
+
+# 将三张图集中的地表拷到等宽行，便于一次采样混合不同地貌。
+func ground_sheet() -> Texture2D:
+	if _ground_sheet != null or DisplayServer.get_name() == "headless":
+		return _ground_sheet
+	var pixels := Image.create(384,224,false,Image.FORMAT_RGBA8)
+	var sources := {}
+	var rows := ["grass","savanna_grass","forest_floor","shale","sand","fall","snow"]
+	for y in rows.size():
+		for x in 12:
+			var tile: AtlasTexture
+			match rows[y]:
+				"shale": tile = valley["shale_%d" % (x%6)]
+				"sand": tile = coast["sand_%d" % x]
+				_: tile = get_tile_texture(rows[y],x)
+			if not sources.has(tile.atlas):
+				var source := tile.atlas.get_image()
+				source.convert(Image.FORMAT_RGBA8)
+				sources[tile.atlas] = source
+			pixels.blit_rect(sources[tile.atlas],Rect2i(tile.region),Vector2i(x,y)*32)
+	_ground_sheet = ImageTexture.create_from_image(pixels)
+	return _ground_sheet
 
 var farmer: RefCounted
 var meadow_background: Texture2D
@@ -73,6 +98,8 @@ func _ready() -> void:
 	valley = _load_atlas(preload("res://assets/valley.png"), preload("res://assets/valley.gd").REGIONS)
 	for key in ["dead_tree", "tree_sapling", "stump", "mushroom_patch", "campfire_out"]:
 		_prop_textures[key] = valley[key]
+	coast = _load_atlas(preload("res://assets/coast.png"),preload("res://assets/coast.gd").REGIONS)
+	_prop_textures["shop_stall"] = coast.shop_stall
 	_item_textures["apple"] = valley.item_apple
 	var sprites := _load_atlas(preload("res://assets/farmer.png"), preload("res://assets/farmer.gd").REGIONS)
 	farmer = preload("res://scenes/entities/farmer_painter.gd").new(sprites)
@@ -233,6 +260,114 @@ func _generate_props() -> void:
 	_fill_rect(rchest, 3, 14, 26, 3, Color("#ffd54f"))
 	_fill_rect(rchest, 13, 12, 6, 6, Color("#ffecb3"))
 	_prop_textures["ruin_chest"] = ImageTexture.create_from_image(rchest)
+
+	# 野生蜂巢（林间枯枝托住的金色蜂脾巢，暗色洞口与滴落蜂蜜）
+	var whive := Image.create(36, 40, false, Image.FORMAT_RGBA8)
+	var bark_d := Color("#462c1c")
+	var bark_m := Color("#6b442a")
+	var bark_l := Color("#8a5d3b")
+	var leaf_d := Color("#2f6f36")
+	var leaf_l := Color("#539e4c")
+	var wax_o := Color("#6e3e12")
+	var wax_d := Color("#b86b18")
+	var wax_m := Color("#e5a224")
+	var wax_l := Color("#f9d24f")
+	var wax_h := Color("#fff1a6")
+	var hole := Color("#2a160c")
+	_fill_rect(whive, 15, 31, 6, 8, bark_d)
+	_fill_rect(whive, 16, 30, 4, 8, bark_m)
+	_fill_rect(whive, 17, 30, 2, 6, bark_l)
+	_fill_rect(whive, 8, 28, 20, 4, bark_d)
+	_fill_rect(whive, 9, 29, 18, 2, bark_m)
+	_fill_rect(whive, 6, 26, 5, 3, bark_d)
+	_fill_rect(whive, 25, 25, 6, 3, bark_d)
+	_draw_circle(whive, 7, 24, 3.0, leaf_d)
+	_draw_circle(whive, 6, 23, 1.8, leaf_l)
+	_draw_circle(whive, 29, 23, 3.0, leaf_d)
+	_draw_circle(whive, 30, 22, 1.8, leaf_l)
+	var hive_rows: Array = [
+		[14, 5, 8], [11, 7, 14], [8, 10, 20],
+		[6, 13, 24], [6, 17, 24], [7, 21, 22],
+		[9, 24, 18], [12, 27, 12]
+	]
+	for r_any in hive_rows:
+		var r: Array = r_any
+		_fill_rect(whive, int(r[0]), int(r[1]), int(r[2]), 4, wax_o)
+	_fill_rect(whive, 14, 6, 8, 3, wax_l)
+	_fill_rect(whive, 11, 8, 14, 4, wax_m)
+	_fill_rect(whive, 12, 8, 9, 2, wax_l)
+	_fill_rect(whive, 9, 11, 18, 4, wax_m)
+	_fill_rect(whive, 10, 11, 12, 2, wax_l)
+	_fill_rect(whive, 7, 14, 22, 4, wax_m)
+	_fill_rect(whive, 8, 14, 14, 2, wax_l)
+	_fill_rect(whive, 7, 18, 22, 4, wax_d)
+	_fill_rect(whive, 8, 18, 15, 2, wax_m)
+	_fill_rect(whive, 8, 22, 20, 3, wax_d)
+	_fill_rect(whive, 10, 25, 16, 3, wax_d)
+	_fill_rect(whive, 13, 27, 10, 2, wax_o)
+	_fill_rect(whive, 13, 6, 4, 1, wax_h)
+	_fill_rect(whive, 10, 10, 16, 1, wax_d)
+	_fill_rect(whive, 8, 14, 20, 1, wax_d)
+	_fill_rect(whive, 7, 18, 22, 1, wax_o)
+	_fill_rect(whive, 9, 22, 18, 1, wax_o)
+	var cells: Array[Vector2i] = [Vector2i(13, 12), Vector2i(19, 12), Vector2i(10, 16), Vector2i(15, 16), Vector2i(21, 16), Vector2i(25, 16), Vector2i(11, 20), Vector2i(24, 20)]
+	for cell: Vector2i in cells:
+		whive.set_pixel(cell.x, cell.y, wax_o)
+		whive.set_pixel(cell.x + 1, cell.y, wax_d)
+	_fill_rect(whive, 15, 19, 6, 6, hole)
+	_fill_rect(whive, 16, 18, 4, 1, hole)
+	_fill_rect(whive, 14, 20, 8, 4, hole)
+	_fill_rect(whive, 11, 24, 2, 4, wax_l)
+	whive.set_pixel(11, 28, wax_h)
+	_fill_rect(whive, 23, 23, 2, 3, wax_l)
+	whive.set_pixel(24, 26, wax_m)
+	_prop_textures["wild_hive"] = ImageTexture.create_from_image(whive)
+
+	# 草原野兔洞（微隆起的沙土丘、深色洞口与草簇石子）
+	var burrow := Image.create(36, 28, false, Image.FORMAT_RGBA8)
+	var dirt_o := Color("#4f3523")
+	var dirt_d := Color("#6e4c32")
+	var dirt_m := Color("#966c49")
+	var dirt_l := Color("#b88d65")
+	var bhole_d := Color("#1c110c")
+	var bhole_m := Color("#332016")
+	var btuft_d := Color("#467532")
+	var btuft_l := Color("#74ad4a")
+	for by in range(6, 24):
+		for bx in range(4, 32):
+			var nx := (float(bx) - 18.0) / 13.0
+			var ny := (float(by) - 15.0) / 8.5
+			var bd := nx * nx + ny * ny
+			if bd <= 1.0:
+				var bc := dirt_m
+				if bd > 0.80:
+					bc = dirt_o
+				elif by < 13:
+					bc = dirt_l if (bx + by) % 3 != 0 else dirt_m
+				elif by > 18:
+					bc = dirt_d
+				burrow.set_pixel(bx, by, bc)
+	for hy_i in range(11, 22):
+		for hx_i in range(10, 26):
+			var hx := (float(hx_i) - 18.0) / 7.2
+			var hy := (float(hy_i) - 16.8) / 4.6
+			var hd := hx * hx + hy * hy
+			if hd <= 1.0:
+				burrow.set_pixel(hx_i, hy_i, bhole_d if hd < 0.58 else bhole_m)
+	for sy_i in range(19, 25):
+		for sx_i in range(9, 27):
+			var sx := (float(sx_i) - 18.0) / 9.2
+			var sy := (float(sy_i) - 21.5) / 3.2
+			if sx * sx + sy * sy <= 1.0:
+				burrow.set_pixel(sx_i, sy_i, dirt_l if (sx_i * 7 + sy_i) % 4 == 0 else dirt_m)
+	_fill_rect(burrow, 7, 19, 2, 2, Color("#9a9e95"))
+	_fill_rect(burrow, 27, 17, 2, 2, Color("#858980"))
+	burrow.set_pixel(12, 23, Color("#a8a596"))
+	_fill_rect(burrow, 8, 7, 2, 4, btuft_d)
+	_fill_rect(burrow, 10, 6, 1, 5, btuft_l)
+	_fill_rect(burrow, 25, 8, 2, 4, btuft_d)
+	_fill_rect(burrow, 24, 7, 1, 4, btuft_l)
+	_prop_textures["rabbit_burrow"] = ImageTexture.create_from_image(burrow)
 
 	var rchest_open := Image.create(32, 32, false, Image.FORMAT_RGBA8)
 	_fill_rect(rchest_open, 3, 13, 26, 14, Color("#3e324d"))

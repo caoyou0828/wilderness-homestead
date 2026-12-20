@@ -46,7 +46,12 @@ func buy_upgrade(entry: Dictionary) -> void:
 	EventBus.inventory_changed.emit()
 	EventBus.toast_requested.emit("购买成功：%s！" % entry.name, Color("#ffd54f"))
 
+func ship_delivered() -> bool:
+	return TimeManager.time_of_day * 1440.0 >= TimeManager.DELIVERY_MINUTE
+
 func buy(entry: Dictionary, requested: int) -> bool:
+	if entry.get("delivery",false) and (not ship_delivered() or GameManager.world_node.generator.island == null):
+		return false
 	var offer := String(entry.id)
 	var item := String(entry.item_id)
 	var price := int(entry.price)

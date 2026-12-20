@@ -27,7 +27,7 @@ func is_sheltered() -> bool:
 	return _shelter_timer > 0.0
 
 func spend_hunger(base_cost: float) -> void:
-	if base_cost <= 0.0:
+	if base_cost <= 0.0 or DevMode.is_hunger_locked():
 		return
 	var save_ratio := clampf(float(GameManager.get_equip_totals().get("hunger_save", 0.0)), 0.0, 0.75)
 	GameManager.modify_stats(0.0, -base_cost * (1.0 - save_ratio * 0.5))
@@ -42,7 +42,7 @@ func tick_survival(delta: float) -> void:
 
 	var season := TimeManager.get_season()
 	var heat_mult := 1.0
-	if not inside_house and season == "summer" and TimeManager.get_phase() == "day" and not TimeManager.is_raining():
+	if not inside_house and not world.caves.active and season == "summer" and TimeManager.get_phase() == "day" and not TimeManager.is_raining():
 		if int(eq_totals.get("coolness", 0)) < 20:
 			heat_mult = 1.20
 			if not _heat_warned:
@@ -54,7 +54,12 @@ func tick_survival(delta: float) -> void:
 		_heat_warned = false
 
 	var drain_rate := (36.0 / TimeManager.DAY_DURATION) * (1.0 - hunger_save) * heat_mult
-	GameManager.modify_stats(0.0, -drain_rate * sim_dt)
+	if DevMode.is_hunger_locked():
+		if GameManager.hunger < GameManager.max_hunger:
+			GameManager.hunger = GameManager.max_hunger
+			GameManager.modify_stats(0.0, 0.0)
+	else:
+		GameManager.modify_stats(0.0, -drain_rate * sim_dt)
 
 	if GameManager.hunger <= 25.0:
 		if not _hunger_warned:
@@ -71,14 +76,17 @@ func tick_survival(delta: float) -> void:
 	var holding_lit_torch := false
 	var sel = GameManager.get_selected_item()
 	if sel != null and sel.get("id", "") == "torch":
-		var left := float(sel.get("burn_left", 150.0)) - delta
-		sel["burn_left"] = left
-		if left <= 0.0:
-			GameManager.inventory[GameManager.selected_slot] = null
-			EventBus.inventory_changed.emit()
-			EventBus.toast_requested.emit("手中的火把燃尽了！", Color("#ffb74d"))
-		else:
+		if DevMode.is_infinite_durability():
 			holding_lit_torch = true
+		else:
+			var left := float(sel.get("burn_left", 150.0)) - delta
+			sel["burn_left"] = left
+			if left <= 0.0:
+				GameManager.inventory[GameManager.selected_slot] = null
+				EventBus.inventory_changed.emit()
+				EventBus.toast_requested.emit("手中的火把燃尽了！", Color("#ffb74d"))
+			else:
+				holding_lit_torch = true
 
 	var equip_glow := float(eq_totals.get("glow_radius", 0.0))
 	if GameManager.world_node.ranch.follower("owl"):
@@ -103,7 +111,13 @@ func tick_survival(delta: float) -> void:
 	else:
 		actor.torch_light.enabled = false
 
-	if season == "winter":
+	if world.caves.active:
+		if actor.torch_light.enabled:
+			actor.torch_light.energy=1.2
+		_darkness_timer=0.0
+		_cold_timer=0.0
+		return
+	if season == "winter" and not DevMode.is_god_mode():
 		var near_heat := holding_lit_torch or (_shelter_timer > 0.0) or (int(eq_totals.get("warmth", 0)) >= 25)
 		if not near_heat and world != null:
 			near_heat = world.is_near_heat_source(actor.global_position)
@@ -127,7 +141,7 @@ func tick_survival(delta: float) -> void:
 		_cold_tick = 0.0
 		_cold_warned = false
 
-	if TimeManager.is_night():
+	if TimeManager.is_night() and not DevMode.is_god_mode():
 		var in_light := holding_lit_torch or (equip_glow > 0.0) or (_shelter_timer > 0.0)
 		if not in_light and world != null:
 			in_light = world.is_near_light_source(actor.global_position)
@@ -153,6 +167,8 @@ func tick_survival(delta: float) -> void:
 		_dark_warned = false
 
 func take_damage(amount: float, knockback: Vector2 = Vector2.ZERO, is_env_damage: bool = false) -> bool:
+	if DevMode.is_god_mode():
+		return false
 	if not is_env_damage and (invulnerable_left > 0.0 or _shelter_timer > 0.0):
 		return false
 	var final_dmg := amount
@@ -164,6 +180,7 @@ func take_damage(amount: float, knockback: Vector2 = Vector2.ZERO, is_env_damage
 	hurt_flash = 0.22
 	if not is_env_damage:
 		invulnerable_left = 0.8
+		actor.on_action_impact(1.35)
 		SfxManager.play("hurt")
 		EventBus.floating_text_requested.emit(actor.global_position + Vector2(0, -22), "-%d" % int(round(final_dmg)), Color("#ff5252"))
 		if knockback.length_squared() > 0.01:
@@ -175,6 +192,10 @@ func take_damage(amount: float, knockback: Vector2 = Vector2.ZERO, is_env_damage
 	return true
 
 func trigger_respawn() -> void:
+	if GameManager.world_node!=null and GameManager.world_node.mountain.active:
+		GameManager.world_node.mountain.leave()
+	if GameManager.world_node!=null and GameManager.world_node.caves.active:
+		GameManager.world_node.caves.leave()
 	if GameManager.world_node!=null and GameManager.world_node.ranch.riding!="":
 		GameManager.world_node.ranch.stop_ride()
 	actor.reset_motion()

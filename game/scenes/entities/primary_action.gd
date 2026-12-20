@@ -31,6 +31,11 @@ func perform_primary_action(mpos: Vector2) -> void:
 	var tool_type := String(idef.get("tool_type", ""))
 	var target_tile := actor.get_target_tile(mpos)
 
+	if world.on_expedition and (cat in ["structure","seed"] or idef.has("fertility_bonus") or tool_type in ["watering_can","hoe"]):
+		holding=false
+		EventBus.toast_requested.emit("请回到地表再耕种或建造。",Color("#ffcc80"))
+		return
+
 	if cat == "structure":
 		if world.place_structure(target_tile.x, target_tile.y, item_id):
 			actor.motion.play("place",actor.facing,0.25)
@@ -39,6 +44,9 @@ func perform_primary_action(mpos: Vector2) -> void:
 		else:
 			if world.in_interior and item_id in ["farmhouse", "campfire", "sprinkler_t1", "sprinkler_t2", "sprinkler_t3", "tent"]:
 				EventBus.toast_requested.emit("该设施只能放置在室外区域！", Color("#ffb74d"))
+				holding = false
+			elif item_id == "trap" and (world.in_interior or not world.has_nearby_prop(target_tile.x, target_tile.y, "rabbit_burrow", 3.5)):
+				EventBus.toast_requested.emit("捕兔笼必须放在野外草原的野兔洞附近（3.5 格内）！", Color("#ffb74d"))
 				holding = false
 			cooldown = 0.25
 		return
@@ -158,7 +166,13 @@ func update_strike(delta: float) -> void:
 		return
 	if tool_type == "weapon":
 		SfxManager.play("swing")
-		actor.combat.strike_with_item(idef, 20)
+		var swung := actor.combat.strike_with_item(idef, 20)
+		if not world.in_interior and String(world.get_prop_at(target_tile.x, target_tile.y).get("type", "")) == "wild_hive":
+			if world.hit_prop(target_tile.x, target_tile.y, "weapon", int(round(float(idef.get("combat_damage", 20)) * GameManager.get_damage_multiplier())), 1):
+				actor.on_action_impact(0.95)
+				if not swung:
+					actor.survival.spend_hunger(float(idef.get("hunger_cost", 0.9)))
+					GameManager.damage_tool_in_slot(GameManager.selected_slot, 1)
 		return
 
 	if cat == "tool":
@@ -169,6 +183,7 @@ func update_strike(delta: float) -> void:
 				if not prop.is_empty():
 					var t_tier := int(idef.get("tool_tier", 1))
 					if world.hit_prop(target_tile.x, target_tile.y, tool_type, int(idef.get("power", 25)), t_tier):
+						actor.on_action_impact(0.95)
 						actor.survival.spend_hunger(hcost)
 						GameManager.damage_tool_in_slot(GameManager.selected_slot, 1)
 					else:
@@ -199,13 +214,14 @@ func update_strike(delta: float) -> void:
 					holding = false
 					return
 				var cur_w := int(slot.get("water", 0))
-				if cur_w <= 0:
+				if not DevMode.is_infinite_durability() and cur_w <= 0:
 					SfxManager.play("error")
 					EventBus.toast_requested.emit("水壶空了！靠近池塘或水边左键装水。", Color("#ffb74d"))
 					holding = false
 					return
 				if world.water_tile(target_tile.x, target_tile.y):
-					slot["water"] = cur_w - 1
+					if not DevMode.is_infinite_durability():
+						slot["water"] = cur_w - 1
 					actor.survival.spend_hunger(hcost)
 					EventBus.inventory_changed.emit()
 				return

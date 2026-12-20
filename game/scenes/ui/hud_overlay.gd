@@ -86,12 +86,20 @@ func _process(delta: float) -> void:
 		_minimap_ctrl.queue_redraw()
 		_refresh_equip_summary()
 		if GameManager.world_node != null and GameManager.player_node != null:
-			if GameManager.world_node.in_interior:
+			if GameManager.world_node.mountain.active:
+				_biome_label.text=GameManager.world_node.mountain.title()
+				if GameManager.world_node.mountain.level>=2:
+					_biome_label.text+="    [X] 快速下山"
+			elif GameManager.world_node.caves.active:
+				_biome_label.text=GameManager.world_node.caves.title()
+			elif GameManager.world_node.in_interior:
 				_biome_label.text = "区域：温馨农舍（室内恒温明亮）"
 			else:
 				var pt: Vector2i = GameManager.world_node.world_to_tile(GameManager.player_node.global_position)
 				var bid: String = GameManager.world_node.get_biome_at(pt.x, pt.y)
 				var bname := String(ItemDB.get_biome(bid).get("name", "海洋边界"))
+				if GameManager.world_node.get_tile_type(pt.x, pt.y) == "sand":
+					bname = "海滩"
 				_biome_label.text = "区域：%s (%d, %d)" % [bname, pt.x, pt.y]
 
 func _build_ui() -> void:
@@ -557,7 +565,7 @@ func _update_time_header() -> void:
 
 	var spd := "" if TimeManager.speed_multiplier <= 1.05 else " (%.0fx)" % TimeManager.speed_multiplier
 	_time_label.text = "总第 %d 天  %s%s" % [TimeManager.day, TimeManager.get_clock_string(), spd]
-	_weather_label.text = "%s · %s" % [TimeManager.get_phase_cn(), TimeManager.get_weather_cn()]
+	_weather_label.text = "%s · %s" % [TimeManager.get_phase_cn(), "地下" if GameManager.world_node!=null and GameManager.world_node.caves.active else TimeManager.get_weather_cn()]
 
 func _refresh_hotbar() -> void:
 	for i in range(_hotbar_panels.size()):
@@ -606,15 +614,27 @@ func _draw_minimap() -> void:
 	if world == null or player == null:
 		return
 
-	var cell_w := sz.x / float(WorldGenerator.WORLD_CHUNKS_X)
-	var cell_h := sz.y / float(WorldGenerator.WORLD_CHUNKS_Y)
+	if world.mountain.active:
+		world.mountain.minimap(_minimap_ctrl)
+		return
+	if world.caves.active:
+		world.caves.Art.minimap(_minimap_ctrl,world.caves)
+		return
+	var gen: WorldGenerator = world.generator
+	var cell_w := sz.x / gen.chunk_count
+	var cell_h := sz.y / gen.chunk_count
 
-	for cy in range(WorldGenerator.WORLD_CHUNKS_Y):
-		for cx in range(WorldGenerator.WORLD_CHUNKS_X):
+	for cy in range(gen.chunk_count):
+		for cx in range(gen.chunk_count):
 			var ckey := "%d,%d" % [cx, cy]
 			var rect := Rect2(Vector2(cx * cell_w, cy * cell_h), Vector2(cell_w + 0.5, cell_h + 0.5))
 			if not world.explored_chunks.has(ckey):
 				_minimap_ctrl.draw_rect(rect, Color(0.12, 0.12, 0.14))
+				continue
+			if gen.minimap != null:
+				var span := Vector2.ONE * (WorldGenerator.CHUNK_SIZE / 2)
+				var src := Rect2(Vector2(cx,cy)*span,span)
+				_minimap_ctrl.draw_texture_rect_region(gen.minimap,rect,src)
 				continue
 			var bid: String = world.get_biome_at(cx * WorldGenerator.CHUNK_SIZE + 8, cy * WorldGenerator.CHUNK_SIZE + 8)
 			var col := Color("#235a94")
@@ -622,14 +642,14 @@ func _draw_minimap() -> void:
 				col = Color(String(ItemDB.get_biome(bid).get("map_color", "#5ca846")))
 			_minimap_ctrl.draw_rect(rect, col)
 
-	var total_tiles := Vector2(WorldGenerator.WORLD_TILES_X, WorldGenerator.WORLD_TILES_Y)
+	var total_tiles := Vector2.ONE * gen.size
 	for m in GameManager.map_markers:
 		var m_uv := Vector2(float(m["tx"]), float(m["ty"])) / total_tiles
 		_minimap_ctrl.draw_circle(m_uv * sz, 2.5, Color(String(m.get("color", "#ffb74d"))))
 
-	var total_px := Vector2(WorldGenerator.WORLD_TILES_X * WorldGenerator.TILE_SIZE, WorldGenerator.WORLD_TILES_Y * WorldGenerator.TILE_SIZE)
+	var total_px := total_tiles * WorldGenerator.TILE_SIZE
 	var home_uv: Vector2 = player.respawn_position / total_px
-	var shop_tile := WorldGenerator.get_center_tile() + Vector2i(7, -3)
+	var shop_tile := gen.shop_anchor + Vector2i.ONE
 	var shop_uv := Vector2(shop_tile) / total_tiles
 	var eff_player_pos: Vector2 = world.outdoor_return_pos if world.in_interior else player.global_position
 	var p_uv: Vector2 = eff_player_pos / total_px

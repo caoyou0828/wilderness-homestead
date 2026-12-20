@@ -62,7 +62,7 @@ func run() -> void:
 	game.hud._toast_box.hide()
 	game.hud._hover_panel.hide()
 	game.hud._hover_panel.modulate.a = 0.0
-	world.start_world(12345,{})
+	world.start_world(12345,{"world":{"landscape_version":2}}) # 固定山谷坐标的场景
 	game.hud.refresh_all()
 	world.player._camera.reset_smoothing()
 	world.player._camera.force_update_scroll()
@@ -96,7 +96,7 @@ func run() -> void:
 	game.hud.hide()
 	for pair in [[4,"spring"],[65,"autumn"],[93,"winter"]]:
 		tm.load_state({"day":pair[0],"time_of_day":0.20,"weather":"snowy" if pair[0]==93 else "sunny"})
-		world.start_world(12345,{})
+		world.start_world(12345,{"world":{"landscape_version":2}}) # 固定山谷坐标的场景
 		world.player._camera.reset_smoothing()
 		world.player._camera.force_update_scroll()
 		gm.remove_item("trellis", gm.count_item("trellis"))

@@ -35,7 +35,7 @@ func run() -> void:
 	game.title_screen.hide()
 	game.hud.show()
 	world.show()
-	world.start_world(12345,{})
+	world.start_world(12345,{"world":{"landscape_version":2}}) # 固定山谷坐标的场景
 	shop = game.container_shop_modal
 	guide = game.almanac
 	book = game.cookbook
