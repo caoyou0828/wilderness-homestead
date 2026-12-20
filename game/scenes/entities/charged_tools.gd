@@ -120,19 +120,22 @@ func release_aoe_charge() -> void:
 			actor.survival.spend_hunger(float(idef.get("hunger_cost", 0.8)) * minf(2.0, 1.0 + affected * 0.10))
 			GameManager.damage_tool_in_slot(GameManager.selected_slot, 1)
 	elif ttype == "watering_can":
+		var inf_water := DevMode.is_infinite_durability()
 		var cur_w := int(slot.get("water", 0))
-		if cur_w <= 0:
+		if not inf_water and cur_w <= 0:
 			SfxManager.play("error")
 			EventBus.toast_requested.emit("水壶空了！靠近池塘或水边左键装水。", Color("#ffb74d"))
 			return
 		for t in tiles:
-			if cur_w <= 0:
+			if not inf_water and cur_w <= 0:
 				break
 			if world.water_tile(t.x, t.y, true):
-				cur_w -= 1
+				if not inf_water:
+					cur_w -= 1
 				affected += 1
 		if affected > 0:
-			slot["water"] = cur_w
+			if not inf_water:
+				slot["water"] = cur_w
 			SfxManager.play("water")
 			actor.survival.spend_hunger(float(idef.get("hunger_cost", 0.5)) * minf(1.8, 1.0 + affected * 0.08))
 			EventBus.inventory_changed.emit()

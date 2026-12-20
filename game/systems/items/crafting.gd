@@ -10,15 +10,17 @@ func can_craft(recipe: Dictionary, nearby_stations: Dictionary) -> bool:
 	return available_batches(recipe, nearby_stations, bag.counts(), 1) > 0
 
 static func available_batches(recipe: Dictionary, stations: Dictionary, totals: Dictionary, requested: int) -> int:
-	var station := String(recipe.get("station", "hand"))
-	if station != "hand" and not stations.get(station, false):
-		return 0
 	var output := String(recipe.get("output", ""))
 	if ItemDB.get_item(output).is_empty() or int(recipe.get("count", 1)) <= 0:
 		return 0
 	var batches := maxi(0, requested)
 	if ItemDB.get_max_stack(output) <= 1:
 		batches = mini(1, batches)
+	if DevMode.is_free_craft():
+		return batches
+	var station := String(recipe.get("station", "hand"))
+	if station != "hand" and not stations.get(station, false):
+		return 0
 	return Inventory.batch_limit(recipe.get("ingredients", {}), totals, batches)
 
 func craft_recipe(recipe: Dictionary, nearby_stations: Dictionary, times: int = 1) -> bool:
@@ -29,7 +31,8 @@ func craft_recipe(recipe: Dictionary, nearby_stations: Dictionary, times: int = 
 	var output := String(recipe.output)
 	var total := int(recipe.get("count", 1)) * batches
 	var ingredients: Dictionary = recipe.get("ingredients", {})
-	bag.consume_materials(ingredients, batches)
+	if not DevMode.is_free_craft():
+		bag.consume_materials(ingredients, batches)
 	var extra := bag.add_or_drop(output, total)
 	var message := "制作成功：%s ×%d" % [ItemDB.get_item_name(output), total]
 	if extra > 0:

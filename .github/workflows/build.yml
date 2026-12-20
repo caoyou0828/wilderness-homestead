@@ -107,6 +107,7 @@ jobs:
           godot --headless --path game --script res://tests/kitchen_check.gd
           godot --headless --path game --script res://tests/kitchen_ui_check.gd
           godot --headless --path game --script res://tests/animal_check.gd
+          godot --headless --path game --script res://tests/dev_mode_check.gd
 
       - name: Export Windows 64-bit Standalone Package
         env:

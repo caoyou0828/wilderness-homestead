@@ -393,29 +393,17 @@ func _build_pause_save_tab(vbox: VBoxContainer) -> void:
 	)
 	opt_row.add_child(mute_btn)
 
-	var spd_btn := Button.new()
-	spd_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spd_btn.text = "时间倍率：%.0fx [F6]" % TimeManager.speed_multiplier
-	UIHelper.style_button(spd_btn)
-	spd_btn.pressed.connect(func():
-		if TimeManager.speed_multiplier < 2.0:
-			TimeManager.speed_multiplier = 5.0
-		elif TimeManager.speed_multiplier < 10.0:
-			TimeManager.speed_multiplier = 15.0
-		else:
-			TimeManager.speed_multiplier = 1.0
-		_rebuild()
-	)
-	opt_row.add_child(spd_btn)
-
-	var next_day_btn := Button.new()
-	next_day_btn.text = "跳至次日 [F7]"
-	UIHelper.style_button(next_day_btn)
-	next_day_btn.pressed.connect(func():
-		TimeManager.advance_to_next_morning(false)
-		_rebuild()
-	)
-	opt_row.add_child(next_day_btn)
+	if DevMode.enabled:
+		var dev_btn := Button.new()
+		dev_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		dev_btn.text = "打开开发者面板 [F1 / `]"
+		UIHelper.style_button(dev_btn, Color("#1f5f70"), Color("#2c8096"))
+		dev_btn.pressed.connect(func():
+			SfxManager.play("ui_click")
+			close_modal()
+			DevMode.request_toggle_panel()
+		)
+		opt_row.add_child(dev_btn)
 
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -449,6 +437,17 @@ func _build_pause_save_tab(vbox: VBoxContainer) -> void:
 	quit_btn.pressed.connect(_save_and_leave)
 	bottom_actions.add_child(quit_btn)
 
+	if DevMode.is_autosave_disabled():
+		var skip_quit := Button.new()
+		skip_quit.text = "不保存返回"
+		UIHelper.style_button(skip_quit, Color("#40342d"), Color("#57463d"))
+		skip_quit.pressed.connect(func():
+			SfxManager.play("ui_click")
+			close_modal()
+			request_return_to_title.emit()
+		)
+		bottom_actions.add_child(skip_quit)
+
 func _request_save(slot: int) -> void:
 	if SaveManager.has_save(slot):
 		dialog.confirm("覆盖槽位 %d？" % slot,
@@ -467,7 +466,8 @@ func _save_to(slot: int) -> void:
 	_rebuild()
 
 func _save_and_leave() -> void:
-	if not SaveManager.auto_save():
+	var saved := SaveManager.save_game(GameManager.active_save_slot, false) if DevMode.is_autosave_disabled() else SaveManager.auto_save()
+	if not saved:
 		dialog.alert(SaveManager.last_error + "仍在当前游戏中，请重试或另存到其他槽位。")
 		return
 	SfxManager.play("ui_click")
@@ -527,15 +527,17 @@ func _build_pause_controls_tab(vbox: VBoxContainer) -> void:
 		["Shift + 点熔炉", "熔炉一次连投最多 5 份烧炼"],
 		["拖入垃圾桶", "直接销毁无用物品"]
 	])
-	_add_shortcut_group(right_col, "牧场、图鉴与系统", [
+	var sys_entries := [
 		["F", "抚摸/喂食/驯化野生动物或掏蛋"],
 		["R / 长按 R", "短按上下坐骑 / 长按选坐骑并召唤"],
 		["Shift / T", "坐骑疾驰撞击 / 铁犁驮牛翻耕3格"],
 		["V", "动物牧场管理、驮包与商队面板"],
 		["G", "打开四季作物图鉴"],
-		["K / M", "打开美食食谱 / 世界探索大地图"],
-		["F6 / F7", "切换倍速 / 跳至次日"]
-	])
+		["K / M", "打开美食食谱 / 世界探索大地图"]
+	]
+	if DevMode.enabled:
+		sys_entries.append(["F1 / ` / F6 / F7", "开发者面板 / 倍速 / 跳至次日"])
+	_add_shortcut_group(right_col, "牧场、图鉴与系统", sys_entries)
 
 func _add_shortcut_group(parent: VBoxContainer, group_title: String, entries: Array) -> void:
 	var card := PanelContainer.new()

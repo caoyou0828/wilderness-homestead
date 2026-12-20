@@ -14,6 +14,8 @@ var ui_scale := 1.0
 var camera_scale := 1.0
 var display_mode := "windowed"
 var favorites: Array[String] = []
+var dev_mode_unlocked := false
+var dev_mode_enabled := false
 var audio := {"muted": false, "master_volume": 0.85, "bgm_volume": 0.65, "sfx_volume": 0.85, "ambient_volume": 0.70}
 var _dirty := false
 var _delay := 0.0
@@ -37,6 +39,10 @@ func _ready() -> void:
 		for key in data.favorites:
 			if key is String and not key.is_empty() and not favorites.has(key):
 				favorites.append(key)
+	dev_mode_unlocked = bool(data.get("dev_mode_unlocked", false))
+	dev_mode_enabled = bool(data.get("dev_mode_enabled", false))
+	if dev_mode_enabled:
+		dev_mode_unlocked = true
 	if not OS.has_feature("web") and data.get("display_mode") in MODES and data.display_mode != "windowed":
 		apply_display_mode(data.display_mode, false)
 
@@ -52,6 +58,20 @@ func toggle_favorite(key: String) -> void:
 	else:
 		favorites.append(key)
 	save()
+
+func set_dev_mode_unlocked(value: bool) -> void:
+	if dev_mode_unlocked == value:
+		return
+	dev_mode_unlocked = value
+	save()
+
+func set_dev_mode_enabled(value: bool) -> void:
+	var changed := (dev_mode_enabled != value) or (value and not dev_mode_unlocked)
+	dev_mode_enabled = value
+	if value:
+		dev_mode_unlocked = true
+	if changed:
+		save()
 
 func set_ui_scale(value: float) -> void:
 	ui_scale = clampf(value, UI_MIN, UI_MAX)
@@ -82,7 +102,14 @@ func save() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	var data := audio.duplicate()
-	data.merge({"ui_scale": ui_scale, "camera_scale": camera_scale, "display_mode": display_mode, "favorites": favorites})
+	data.merge({
+		"ui_scale": ui_scale,
+		"camera_scale": camera_scale,
+		"display_mode": display_mode,
+		"favorites": favorites,
+		"dev_mode_unlocked": dev_mode_unlocked,
+		"dev_mode_enabled": dev_mode_enabled
+	})
 	var staging := PATH + ".tmp"
 	var file := FileAccess.open(staging, FileAccess.WRITE)
 	if file != null:

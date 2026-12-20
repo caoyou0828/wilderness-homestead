@@ -199,13 +199,14 @@ func update_strike(delta: float) -> void:
 					holding = false
 					return
 				var cur_w := int(slot.get("water", 0))
-				if cur_w <= 0:
+				if not DevMode.is_infinite_durability() and cur_w <= 0:
 					SfxManager.play("error")
 					EventBus.toast_requested.emit("水壶空了！靠近池塘或水边左键装水。", Color("#ffb74d"))
 					holding = false
 					return
 				if world.water_tile(target_tile.x, target_tile.y):
-					slot["water"] = cur_w - 1
+					if not DevMode.is_infinite_durability():
+						slot["water"] = cur_w - 1
 					actor.survival.spend_hunger(hcost)
 					EventBus.inventory_changed.emit()
 				return

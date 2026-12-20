@@ -47,7 +47,7 @@ func serialize() -> Dictionary:
 	}
 
 func _process(delta: float) -> void:
-	if paused or GameManager.ui_modal_open:
+	if paused or GameManager.ui_modal_open or DevMode.is_time_frozen():
 		return
 	time_of_day += (delta * speed_multiplier) / DAY_DURATION
 	if time_of_day >= 1.0:
@@ -202,3 +202,29 @@ func advance_to_next_morning(slept_in_tent: bool) -> bool:
 	EventBus.weather_changed.emit(weather)
 	EventBus.time_updated.emit(day, time_of_day, _last_phase)
 	return GameManager.settle_new_day(slept_in_tent, season_switched)
+
+func set_time_of_day_dev(t: float) -> void:
+	time_of_day = clampf(t, 0.0, 0.99)
+	_last_phase = get_phase()
+	EventBus.time_updated.emit(day, time_of_day, _last_phase)
+
+func set_weather_dev(new_weather: String) -> void:
+	if not (new_weather in ["sunny", "rainy", "snowy"]):
+		return
+	weather = new_weather
+	EventBus.weather_changed.emit(weather)
+
+func jump_to_day_dev(target_day: int) -> void:
+	day = maxi(1, target_day)
+	time_of_day = 0.05
+	_last_phase = "day"
+	var cur_season := get_season()
+	var season_switched := (cur_season != _last_season)
+	if season_switched:
+		_last_season = cur_season
+		EventBus.season_changed.emit(cur_season)
+	weather = _roll_weather_for_season(cur_season)
+	EventBus.weather_changed.emit(weather)
+	EventBus.time_updated.emit(day, time_of_day, _last_phase)
+	if GameManager.world_node != null:
+		GameManager.world_node.on_new_day(day, is_wet_weather(), cur_season)

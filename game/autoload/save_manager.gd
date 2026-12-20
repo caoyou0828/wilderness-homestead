@@ -28,6 +28,9 @@ func _fail(message: String) -> bool:
 func auto_save() -> bool:
 	if not GameManager.in_game or GameManager.world_node == null:
 		return _fail("当前没有可保存的世界。")
+	if DevMode.is_autosave_disabled():
+		last_error = ""
+		return true
 	return save_game(GameManager.active_save_slot, true)
 
 func save_game(slot: int, is_auto: bool = false) -> bool:
@@ -55,6 +58,8 @@ func save_game(slot: int, is_auto: bool = false) -> bool:
 	return true
 
 func result_text(success: bool) -> String:
+	if success and DevMode.is_autosave_disabled():
+		return "DEV · 已跳过自动存档（未写入磁盘）"
 	if success:
 		return "✓ 已自动保存至存档槽 %d" % GameManager.active_save_slot
 	return "保存失败 · 请按 Esc 重新保存或换一个槽位"

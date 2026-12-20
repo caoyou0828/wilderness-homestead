@@ -64,7 +64,8 @@ func display(data: Dictionary, stations: Dictionary, totals: Dictionary) -> void
 	var amount := int(recipe.get("count", 1))
 	var station := String(recipe.get("station", "hand"))
 	var station_name := String(STATIONS.get(station, station))
-	var nearby := station == "hand" or bool(stations.get(station, false))
+	var free_dev := DevMode.is_free_craft()
+	var nearby := free_dev or station == "hand" or bool(stations.get(station, false))
 	var batches := Crafting.available_batches(recipe, stations, totals, 5)
 	var liked := Preferences.favorites.has(recipe.id)
 	_star.text = "★" if liked else "☆"
@@ -84,10 +85,10 @@ func display(data: Dictionary, stations: Dictionary, totals: Dictionary) -> void
 	_cost.add_theme_color_override("font_color", Color("#afe6ad") if enough else Color("#ffc1a3"))
 	tooltip_text = "%s\n%s\n%s" % [_name.text, _cost.text, ItemDB.get_item(output).get("desc", "")]
 	_make.disabled = batches == 0
-	_make.text = "制作" if nearby else "需" + station_name
+	_make.text = ("免料做" if free_dev else "制作") if nearby else "需" + station_name
 	var hint := "材料不足" if nearby else "请靠近" + station_name
 	if batches > 0:
-		hint = "点按制作 1 份"
+		hint = "免材料制作 1 份（开发者模式）" if free_dev else "点按制作 1 份"
 		if ItemDB.get_max_stack(output) > 1:
 			hint += "，Shift + 点击可制作 %d 份" % batches
 	_make.tooltip_text = hint

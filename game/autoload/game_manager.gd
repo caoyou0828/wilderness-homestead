@@ -152,6 +152,7 @@ func _setup_input_map() -> void:
 	_bind_keys("toggle_almanac", [KEY_G])
 	_bind_keys("toggle_cookbook", [KEY_K])
 	_bind_keys("pause_menu", [KEY_ESCAPE, KEY_P] if is_web() else [KEY_ESCAPE])
+	_bind_keys("toggle_dev_panel", [KEY_F1, KEY_QUOTELEFT])
 	_bind_keys("debug_speed", [KEY_F6])
 	_bind_keys("debug_next_day", [KEY_F7])
 

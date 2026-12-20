@@ -24,7 +24,7 @@ func tick_cooldown(delta: float) -> void:
 func try_start_dodge() -> void:
 	if _dash_cooldown > 0.0 or dash_remaining > 0.0:
 		return
-	if GameManager.hunger < 4.0:
+	if not DevMode.is_hunger_locked() and GameManager.hunger < 4.0:
 		EventBus.toast_requested.emit("太饿了，没有力气闪避！", Color("#ffb74d"))
 		return
 	actor.fishing.cancel()
@@ -55,7 +55,7 @@ func handle_movement(delta: float) -> void:
 		return
 
 	var dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
-	var sprinting := Input.is_action_pressed("sprint") and dir.length_squared() > 0.01 and GameManager.hunger > 5.0
+	var sprinting := Input.is_action_pressed("sprint") and dir.length_squared() > 0.01 and (DevMode.is_hunger_locked() or GameManager.hunger > 5.0)
 	var speed := SPRINT_SPEED if sprinting else BASE_SPEED
 	var sneaking := false
 	if world!=null:
@@ -77,6 +77,7 @@ func handle_movement(delta: float) -> void:
 		var cur_tile: Vector2i = world.world_to_tile(actor.global_position)
 		if world.get_tile_type(cur_tile.x, cur_tile.y) in ["wood_floor", "bridge"]:
 			speed *= 1.15
+	speed *= DevMode.get_speed_scale()
 
 	if dir.length_squared() > 0.001:
 		is_sprinting = sprinting

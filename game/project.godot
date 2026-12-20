@@ -30,6 +30,7 @@ SfxManager="*res://autoload/sfx_manager.gd"
 TimeManager="*res://autoload/time_manager.gd"
 GameManager="*res://autoload/game_manager.gd"
 SaveManager="*res://autoload/save_manager.gd"
+DevMode="*res://autoload/dev_mode.gd"
 
 [display]
 
@@ -40,6 +41,5 @@ window/stretch/aspect="expand"
 
 [rendering]
 
-renderer/rendering_method.web="gl_compatibility"
 textures/canvas_textures/default_texture_filter=0
 environment/defaults/default_clear_color=Color(0.08, 0.14, 0.22, 1)
