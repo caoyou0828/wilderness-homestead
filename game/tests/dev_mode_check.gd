@@ -32,6 +32,7 @@ func run() -> void:
 	var dm = root.get_node("DevMode")
 	var db = root.get_node("ItemDB")
 	var sm = root.get_node("SaveManager")
+	var kr = load("res://autoload/kitchen_rules.gd")
 
 	var main_scene = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main_scene)
@@ -158,7 +159,7 @@ func run() -> void:
 	# 5. Farming & processing helpers
 	dm.jump_to_season("spring")
 	var world = main_scene.world
-	var test_tile := Vector2i(WorldGenerator.get_center_tile().x, WorldGenerator.get_center_tile().y)
+	var test_tile: Vector2i = world.generator.home
 	var sp = world.split_tile(test_tile.x, test_tile.y)
 	var ch = world._ensure_chunk(sp[0], sp[1])
 	var lkey := "%d,%d" % [sp[2], sp[3]]
@@ -182,7 +183,7 @@ func run() -> void:
 		"job": {"output": "flour", "count": 1, "finish": tm.game_minutes() + 300.0, "minutes": 300, "ingredients": ["wheat"]}
 	}
 	check(dm.finish_all_processing_jobs() >= 1, "finish_all_processing_jobs detects active job")
-	check(KitchenRules.minutes_left(ch.structures["0,0"]) == 0, "Processing job is immediately collectible")
+	check(kr.minutes_left(ch.structures["0,0"]) == 0, "Processing job is immediately collectible")
 
 	# 6. Disabling DevMode resets all runtime cheats cleanly
 	dm.set_enabled(false, false)
