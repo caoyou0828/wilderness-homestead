@@ -42,7 +42,7 @@ func tick_survival(delta: float) -> void:
 
 	var season := TimeManager.get_season()
 	var heat_mult := 1.0
-	if not inside_house and season == "summer" and TimeManager.get_phase() == "day" and not TimeManager.is_raining():
+	if not inside_house and not world.caves.active and season == "summer" and TimeManager.get_phase() == "day" and not TimeManager.is_raining():
 		if int(eq_totals.get("coolness", 0)) < 20:
 			heat_mult = 1.20
 			if not _heat_warned:
@@ -111,6 +111,12 @@ func tick_survival(delta: float) -> void:
 	else:
 		actor.torch_light.enabled = false
 
+	if world.caves.active:
+		if actor.torch_light.enabled:
+			actor.torch_light.energy=1.2
+		_darkness_timer=0.0
+		_cold_timer=0.0
+		return
 	if season == "winter" and not DevMode.is_god_mode():
 		var near_heat := holding_lit_torch or (_shelter_timer > 0.0) or (int(eq_totals.get("warmth", 0)) >= 25)
 		if not near_heat and world != null:
@@ -174,6 +180,7 @@ func take_damage(amount: float, knockback: Vector2 = Vector2.ZERO, is_env_damage
 	hurt_flash = 0.22
 	if not is_env_damage:
 		invulnerable_left = 0.8
+		actor.on_action_impact(1.35)
 		SfxManager.play("hurt")
 		EventBus.floating_text_requested.emit(actor.global_position + Vector2(0, -22), "-%d" % int(round(final_dmg)), Color("#ff5252"))
 		if knockback.length_squared() > 0.01:
@@ -185,6 +192,10 @@ func take_damage(amount: float, knockback: Vector2 = Vector2.ZERO, is_env_damage
 	return true
 
 func trigger_respawn() -> void:
+	if GameManager.world_node!=null and GameManager.world_node.mountain.active:
+		GameManager.world_node.mountain.leave()
+	if GameManager.world_node!=null and GameManager.world_node.caves.active:
+		GameManager.world_node.caves.leave()
 	if GameManager.world_node!=null and GameManager.world_node.ranch.riding!="":
 		GameManager.world_node.ranch.stop_ride()
 	actor.reset_motion()

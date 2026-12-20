@@ -22,35 +22,35 @@ SHOTS = [
         "src": "shot_01_weary_night_under_neon_1797674078288.jpg",
         "bg": "#111826", "accent": "#90caf9", "fx": "rain", "sfx": "soft", "dur": 4.2,
         "pan": [[-1.5, 0.0], [1.5, -1.0]],
-        "text": "厌倦了永不熄灯的城市，你在雨夜里买下一张去往远海的单程船票。",
+        "text": "城市从不肯熄灯。雨夜里，我买下了一张没有归期的船票。",
     },
     {
         "id": 2, "chapter_idx": 0, "chapter": "第一章 · 离港与海难", "title": "驶离海港",
         "src": "farewell_to_neon_card1_1797674075760.jpg" if (BRAIN / "farewell_to_neon_card1_1797674075760.jpg").exists() else "farewell_to_neon_card1_1797607435760.jpg",
         "bg": "#141b29", "accent": "#90caf9", "fx": "harbor", "sfx": "soft", "dur": 3.8,
         "pan": [[1.5, 0.0], [-1.8, -0.6]],
-        "text": "黄昏的客船缓缓驶离海港，喧嚣的霓虹终于缩成天际一点微光。",
+        "text": "客船缓缓离岸。身后喧嚣的霓虹，终于缩成天际一点微光。",
     },
     {
         "id": 3, "chapter_idx": 0, "chapter": "第一章 · 离港与海难", "title": "无风死海",
         "src": "shot03_windless_night_compass_v2_1797674108913.jpg",
         "bg": "#161029", "accent": "#ce93d8", "fx": "violet_mist", "sfx": "ominous", "dur": 4.2,
         "pan": [[-1.0, 0.6], [1.4, -0.8]],
-        "text": "第三夜，风忽然停了。暗紫色的海雾漫上甲板，手中罗盘疯狂打转。",
+        "text": "第三夜，风停了。暗紫海雾悄然漫上甲板，罗盘在我掌心失控打转。",
     },
     {
         "id": 4, "chapter_idx": 0, "chapter": "第一章 · 离港与海难", "title": "紫汐漩涡",
         "src": "night_of_the_violet_tide_1797607435495.jpg",
         "bg": "#170c26", "accent": "#e0a3ff", "fx": "vortex", "sfx": "storm", "dur": 4.0,
         "pan": [[1.2, 0.8], [-1.5, -1.0]],
-        "text": "海面骤然裂开不属于任何海图的紫雾漩涡——船体折断，你紧抱浮木坠入惊涛。",
+        "text": "海面骤然裂开无名漩涡——船体折断，我紧抱浮木坠入惊涛。",
     },
     {
         "id": 5, "chapter_idx": 0, "chapter": "第一章 · 离港与海难", "title": "坠入深眠",
         "src": "shot_05_sinking_into_the_dream_1797674072049.jpg",
         "bg": "#121029", "accent": "#ffd580", "fx": "dream_sink", "sfx": "dream", "dur": 4.4,
         "pan": [[0.0, -1.5], [0.0, 1.5]],
-        "text": "冰冷的海水淹没了意识，可深海之下却涌起暖金色的微光——你坠入了一场漫长的梦。",
+        "text": "寒潮没过呼吸，深海之下却浮起暖金微光。我坠入了一场漫长的梦。",
     },
     # 第二章 · 梦中荒岛安家
     {
@@ -58,28 +58,28 @@ SHOTS = [
         "src": "shot06_dream_oasis_violet_stall_1797675109264.jpg",
         "bg": "#211926", "accent": "#d8b4fe", "fx": "dawn", "sfx": "chime", "dur": 4.2,
         "pan": [[-1.6, 0.4], [1.6, -0.6]],
-        "text": "梦里，潮水把你送上了一座翠绿海岸——岸坡边竟立着一座紫雾萦绕、挂着风铃与幽灯的奇异无人商亭。",
+        "text": "潮水将我托上翠绿海岸。岸坡尽头，紫雾轻绕，一座挂着风铃的无人商亭静候来客。",
     },
     {
         "id": 7, "chapter_idx": 1, "chapter": "第二章 · 梦中荒岛安家", "title": "耕作与炊烟",
         "src": "shot_07_harvest_and_hearth_1797674080373.jpg",
         "bg": "#242214", "accent": "#ffe082", "fx": "dawn", "sfx": "soft", "dur": 3.6,
         "pan": [[1.4, 0.5], [-1.4, -0.5]],
-        "text": "你学会了开垦播种、灌溉丰收，在石灶铁锅的热气里，用一饭一蔬安顿身心。",
+        "text": "翻土、播种、候雨收成。一锅热腾腾的灶火炊烟，安顿了我漂泊的身心。",
     },
     {
         "id": 8, "chapter_idx": 1, "chapter": "第二章 · 梦中荒岛安家", "title": "牧场与炉火",
         "src": "shot08_cozy_farmhouse_firelight_1797674079174.jpg",
         "bg": "#1c1521", "accent": "#ffbe6b", "fx": "embers", "sfx": "warm", "dur": 3.8,
         "pan": [[-1.2, 0.4], [1.2, -0.4]],
-        "text": "木屋亮起暖灯，牧场牛羊成群；庭院的篝火温柔守夜，将紫雾暗影挡在林外。",
+        "text": "暖灯亮起，牛羊入栏。庭院的篝火彻夜未熄，将林外紫雾挡在梦境之外。",
     },
     {
         "id": 9, "chapter_idx": 1, "chapter": "第二章 · 梦中荒岛安家", "title": "修船出海",
         "src": "shot_09_setting_sail_home_1797674085171.jpg",
         "bg": "#152530", "accent": "#80deea", "fx": "horizon", "sfx": "sail", "dur": 3.8,
         "pan": [[-1.4, 0.2], [1.6, -0.5]],
-        "text": "直到你亲手修好了海边码头与帆船，升起白帆冲向迷雾——你想回家。",
+        "text": "可思念终究漫过海岸。我修好旧船，升起白帆——我想回家。",
     },
     # 第三章 · 梦中群岛激战与远域奇观
     {
@@ -87,49 +87,49 @@ SHOTS = [
         "src": "shot10_mist_wall_pixelart_1797674109073.jpg",
         "bg": "#122633", "accent": "#a5d6a7", "fx": "horizon", "sfx": "wonder", "dur": 4.4,
         "pan": [[0.0, 1.0], [0.0, -1.2]],
-        "text": "劈开雾墙的瞬间，一整片奇幻群岛铺展眼前——极远处，甚至浮着火山与云端天岛的剪影！",
+        "text": "劈开雾墙的刹那，群岛铺展天际——极远处，火山与云端浮岛若隐若现。",
     },
     {
         "id": 11, "chapter_idx": 2, "chapter": "第三章 · 梦中群岛激战", "title": "炽沙遗屿",
         "src": "shot_11_scorching_sands_isle_1797674101762.jpg",
         "bg": "#2b1e12", "accent": "#ffcc80", "fx": "sand", "sfx": "soft", "dur": 3.4,
         "pan": [[-1.5, 0.5], [1.5, -0.5]],
-        "text": "向南踏入炽热沙海与古老神庙，远海那座冒烟的熔岩火山在热浪中若隐若现。",
+        "text": "南方的风卷着滚烫黄沙。残破神庙之外，熔岩火山正吐出赤红烟柱。",
     },
     {
         "id": 12, "chapter_idx": 2, "chapter": "第三章 · 梦中群岛激战", "title": "沙海交锋",
         "src": "battle_on_the_burning_sands_pixel_1797674130391.jpg",
         "bg": "#2e1c0e", "accent": "#ffd54f", "fx": "battle_gold", "sfx": "clash", "dur": 3.2,
         "pan": [[-1.8, 0.0], [1.8, -0.4]],
-        "text": "面对苏醒的沙岩魔像与巨蝎，你孤身挥剑，劈开漫天黄沙！",
+        "text": "沙岩魔像苏醒，巨蝎伏沙而起。我孤身挥剑，斩开漫天黄沙！",
     },
     {
         "id": 13, "chapter_idx": 2, "chapter": "第三章 · 梦中群岛激战", "title": "霜冠雪岭",
         "src": "frostcrown_snow_peaks_1797674102099.jpg",
         "bg": "#111b2b", "accent": "#80d8ff", "fx": "snow", "sfx": "chime", "dur": 3.6,
         "pan": [[1.4, 0.6], [-1.4, -0.8]],
-        "text": "向北破冰登峰，极光与温泉之间，高空云端静静悬着一座神秘的天空浮岛。",
+        "text": "北境极光垂落冰峰。漫天飞雪之上，一座天空浮岛静悬云端。",
     },
     {
         "id": 14, "chapter_idx": 2, "chapter": "第三章 · 梦中群岛激战", "title": "冰崖死斗",
         "src": "shot14_duel_frozen_cliff_pixel_1797674124499.jpg",
         "bg": "#0e1a29", "accent": "#84ffff", "fx": "snow", "sfx": "clash", "dur": 3.2,
         "pan": [[1.6, 0.0], [-1.6, -0.5]],
-        "text": "绝壁暴雪之中，你闪身避开霜甲巨兽的冰拳重击，孤身迎战严寒。",
+        "text": "暴雪绝壁间，冰拳砸裂寒岩。我迎风闪身，与严寒正面相锋。",
     },
     {
         "id": 15, "chapter_idx": 2, "chapter": "第三章 · 梦中群岛激战", "title": "沉船泽国",
         "src": "shot_15_shipwreck_marsh_v3_1797674155636.jpg",
         "bg": "#0e211c", "accent": "#64ffda", "fx": "spores", "sfx": "ominous", "dur": 3.4,
         "pan": [[-1.2, 0.6], [1.2, -0.6]],
-        "text": "向东潜入无数失事巨船堆积而成的荧光泽国，一盏暖灯照开毒瘴。",
+        "text": "东方雾泽堆满失事巨船。我提着一盏孤灯，照开幽绿毒瘴。",
     },
     {
         "id": 16, "chapter_idx": 2, "chapter": "第三章 · 梦中群岛激战", "title": "泽国突围",
         "src": "shot16_shipwreck_marsh_kraken_1797674139291.jpg",
         "bg": "#0f241a", "accent": "#ffb74d", "fx": "battle_gold", "sfx": "clash", "dur": 3.2,
         "pan": [[-1.6, 0.2], [1.6, -0.4]],
-        "text": "沉船甲板之上，你以烈焰剑芒斩断沼泽海怪的触须，拼齐通往终点的海图！",
+        "text": "腐朽甲板上，烈焰剑芒斩断海怪触须——最后一片归乡海图，终于入手！",
     },
     # 第四章 · 梦中亡灵之园与终局决战
     {
@@ -137,49 +137,49 @@ SHOTS = [
         "src": "shot17_shores_of_vast_undead_island_sailboat_1797674142259.jpg",
         "bg": "#180f26", "accent": "#ce93d8", "fx": "violet_mist", "sfx": "ominous", "dur": 4.2,
         "pan": [[-1.4, 0.6], [1.4, -0.8]],
-        "text": "航路的尽头，是疆域庞大的亡灵之园——幽灵飘荡、骷髅与僵兵列阵，远海映着火山与天岛微光。",
+        "text": "航路尽头，是辽阔的亡灵之园。幽灵游荡，骷髅与僵兵列阵，黑塔在远海火山与天岛间矗立。",
     },
     {
         "id": 18, "chapter_idx": 3, "chapter": "第四章 · 亡灵之园与终局决战", "title": "驰骋亡灵荒原",
         "src": "shot18_undead_warhorse_vs_legions_1797674133159.jpg",
         "bg": "#1a0e29", "accent": "#80d8ff", "fx": "battle_violet", "sfx": "clash", "dur": 3.8,
         "pan": [[-2.0, 0.2], [2.0, -0.2]],
-        "text": "你驯服并跨上燃着幽蓝魂火的亡灵战马，孤身纵剑冲破亡灵战象、骷髅骑士与僵兵大军！",
+        "text": "幽蓝魂火在蹄下燃起。我跨上亡灵战马，纵剑冲破战象与骸骨大军！",
     },
     {
         "id": 19, "chapter_idx": 3, "chapter": "第四章 · 亡灵之园与终局决战", "title": "幽灵古堡与巨魔",
         "src": "shot19_ghost_citadel_undead_troll_1797674130509.jpg",
         "bg": "#171126", "accent": "#ffb74d", "fx": "battle_gold", "sfx": "clash", "dur": 3.4,
         "pan": [[1.6, 0.4], [-1.6, -0.4]],
-        "text": "杀入幽灵盘旋的苍白古堡，在亡灵巨魔崩碎石柱的重击下灵巧反击！",
+        "text": "苍白古堡幽影盘旋，亡灵巨魔挥柱砸落——我在碎石火光中灵巧反斩！",
     },
     {
         "id": 20, "chapter_idx": 3, "chapter": "第四章 · 亡灵之园与终局决战", "title": "驾驭紫云骨龙",
         "src": "shot20_riding_bone_dragon_1797674131353.jpg",
         "bg": "#160d2b", "accent": "#b388ff", "fx": "vortex", "sfx": "storm", "dur": 4.0,
         "pan": [[-1.8, 0.8], [1.8, -0.8]],
-        "text": "高空雷云之间，你驾驭翼展遮天的远古骨龙乘风破浪，直扑归乡大灯塔之巅！",
+        "text": "雷云翻涌，星翼蔽空。我驾驭远古骨龙破云直上，扑向大灯塔之巅！",
     },
     {
         "id": 21, "chapter_idx": 3, "chapter": "第四章 · 亡灵之园与终局决战", "title": "亡灵君主·恶魔形态",
         "src": "shot_21_final_clash_demon_lord_1797674131576.jpg",
         "bg": "#1a0a24", "accent": "#ffab40", "fx": "boss_clash", "sfx": "boss", "dur": 4.6,
         "pan": [[-1.0, 0.4], [1.2, -0.4]],
-        "text": "王座广场上，化作恶魔之姿的亡灵君主展开蔽天黑翼——你燃起人间烟火的剑芒，与之一战定乾坤！",
+        "text": "王座之上，黑翼遮天，紫雷贯地。而我举起的，是一缕不肯熄灭的人间烟火！",
     },
     {
         "id": 22, "chapter_idx": 3, "chapter": "第四章 · 亡灵之园与终局决战", "title": "重燃归乡灯塔",
         "src": "shot22_homecoming_lighthouse_pixel_1797674173760.jpg",
         "bg": "#1b1626", "accent": "#ffe082", "fx": "dawn", "sfx": "triumph", "dur": 4.2,
         "pan": [[0.8, 0.8], [-1.0, -0.8]],
-        "text": "恶魔君主碎作漫天温柔紫星，百年大灯塔重燃金光，一举劈开紫雾风暴！",
+        "text": "魔影化作漫天温柔紫星。百年灯塔重燃金光，一举劈开无尽风暴！",
     },
     {
         "id": 23, "chapter_idx": 3, "chapter": "第四章 · 亡灵之园与终局决战", "title": "乘风归乡",
         "src": "shot_23_sailing_home_golden_winds_1797674157665.jpg",
         "bg": "#261d17", "accent": "#ffcc80", "fx": "dawn", "sfx": "warm", "dur": 4.2,
         "pan": [[-1.2, 0.2], [1.4, -0.4]],
-        "text": "历经千帆，帆船沐浴夕阳驶向熟悉的灯火港湾——“终于……回家了。”",
+        "text": "夕阳铺满海面，帆船驶向熟悉的灯火港湾。“终于……回家了。”",
     },
     # 第五章 · 梦醒反转
     {
@@ -187,14 +187,14 @@ SHOTS = [
         "src": "shot_24_shattering_of_the_dream_1797674151043.jpg",
         "bg": "#2b271e", "accent": "#fff59d", "fx": "shatter", "sfx": "shatter", "dur": 4.2,
         "pan": [[0.0, 0.0], [0.0, -0.8]],
-        "text": "然而，港湾的温暖灯火却在刺眼的晨光中缓缓碎裂，化作耳畔轻柔的拍岸潮声……",
+        "text": "然而，港湾的温暖灯火却在晨光中悄然碎裂，化作耳畔轻柔的潮声……",
     },
     {
         "id": 25, "chapter_idx": 4, "chapter": "第五章 · 梦醒时刻", "title": "海边沙滩初醒",
         "src": "shot25_awakening_seaside_shore_1797675117778.jpg",
         "bg": "#1a2422", "accent": "#ffe082", "fx": "horizon", "sfx": "soft", "dur": 4.4,
         "pan": [[-1.2, 0.4], [1.2, -0.4]],
-        "text": "只有海浪轻拍脚踝。你在陌生海滩上浑身湿透地撑起身子——原来，那全是一场梦。",
+        "text": "潮水漫过脚踝，冰冷而真实。我湿透着撑起身子——原来千帆历尽，不过南柯一梦。",
     },
     # 第六章 · 真正的探险开始
     {
@@ -202,25 +202,85 @@ SHOTS = [
         "src": "shot_26_seaside_oasis_stall_1797675117473.jpg",
         "bg": "#1e1a26", "accent": "#d8b4fe", "fx": "dawn", "sfx": "chime", "dur": 4.6,
         "pan": [[-1.4, 0.4], [1.4, -0.4]],
-        "text": "可当你顺着海岸抬起头，溪流草坡旁那座萦绕着暗紫雾气的风铃商亭……竟与梦里一模一样！",
+        "text": "可当我顺着海岸抬起头——溪坡旁那座紫雾萦绕的风铃商亭，竟与梦里一模一样。",
     },
     {
         "id": 27, "chapter_idx": 5, "chapter": "第六章 · 真正的探险开始", "title": "真正的启程",
         "src": "shot27_real_adventure_begins_1797674159043.jpg",
         "bg": "#14242e", "accent": "#ffe082", "fx": "horizon", "sfx": "triumph", "dur": 5.0,
         "pan": [[0.0, 0.8], [0.0, -1.0]],
-        "text": "望着岸边破败的旧码头与深不见底的雾海，你握紧行囊——如果梦是真的，那就亲手开启真正的探险吧！",
+        "text": "旧码头仍在，雾海未散。我握紧行囊——既然梦已指路，那就亲自走一遭吧！",
     },
 ]
 
 CHAPTERS = [
-    {"idx": 0, "name": "一·海难", "start": 0},
-    {"idx": 1, "name": "二·安家", "start": 5},
-    {"idx": 2, "name": "三·群岛战", "start": 9},
-    {"idx": 3, "name": "四·亡灵岛", "start": 16},
-    {"idx": 4, "name": "五·梦醒", "start": 23},
-    {"idx": 5, "name": "六·启程", "start": 25},
+    {"idx": 0, "name_zh": "一·海难", "name_en": "I. Shipwreck", "start": 0},
+    {"idx": 1, "name_zh": "二·安家", "name_en": "II. Homestead", "start": 5},
+    {"idx": 2, "name_zh": "三·群岛战", "name_en": "III. Isles", "start": 9},
+    {"idx": 3, "name_zh": "四·亡灵岛", "name_en": "IV. Undead", "start": 16},
+    {"idx": 4, "name_zh": "五·梦醒", "name_en": "V. Awakening", "start": 23},
+    {"idx": 5, "name_zh": "六·启程", "name_en": "VI. Journey", "start": 25},
 ]
+
+EN_META = {
+    1:  ("Chapter I · Departure & Shipwreck", "Weary Night Under Neon", "intro_voyage"),
+    2:  ("Chapter I · Departure & Shipwreck", "Leaving the Harbor", "intro_voyage"),
+    3:  ("Chapter I · Departure & Shipwreck", "Windless Night", "intro_voyage"),
+    4:  ("Chapter I · Departure & Shipwreck", "The Violet Vortex", "intro_storm"),
+    5:  ("Chapter I · Departure & Shipwreck", "Sinking into the Dream", "intro_storm"),
+    6:  ("Chapter II · Homestead in the Dream", "Emerald Shore & Violet Stall", "intro_oasis"),
+    7:  ("Chapter II · Homestead in the Dream", "Harvest & Hearth", "intro_oasis"),
+    8:  ("Chapter II · Homestead in the Dream", "Cabin, Pasture & Campfire", "intro_oasis"),
+    9:  ("Chapter II · Homestead in the Dream", "Setting Sail for Home", "intro_oasis"),
+    10: ("Chapter III · Trials of the Archipelago", "Beyond the Mist Wall", "intro_oasis"),
+    11: ("Chapter III · Trials of the Archipelago", "Scorching Sands Isle", "intro_battle"),
+    12: ("Chapter III · Trials of the Archipelago", "Battle on Burning Sands", "intro_battle"),
+    13: ("Chapter III · Trials of the Archipelago", "Frostcrown Snow Peaks", "intro_battle"),
+    14: ("Chapter III · Trials of the Archipelago", "Duel on Frozen Cliffs", "intro_battle"),
+    15: ("Chapter III · Trials of the Archipelago", "Shipwreck Marsh", "intro_battle"),
+    16: ("Chapter III · Trials of the Archipelago", "Kraken of the Marsh", "intro_battle"),
+    17: ("Chapter IV · The Undead Realm", "Shores of the Undead Isle", "intro_battle"),
+    18: ("Chapter IV · The Undead Realm", "Charge of the Soul Warhorse", "intro_battle"),
+    19: ("Chapter IV · The Undead Realm", "Ghost Citadel & Undead Troll", "intro_battle"),
+    20: ("Chapter IV · The Undead Realm", "Riding the Ancient Bone Dragon", "intro_battle"),
+    21: ("Chapter IV · The Undead Realm", "The Undead Lord (Demon Form)", "intro_battle"),
+    22: ("Chapter IV · The Undead Realm", "Rekindling the Great Lighthouse", "intro_awaken"),
+    23: ("Chapter IV · The Undead Realm", "Sailing Home on Golden Winds", "intro_awaken"),
+    24: ("Chapter V · The Awakening", "Shattering of the Dream", "intro_awaken"),
+    25: ("Chapter V · The Awakening", "Waking on the Shore", "intro_awaken"),
+    26: ("Chapter VI · The Real Journey Begins", "The Familiar Violet Stall", "intro_awaken"),
+    27: ("Chapter VI · The Real Journey Begins", "Setting Out for Real", "intro_awaken"),
+}
+
+EN_TEXTS = {
+    1:  "The city never slept. On a rain-drenched night, I bought a ticket with no return.",
+    2:  "The liner slipped from the harbor, until the neon clamor shrank to a single ember on the horizon.",
+    3:  "On the third night, the wind died. Violet mist crept over the deck, and the compass spun wild in my palm.",
+    4:  "The sea tore open into an uncharted vortex—the hull snapped, and I clung to driftwood in the storm.",
+    5:  "Cold tides claimed my breath, yet a warm golden light rose from the deep—and drew me into a dream.",
+    6:  "The tide bore me to an emerald shore, where a mist-wreathed violet stall chimed softly in the dawn.",
+    7:  "I tilled the soil and reaped the seasons—finding quiet peace in the steam of a warm hearth pot.",
+    8:  "Lanterns warmed the cabin, herds filled the yard, and my campfire kept the purple night-mist at bay.",
+    9:  "Yet longing still called from beyond the shore. I mended an old boat and raised its sail—I wanted home.",
+    10: "Beyond the mist wall lay a boundless archipelago—with a distant volcano and a sky isle adrift in the clouds.",
+    11: "Southward, hot winds swept sunken temples, while a crimson volcano smoldered across the sea.",
+    12: "Sandstone golem and giant scorpion stirred from the dunes—I drew my blade and cleft the desert storm.",
+    13: "Northward, auroras draped the frost-crowned peaks, and a silent sky island hovered above the snow.",
+    14: "On blizzard cliffs, frost fists shattered stone—yet I stood my ground against the howling cold.",
+    15: "Eastward lay a glowing marsh of sunken hulls, where my lone warm lantern parted the emerald miasma.",
+    16: "On a rotting deck, my flame-lit blade severed the kraken's grasp—and claimed the final piece of the chart.",
+    17: "At journey's end rose the vast Undead Isle—ghosts drifting over skeletal ranks beneath a dark lighthouse.",
+    18: "Blue soul-fire blazed beneath the hooves—astride an undead warhorse, I charged straight through war elephants and bone legions.",
+    19: "Through the ghost-haunted citadel, stone pillars crashed—and I answered the undead troll with a flash of fire.",
+    20: "Through violet thunderclouds I rode an ancient bone dragon, soaring straight toward the Great Lighthouse peak.",
+    21: "On the throne plaza, demon wings blotted the sky—and I met his dark lightning with a blade of living hearth-fire.",
+    22: "The demon lord dissolved into gentle violet stars, and the ancient beacon blazed anew, splitting the century-old storm.",
+    23: "Golden sunset warmed the sea as my sail glided toward a familiar harbor. \"At long last... home.\"",
+    24: "Yet the harbor's warm lights rippled and shattered in the morning sun, fading into the hush of real waves...",
+    25: "Cold tide lapped at my boots. Soaked on a quiet beach, I rose—every voyage, every battle, had been a dream.",
+    26: "Yet when I looked along the sunlit shore—that same mist-wreathed violet wind-chime stall stood before my eyes.",
+    27: "The broken pier waited; the mist sea shimmered beyond. I gripped my pack—if the dream was real, my true journey begins now.",
+}
 
 
 def build_html(manifest: list[dict]) -> str:
@@ -301,6 +361,7 @@ def build_html(manifest: list[dict]) -> str:
     will-change: transform, opacity;
   }}
   .slide-img.visible {{ opacity: 1; }}
+  .slide-img.anim-blend {{ transition: none; }}
   .fx-canvas {{
     position: absolute; inset: 0; width: 100%; height: 100%;
     pointer-events: none;
@@ -368,9 +429,13 @@ def build_html(manifest: list[dict]) -> str:
 
 <div class="start-cover" id="startCover">
   <h1 class="cover-title">裂 雾 群 岛 漂 流 录</h1>
-  <p class="cover-sub">27 幕完整序章微电影 · 独立预览版<br>启航遇难 → 梦中安家 → 群岛激战 → 亡灵战马与骨龙决战恶魔君主 → 绿洲梦醒启程</p>
-  <button id="startBtn" class="btn finish" style="font-size:16px;padding:10px 28px;margin-top:8px;">▶ 开始放映（含合成音效）</button>
-  <p style="font-size:12px;opacity:0.55;margin:0;">空格/点击：下一幕 · P：暂停/连播 · ←/→：翻页 · R：重播 · F：全屏</p>
+  <p class="cover-sub">27 幕完整有声动态序章微电影 · 独立影院预览<br>5 首专属章节配乐 · 中/英双语旁白配音 · 2.5D 动态视效</p>
+  <div style="display:flex;gap:12px;margin-top:8px;flex-wrap:wrap;justify-content:center;">
+    <button id="startZhBtn" class="btn finish" style="font-size:15px;padding:10px 24px;">▶ 中文旁白放映</button>
+    <button id="startEnBtn" class="btn primary" style="font-size:15px;padding:10px 24px;">▶ Play with English Voice</button>
+    <button id="startOffBtn" class="btn" style="font-size:15px;padding:10px 20px;">▶ 纯配乐无旁白</button>
+  </div>
+  <p style="font-size:12px;opacity:0.55;margin:0;">L：切换中/英/关旁白 · 空格/点击：下一幕 · P：暂停/连播 · ←/→：翻页 · R：重播 · F：全屏</p>
 </div>
 
 <div class="frame">
@@ -380,8 +445,9 @@ def build_html(manifest: list[dict]) -> str:
       <span id="counterEl" class="counter"></span>
     </div>
     <div class="tools">
-      <button id="autoBtn" class="btn active">自动连播：开 [P]</button>
-      <button id="muteBtn" class="btn">音效：开</button>
+      <button id="langBtn" class="btn" style="background:#3a4e68;border-color:#7fb0e0;">旁白：中文 [L]</button>
+      <button id="autoBtn" class="btn active">连播：开 [P]</button>
+      <button id="muteBtn" class="btn">音乐：开</button>
       <button id="replayBtn" class="btn">重播 [R]</button>
       <button id="fsBtn" class="btn">全屏 [F]</button>
     </div>
@@ -392,6 +458,7 @@ def build_html(manifest: list[dict]) -> str:
   <div class="viewport" id="viewport">
     <img id="imgA" class="slide-img" alt="" />
     <img id="imgB" class="slide-img" alt="" />
+    <img id="imgAnim" class="slide-img anim-blend" alt="" />
     <canvas id="fxCanvas" class="fx-canvas" width="960" height="540"></canvas>
     <div class="pause-badge" id="pauseBadge">⏸ 已暂停（按 P 继续连播，或点击切页）</div>
     <div class="auto-bar-wrap"><div class="auto-bar" id="autoBar"></div></div>
@@ -421,6 +488,7 @@ const CHAPTERS = {json.dumps(CHAPTERS, ensure_ascii=False)};
 
 const imgA = document.getElementById('imgA');
 const imgB = document.getElementById('imgB');
+const imgAnim = document.getElementById('imgAnim');
 const fxCanvas = document.getElementById('fxCanvas');
 const ctx = fxCanvas.getContext('2d');
 const chapterEl = document.getElementById('chapterEl');
@@ -430,19 +498,121 @@ const autoBar = document.getElementById('autoBar');
 const pauseBadge = document.getElementById('pauseBadge');
 const prevBtn = document.getElementById('prevBtn');
 const nextBtn = document.getElementById('nextBtn');
+const langBtn = document.getElementById('langBtn');
 const autoBtn = document.getElementById('autoBtn');
 const muteBtn = document.getElementById('muteBtn');
+const replayBtn = document.getElementById('replayBtn');
+const fsBtn = document.getElementById('fsBtn');
 const timelineEl = document.getElementById('timeline');
 const chaptersBar = document.getElementById('chaptersBar');
 const startCover = document.getElementById('startCover');
 const endCover = document.getElementById('endCover');
 
-let idx = 0, useA = true, elapsed = 0, reveal = 0;
+let idx = 0, useA = true, elapsed = 0, reveal = 0, voDoneAt = -1, curAnimF0 = 0, curAnimF1 = 0;
 let autoPlay = true, started = false, ended = false, muted = false;
+let voiceLang = 'zh'; // 'zh' | 'en' | 'off'
 let particles = [], lastTs = 0, audioCtx = null;
 
-// Preload images in background
-SHOTS.forEach(s => {{ const im = new Image(); im.src = s.file; }});
+// Chapter BGM dual-player crossfade & bilingual VO player
+const bgmPlayers = [new Audio(), new Audio()];
+bgmPlayers.forEach(a => {{ a.loop = true; a.volume = 0; }});
+const bgmWeights = [0, 0];
+let bgmActive = 0, bgmCurrentKey = '';
+const voicePlayer = new Audio();
+voicePlayer.addEventListener('ended', () => {{
+  if (voDoneAt < 0) voDoneAt = elapsed;
+}});
+
+function switchBgm(key) {{
+  if (!started || muted || !key) return;
+  if (key === bgmCurrentKey && !bgmPlayers[bgmActive].paused) return;
+  const next = 1 - bgmActive;
+  bgmActive = next;
+  bgmCurrentKey = key;
+  const p = bgmPlayers[next];
+  p.src = `../../game/assets/bgm/${{key}}.wav`;
+  p.currentTime = 0;
+  bgmWeights[next] = 0.02;
+  p.play().catch(() => {{}});
+}}
+
+function playVoice(shotId) {{
+  voicePlayer.pause();
+  voicePlayer.removeAttribute('src');
+  voDoneAt = -1;
+  if (!started || muted || voiceLang === 'off') return;
+  const num = String(shotId).padStart(2, '0');
+  voicePlayer.src = `../../game/assets/intro/voice/${{voiceLang}}/shot_${{num}}.mp3`;
+  voicePlayer.volume = 0.96;
+  if (autoPlay) voicePlayer.play().catch(() => {{}});
+}}
+
+function tickBgm(dt) {{
+  const speaking = !voicePlayer.paused && !voicePlayer.ended && voiceLang !== 'off';
+  const duck = speaking ? 0.36 : 0.68;
+  const step = dt / 1.4;
+  for (let i = 0; i < 2; i++) {{
+    if (i === bgmActive && started && !ended && !muted) bgmWeights[i] = Math.min(1, bgmWeights[i] + step);
+    else {{
+      bgmWeights[i] = Math.max(0, bgmWeights[i] - step);
+      if (bgmWeights[i] <= 0.005 && !bgmPlayers[i].paused) bgmPlayers[i].pause();
+    }}
+    bgmPlayers[i].volume = muted ? 0 : Math.max(0, Math.min(1, 0.55 * duck * bgmWeights[i]));
+  }}
+}}
+
+function isEn() {{ return voiceLang === 'en'; }}
+function shotTargetDur(s) {{
+  if (voiceLang === 'zh') return (s.dur_zh || 7.2) + 0.68;
+  if (voiceLang === 'en') return (s.dur_en || 7.0) + 0.68;
+  return s.dur || 4.2;
+}}
+
+function refreshLangUi() {{
+  const en = isEn();
+  if (voiceLang === 'zh') {{
+    langBtn.textContent = '旁白：中文 [L]';
+    langBtn.style.background = '#3a4e68'; langBtn.style.borderColor = '#7fb0e0';
+  }} else if (voiceLang === 'en') {{
+    langBtn.textContent = 'Voice: EN [L]';
+    langBtn.style.background = '#4c3c6e'; langBtn.style.borderColor = '#b39ddb';
+  }} else {{
+    langBtn.textContent = '旁白：关 [L]';
+    langBtn.style.background = '#3a2b25'; langBtn.style.borderColor = '#9e6b3f';
+  }}
+  autoBtn.textContent = autoPlay ? (en ? 'Auto: ON [P]' : '连播：开 [P]') : (en ? 'Paused [P]' : '已暂停 [P]');
+  muteBtn.textContent = muted ? (en ? 'Audio: OFF' : '音乐：关') : (en ? 'Audio: ON' : '音乐：开');
+  replayBtn.textContent = en ? 'Replay [R]' : '重播 [R]';
+  fsBtn.textContent = en ? 'Full [F]' : '全屏 [F]';
+  prevBtn.textContent = en ? '← Prev' : '← 上一幕';
+  pauseBadge.textContent = en ? '⏸ Paused (Press P to resume, or click)' : '⏸ 已暂停（按 P 继续连播，或点击切页）';
+  [...chaptersBar.children].forEach((el, i) => {{
+    if (CHAPTERS[i]) el.textContent = en ? CHAPTERS[i].name_en : CHAPTERS[i].name_zh;
+  }});
+}}
+
+function setVoiceLang(lang) {{
+  voiceLang = lang;
+  refreshLangUi();
+  if (started && !ended) {{
+    const s = SHOTS[idx];
+    const en = isEn();
+    chapterEl.textContent = `${{en ? s.chapter_en : s.chapter}}  ·  ${{en ? s.title_en : s.title}}`;
+    counterEl.textContent = en ? `${{String(s.id).padStart(2, '0')}} / ${{SHOTS.length}}` : `镜头 ${{String(s.id).padStart(2, '0')}} / ${{SHOTS.length}}`;
+    reveal = 0; textboxEl.textContent = '';
+    playVoice(s.id);
+  }}
+}}
+
+function cycleVoiceLang() {{
+  setVoiceLang(voiceLang === 'zh' ? 'en' : (voiceLang === 'en' ? 'off' : 'zh'));
+}}
+
+// Preload images + progressive hero animation keyframes in background
+SHOTS.forEach(s => {{
+  const im = new Image(); im.src = s.file;
+  if (s.anim_files) s.anim_files.forEach(f => {{ const a = new Image(); a.src = f; }});
+}});
 
 function ensureAudio() {{
   if (muted) return null;
@@ -488,7 +658,7 @@ function buildNav() {{
   CHAPTERS.forEach(ch => {{
     const el = document.createElement('div');
     el.className = 'ch-pill';
-    el.textContent = ch.name;
+    el.textContent = isEn() ? ch.name_en : ch.name_zh;
     el.onclick = () => {{ started = true; startCover.classList.add('hide'); showShot(ch.start, true); }};
     chaptersBar.appendChild(el);
   }});
@@ -528,19 +698,20 @@ function showShot(i, sound = true) {{
   idx = Math.max(0, Math.min(SHOTS.length - 1, i));
   elapsed = 0; reveal = 0;
   const s = SHOTS[idx];
+  const en = isEn();
 
   document.body.style.backgroundColor = s.bg;
-  chapterEl.textContent = `${{s.chapter}}  ·  ${{s.title}}`;
+  chapterEl.textContent = `${{en ? s.chapter_en : s.chapter}}  ·  ${{en ? s.title_en : s.title}}`;
   chapterEl.style.color = s.accent;
-  counterEl.textContent = `镜头 ${{String(s.id).padStart(2, '0')}} / ${{SHOTS.length}}`;
+  counterEl.textContent = en ? `${{String(s.id).padStart(2, '0')}} / ${{SHOTS.length}}` : `镜头 ${{String(s.id).padStart(2, '0')}} / ${{SHOTS.length}}`;
   textboxEl.textContent = '';
   autoBar.style.width = '0%';
   prevBtn.disabled = idx === 0;
   if (idx === SHOTS.length - 1) {{
-    nextBtn.textContent = '踏上翠汐初岛 [空格]';
+    nextBtn.textContent = en ? 'Step onto Emerald Isle [Space]' : '踏上翠汐初岛 [空格]';
     nextBtn.className = 'btn finish';
   }} else {{
-    nextBtn.textContent = '下一幕 [空格] →';
+    nextBtn.textContent = en ? 'Next [Space] →' : '下一幕 [空格] →';
     nextBtn.className = 'btn primary';
   }}
 
@@ -548,6 +719,9 @@ function showShot(i, sound = true) {{
   const nextImg = useA ? imgA : imgB;
   const oldImg = useA ? imgB : imgA;
   useA = !useA;
+  curAnimF0 = 0; curAnimF1 = 0;
+  imgAnim.style.opacity = '0';
+  imgAnim.removeAttribute('src');
   nextImg.src = s.file;
   nextImg.style.transform = `scale(1.04) translate(${{s.pan[0][0]}}%, ${{s.pan[0][1]}}%)`;
   nextImg.classList.add('visible');
@@ -560,32 +734,42 @@ function showShot(i, sound = true) {{
   }});
 
   seedParticles(s.fx);
-  if (sound && started) playCue(s.sfx);
+  if (started) {{
+    switchBgm(s.bgm);
+    playVoice(s.id);
+    if (sound && voiceLang === 'off') playCue(s.sfx);
+  }}
 }}
 
 function toggleAuto() {{
   autoPlay = !autoPlay;
-  autoBtn.textContent = autoPlay ? '自动连播：开 [P]' : '自动连播：暂停 [P]';
+  if (voicePlayer.src) {{
+    if (autoPlay) voicePlayer.play().catch(() => {{}});
+    else voicePlayer.pause();
+  }}
+  refreshLangUi();
   autoBtn.classList.toggle('active', autoPlay);
   pauseBadge.classList.toggle('show', !autoPlay);
 }}
 
 function advance(manual = true) {{
-  if (!started) {{ startMovie(); return; }}
+  if (!started) {{ startMovie('zh'); return; }}
   if (ended) {{ showShot(0, true); return; }}
-  const full = SHOTS[idx].text;
+  const full = isEn() ? SHOTS[idx].text_en : SHOTS[idx].text;
   if (manual && reveal < full.length) {{
     reveal = full.length;
     textboxEl.textContent = full;
     return;
   }}
   if (idx < SHOTS.length - 1) showShot(idx + 1, true);
-  else {{ ended = true; endCover.classList.remove('hide'); }}
+  else {{ ended = true; voicePlayer.pause(); endCover.classList.remove('hide'); }}
 }}
 
-function startMovie() {{
+function startMovie(lang = 'zh') {{
+  voiceLang = lang;
   started = true;
   startCover.classList.add('hide');
+  refreshLangUi();
   showShot(0, true);
 }}
 
@@ -594,28 +778,70 @@ function tick(ts) {{
   lastTs = ts;
   const s = SHOTS[idx];
 
+  tickBgm(dt);
   if (started && !ended) {{
     if (autoPlay) elapsed += dt;
     else elapsed += dt * 0.25; // keep subtle ambient shimmer when paused
 
-    const full = s.text;
+    const full = isEn() ? s.text_en : s.text;
+    const targetDur = shotTargetDur(s);
     if (reveal < full.length) {{
-      reveal = Math.min(full.length, reveal + dt * 32);
+      const cps = voiceLang === 'off' ? 28 : Math.max(14, full.length / Math.max(2.2, targetDur - 0.9));
+      reveal = Math.min(full.length, reveal + dt * cps);
       textboxEl.textContent = full.slice(0, Math.floor(reveal));
     }}
 
-    // Smooth Ken Burns transform on current active slide
+    // Smooth Ken Burns + subtle ship roll / battle shake transform
     const curImg = useA ? imgB : imgA;
-    const kProg = Math.min(1, elapsed / Math.max(3.5, s.dur * 1.4));
-    const scale = 1.03 + 0.065 * kProg;
-    const tx = s.pan[0][0] + (s.pan[1][0] - s.pan[0][0]) * kProg;
-    const ty = s.pan[0][1] + (s.pan[1][1] - s.pan[0][1]) * kProg;
-    curImg.style.transform = `scale(${{scale.toFixed(4)}}) translate(${{tx.toFixed(2)}}%, ${{ty.toFixed(2)}}%)`;
+    const kProg = Math.min(1, elapsed / Math.max(3.5, targetDur * 1.18));
+    const scale = 1.035 + 0.065 * kProg;
+    let tx = s.pan[0][0] + (s.pan[1][0] - s.pan[0][0]) * kProg;
+    let ty = s.pan[0][1] + (s.pan[1][1] - s.pan[0][1]) * kProg;
+    let rot = 0;
+    if (['vortex', 'harbor', 'violet_mist'].includes(s.fx)) rot = Math.sin(elapsed * 1.1) * 0.45;
+    if (['boss_clash', 'battle_gold', 'battle_violet', 'vortex'].includes(s.fx) && elapsed > 0.26 && elapsed < 0.72) {{
+      const amp = Math.sin((elapsed - 0.26) / 0.46 * Math.PI) * 0.55;
+      tx += Math.sin(elapsed * 52) * amp;
+      ty += Math.cos(elapsed * 47) * amp;
+    }}
+    const xform = `scale(${{scale.toFixed(4)}}) translate(${{tx.toFixed(2)}}%, ${{ty.toFixed(2)}}%) rotate(${{rot.toFixed(2)}}deg)`;
+    curImg.style.transform = xform;
+
+    // 8 幕主角 6 帧单向递进动画：按旁白时长平滑推进，绝不在旁白结束前循环重复
+    if (s.anim_files && s.anim_files.length > 1) {{
+      const span = Math.max(2.4, (targetDur - (voiceLang === 'off' ? 0 : 0.68)) * 0.96);
+      const prog = Math.max(0, Math.min(1, elapsed / span)) * (s.anim_files.length - 1);
+      const f0 = Math.min(Math.floor(prog), s.anim_files.length - 1);
+      const f1 = Math.min(f0 + 1, s.anim_files.length - 1);
+      const frac = prog - Math.floor(prog);
+      const mix = f1 > f0 ? Math.max(0, Math.min(1, (frac - 0.85) / 0.15)) : 0;
+      const smoothMix = mix * mix * (3 - 2 * mix);
+      if (curAnimF0 !== f0) {{
+        curAnimF0 = f0;
+        curImg.src = s.anim_files[f0];
+      }}
+      if (f1 > f0 && smoothMix > 0.004) {{
+        if (curAnimF1 !== f1 || !imgAnim.getAttribute('src')) {{
+          curAnimF1 = f1;
+          imgAnim.src = s.anim_files[f1];
+        }}
+        imgAnim.style.transform = xform;
+        imgAnim.style.opacity = smoothMix.toFixed(3);
+      }} else {{
+        imgAnim.style.opacity = '0';
+      }}
+    }} else {{
+      imgAnim.style.opacity = '0';
+    }}
 
     if (autoPlay) {{
-      const pct = Math.min(100, (elapsed / s.dur) * 100);
+      const pct = Math.min(100, (elapsed / targetDur) * 100);
       autoBar.style.width = pct.toFixed(1) + '%';
-      if (elapsed >= s.dur) advance(false);
+      let ready = false;
+      if (voiceLang === 'off' || muted) ready = elapsed >= targetDur;
+      else if (voDoneAt >= 0) ready = (elapsed - voDoneAt) >= 0.68;
+      else if (elapsed >= targetDur + 1.4) ready = true;
+      if (ready) advance(false);
     }}
   }}
 
@@ -673,29 +899,39 @@ function tick(ts) {{
   requestAnimationFrame(tick);
 }}
 
-document.getElementById('startBtn').onclick = startMovie;
+document.getElementById('startZhBtn').onclick = () => startMovie('zh');
+document.getElementById('startEnBtn').onclick = () => startMovie('en');
+document.getElementById('startOffBtn').onclick = () => startMovie('off');
 document.getElementById('viewport').onclick = () => advance(true);
 textboxEl.onclick = () => advance(true);
 nextBtn.onclick = () => advance(true);
 prevBtn.onclick = () => {{ if (idx > 0) showShot(idx - 1, true); }};
+langBtn.onclick = cycleVoiceLang;
 autoBtn.onclick = toggleAuto;
-muteBtn.onclick = () => {{ muted = !muted; muteBtn.textContent = muted ? '音效：关' : '音效：开'; }};
-document.getElementById('replayBtn').onclick = () => {{ started = true; startCover.classList.add('hide'); showShot(0, true); }};
+muteBtn.onclick = () => {{
+  muted = !muted;
+  if (muted) voicePlayer.pause();
+  else if (started && !ended) {{ switchBgm(SHOTS[idx].bgm); playVoice(SHOTS[idx].id); }}
+  refreshLangUi();
+}};
+replayBtn.onclick = () => {{ started = true; startCover.classList.add('hide'); showShot(0, true); }};
 document.getElementById('againBtn').onclick = () => showShot(0, true);
 document.getElementById('backLastBtn').onclick = () => {{ ended = false; endCover.classList.add('hide'); if (autoPlay) toggleAuto(); showShot(SHOTS.length - 1, false); }};
-document.getElementById('fsBtn').onclick = () => {{
+fsBtn.onclick = () => {{
   if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {{}});
   else document.exitFullscreen().catch(() => {{}});
 }};
 window.addEventListener('keydown', e => {{
   if (['Space', 'Enter', 'ArrowRight', 'KeyD'].includes(e.code)) {{ e.preventDefault(); advance(true); }}
   else if (['ArrowLeft', 'KeyA'].includes(e.code) && idx > 0) showShot(idx - 1, true);
+  else if (e.code === 'KeyL') cycleVoiceLang();
   else if (e.code === 'KeyP') toggleAuto();
   else if (e.code === 'KeyR') {{ started = true; startCover.classList.add('hide'); showShot(0, true); }}
-  else if (e.code === 'KeyF') document.getElementById('fsBtn').click();
+  else if (e.code === 'KeyF') fsBtn.click();
 }});
 
 buildNav();
+refreshLangUi();
 showShot(0, false);
 requestAnimationFrame(tick);
 </script>
@@ -706,20 +942,35 @@ requestAnimationFrame(tick);
 
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
+    dur_path = OUT_DIR / "audio_durations.json"
+    durs = json.loads(dur_path.read_text(encoding="utf-8")) if dur_path.exists() else {"zh": {}, "en": {}}
     manifest = []
     total_bytes = 0
     for s in SHOTS:
-        src_path = BRAIN / s["src"]
-        if not src_path.exists():
-            raise FileNotFoundError(f"Missing generated shot {s['id']}: {src_path}")
-        out_name = f"shot_{s['id']:02d}.png"
+        sid = s["id"]
+        out_name = f"shot_{sid:02d}.png"
         out_path = OUT_DIR / out_name
-        im = Image.open(src_path).convert("RGB").resize((960, 540), Image.Resampling.LANCZOS)
-        im.save(out_path, optimize=True)
+        src_path = BRAIN / s["src"]
+        if src_path.exists():
+            im = Image.open(src_path).convert("RGB").resize((960, 540), Image.Resampling.LANCZOS)
+            im.save(out_path, optimize=True)
+        elif not out_path.exists():
+            raise FileNotFoundError(f"Missing generated shot {sid}: {src_path} and {out_path}")
         sz = out_path.stat().st_size
         total_bytes += sz
+        ch_en, ti_en, bgm_key = EN_META[sid]
         entry = {k: v for k, v in s.items() if k != "src"}
         entry["file"] = out_name
+        entry["chapter_en"] = ch_en
+        entry["title_en"] = ti_en
+        entry["text_en"] = EN_TEXTS[sid]
+        entry["bgm"] = bgm_key
+        entry["dur_zh"] = float(durs.get("zh", {}).get(f"{sid:02d}", 7.5))
+        entry["dur_en"] = float(durs.get("en", {}).get(f"{sid:02d}", 7.5))
+        anim_dir = ROOT / "game" / "assets" / "intro" / "anim"
+        extra = [f"../../game/assets/intro/anim/shot_{sid:02d}_f{k}.jpg" for k in range(2, 7) if (anim_dir / f"shot_{sid:02d}_f{k}.jpg").exists()]
+        if extra:
+            entry["anim_files"] = [out_name] + extra
         manifest.append(entry)
     (OUT_DIR / "storyboard.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     html_path = OUT_DIR / "watch_prologue_27.html"

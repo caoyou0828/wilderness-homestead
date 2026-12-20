@@ -57,7 +57,7 @@ func run() -> void:
 	game.title_screen.hide()
 	game.hud.show()
 	world.show()
-	world.start_world(12345,{})
+	world.start_world(12345,{"world":{"landscape_version":2}}) # 固定山谷坐标的场景
 	await settle()
 	key(KEY_G)
 	await settle()

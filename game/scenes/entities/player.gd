@@ -16,6 +16,7 @@ var motion := preload("res://scenes/entities/farmer_motion.gd").new()
 var fishing := preload("res://scenes/entities/fishing_action.gd").new()
 const MountPainter := preload("res://scenes/entities/mount_painter.gd")
 var _mount_phase: float = 0.0
+var _ride_move_blend: float = 0.0
 var _last_mount_beat: int = -1
 var _last_ride_id: String = ""
 var _nearby_stations := {"hand": true, "workbench": false, "campfire": false, "cookpot": false, "furnace": false}
@@ -89,7 +90,13 @@ func reset_motion() -> void:
 	primary_action.reset()
 	charged_tools.charging = false
 	movement.reset()
+	_camera.reset_feel()
+	_ride_move_blend = 0.0
 	queue_redraw()
+
+func on_action_impact(strength: float = 1.0) -> void:
+	motion.trigger_hit_pulse(strength)
+	_camera.add_trauma(0.26 * clampf(strength, 0.4, 1.6))
 
 func configure_camera_bounds(indoor: bool) -> void:
 	_camera.configure(Vector2i(MainWorld.INTERIOR_W, MainWorld.INTERIOR_H) if indoor else Vector2i.ZERO)
@@ -101,7 +108,7 @@ func set_flight_height(height: float) -> void:
 	_camera.set_altitude(height)
 
 func can_change_mount() -> bool:
-	return primary_action.pending.is_empty() and not charged_tools.charging and fishing.state.is_empty()
+	return not GameManager.world_node.on_expedition and primary_action.pending.is_empty() and not charged_tools.charging and fishing.state.is_empty()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not GameManager.in_game or TimeManager.paused or GameManager.ui_modal_open:
@@ -124,6 +131,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if GameManager.world_node!=null and GameManager.world_node.ranch.flying:
 		primary_action.holding = false
+		return
+	if event.is_action_pressed("mountain_return") and GameManager.world_node.mountain.level>=2:
+		get_viewport().set_input_as_handled()
+		GameManager.world_node.mountain.quick_return()
 		return
 	if event.is_action_pressed("dodge"):
 		movement.try_start_dodge()
@@ -164,7 +175,7 @@ func _physics_process(delta: float) -> void:
 		charged_tools.charging = false
 		return
 
-	_rim_light.energy = 0.02 if GameManager.world_node.in_interior else lerpf(0.02, 0.28, TimeManager.night_weight())
+	_rim_light.energy = 0.38 if GameManager.world_node.caves.active else 0.02 if GameManager.world_node.in_interior else lerpf(0.02, 0.28, TimeManager.night_weight())
 	primary_action.tick_cooldown(delta)
 	supplies.tick_cooldown(delta)
 	movement.tick_cooldown(delta)
@@ -184,10 +195,12 @@ func _physics_process(delta: float) -> void:
 		var last_pos := global_position
 		var dashing := movement.dash_remaining > 0.0
 		_handle_movement(delta)
+		motion.sync_facing(facing if motion.action.is_empty() else motion.focus)
 		var is_riding: bool = GameManager.world_node != null and GameManager.world_node.ranch.riding != ""
-		motion.travel(GameManager.world_node,global_position,global_position-last_pos,movement.is_sprinting,dashing,is_riding)
+		motion.travel(GameManager.world_node, global_position, global_position - last_pos, movement.is_sprinting, dashing, is_riding, movement.is_sneaking)
 		_tick_mount_motion_and_audio(delta, global_position - last_pos)
-		fishing.tick(delta, GameManager.world_node,self)
+		_camera.update_feel(delta, movement.move_velocity, movement.is_sprinting)
+		fishing.tick(delta, GameManager.world_node, self)
 		_update_strike(delta)
 		if primary_action.holding and primary_action.cooldown <= 0.0 and movement.dash_remaining <= 0.0:
 			_perform_primary_action()
@@ -217,6 +230,10 @@ func get_target_tile(mpos: Vector2 = get_global_mouse_position()) -> Vector2i:
 		return Vector2i.ZERO
 	var delta_v := mpos - global_position
 	var max_px := INTERACT_TILES * TILE_SIZE
+	if world.mountain.active:
+		var tree: Vector2i=world.mountain.aim(mpos,max_px)
+		if tree.x>=0:
+			return tree
 	if delta_v.length() > max_px:
 		mpos = global_position + delta_v.normalized() * max_px
 	return world.world_to_tile(mpos)
@@ -231,14 +248,17 @@ func _tick_mount_motion_and_audio(delta: float, move_delta: Vector2) -> void:
 	if world == null or world.ranch.riding == "":
 		_last_ride_id = ""
 		_last_mount_beat = -1
+		_ride_move_blend = 0.0
 		return
 	var farm = world.ranch
 	var rid: String = farm.ride_id()
 	if rid != _last_ride_id:
 		_last_ride_id = rid
 		_mount_phase = 0.0
+		_ride_move_blend = 0.0
 		_last_mount_beat = -1
 	var moving := move_delta.length() > 0.08
+	_ride_move_blend = lerpf(_ride_move_blend, 1.0 if moving else 0.0, 1.0 - exp(-10.0 * minf(delta, 0.05)))
 	if rid == "falcon":
 		var flap_spd := (9.2 if movement.is_sprinting else 7.2) if moving else 4.4
 		_mount_phase += delta * flap_spd
@@ -294,30 +314,30 @@ func _draw() -> void:
 	if not rid.is_empty():
 		ride_gear = String(farm.herd[farm.riding].get("gear", ""))
 		var move_vec := Input.get_vector("move_left","move_right","move_up","move_down")
-		ride_moving = move_vec.length_squared() > 0.01
+		ride_moving = move_vec.length_squared() > 0.01 or _ride_move_blend > 0.12
 		# 坐骑本体朝向始终跟移动/面向方向一致，避免出现侧身马+正脸骑手的割裂感
 		mount_dir = facing_direction_name()
 		dir = mount_dir if motion.action.is_empty() else dir
 		if farm.flying:
-			mount_bob = sin(_mount_phase) * (3.6 if ride_moving else 2.2)
-			mount_tilt = (0.065 if mount_dir == "right" else (-0.065 if mount_dir == "left" else 0.0)) if ride_moving else 0.0
-		elif ride_moving:
-			var amp := (3.0 if movement.is_sprinting else 2.0) if rid == "horse" else (2.0 if movement.is_sprinting else 1.2)
-			mount_bob = -absf(sin(_mount_phase)) * amp
-			mount_tilt = cos(_mount_phase) * (0.048 if movement.is_sprinting else 0.028)
+			mount_bob = sin(_mount_phase) * lerpf(2.2, 3.6, _ride_move_blend)
+			mount_tilt = (0.065 if mount_dir == "right" else (-0.065 if mount_dir == "left" else 0.0)) * _ride_move_blend
 		else:
-			mount_bob = sin(_mount_phase) * 0.65
+			var amp := (3.0 if movement.is_sprinting else 2.0) if rid == "horse" else (2.0 if movement.is_sprinting else 1.2)
+			var idle_bob := sin(_mount_phase) * 0.65
+			var move_bob := -absf(sin(_mount_phase)) * amp
+			mount_bob = lerpf(idle_bob, move_bob, _ride_move_blend)
+			mount_tilt = cos(_mount_phase) * (0.048 if movement.is_sprinting else 0.028) * _ride_move_blend
 		origin = MountPainter.get_rider_offset(rid, mount_dir, mount_bob, farm.height)
 		pose["riding"] = rid
 		pose["ride_moving"] = ride_moving or farm.flying
+		pose["ride_move_blend"] = 1.0 if farm.flying else _ride_move_blend
 		MountPainter.draw_shadow(self, rid, farm.height)
 		var back_info: Dictionary = MountPainter.draw_mount_back_layer(self, rid, mount_dir, _mount_phase, ride_moving or farm.flying, movement.is_sprinting, ride_gear, farm.height, mount_bob, mount_tilt, tint)
 		var bridle_world: Vector2 = back_info["bridle"]
 		var mirror_f := -1.0 if dir == "left" else 1.0
 		pose["bridle_local"] = Vector2((bridle_world.x - origin.x) * mirror_f, bridle_world.y - origin.y)
-	elif movement.is_sneaking:
-		origin.y += 2.0
-		draw_arc(Vector2(0, 0), 11.0, 0.0, TAU, 16, Color(0.62, 0.94, 0.72, 0.45), 1.4)
+	elif motion.sneak_blend > 0.05:
+		draw_arc(Vector2(0, 0), 11.0, 0.0, TAU, 16, Color(0.62, 0.94, 0.72, 0.45 * motion.sneak_blend), 1.4)
 	var outfit := GameManager.equipment.duplicate()
 	for part in outfit:
 		if outfit[part]!=null:

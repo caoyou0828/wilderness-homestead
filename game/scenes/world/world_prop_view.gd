@@ -53,7 +53,7 @@ func _cache_sprite() -> void:
 				return
 			var world = GameManager.world_node
 			var biome: String = world.get_biome_at(tile_coord.x,tile_coord.y)
-			var species := WorldGenerator.tree_species(tile_coord,GameManager.world_seed,biome)
+			var species: String = world.generator.tree_species(tile_coord,biome)
 			if custom or species == "oak":
 				sprite = ArtDB.get_prop_texture("tree" if custom or season == "spring" else seasonal)
 			else:
@@ -118,7 +118,9 @@ func trigger_hit_shake() -> void:
 func refresh() -> void:
 	_cache_sprite()
 	_sync_light()
-	set_process(_tall or _workstation or _plant or kind == "crop" or _light != null or shake_timer > 0.0)
+	var is_hive: bool = kind == "prop" and String(data_ref.get("type", "")) == "wild_hive"
+	var is_trap: bool = kind == "structure" and String(data_ref.get("id", "")) == "trap"
+	set_process(_tall or _workstation or _plant or is_hive or is_trap or kind == "crop" or _light != null or shake_timer > 0.0)
 	queue_redraw()
 
 func _sync_light() -> void:
@@ -145,7 +147,7 @@ func _sync_light() -> void:
 		elif sid == "shop_stall":
 			want_light = true
 			radius_tiles = 5.0
-			col = Color(1.0, 0.88, 0.65, 1.0)
+			col = Color(0.70, 0.38, 1.0, 1.0)
 		elif sid == "ruin_chest" and not bool(data_ref.get("opened", false)):
 			want_light = true
 			radius_tiles = 2.6
@@ -246,6 +248,11 @@ func _process(delta: float) -> void:
 			_fire_frame = frame
 			_glow.queue_redraw()
 
+	if kind == "prop" and String(data_ref.get("type", "")) == "wild_hive":
+		if TimeManager.get_season() != "winter" and TimeManager.get_phase() == "day":
+			queue_redraw()
+	if kind == "structure" and String(data_ref.get("id", "")) == "trap":
+		queue_redraw()
 	if kind == "structure":
 		var sid := String(data_ref.id)
 		var cooking_pot := sid == "cookpot" and data_ref.has("job") and KitchenRules.minutes_left(data_ref) > 0
@@ -271,7 +278,7 @@ func _draw_luminous() -> void:
 		return
 	var weight := TimeManager.night_weight()
 	if data_ref.id in ["farmhouse","shop_stall","ruin_chest"]:
-		var label := {"farmhouse":"温馨农舍 [E进屋]","shop_stall":"自助货摊","ruin_chest":"遗迹宝箱"}
+		var label := {"farmhouse":"温馨农舍 [E进屋]","shop_stall":"月影商店","ruin_chest":"遗迹宝箱"}
 		var w := 96 if data_ref.id == "farmhouse" else 56
 		var y := -sprite.get_height()
 		_glow.draw_rect(Rect2(-w*0.5,y-14,w,15),Color("#371e30df"))
@@ -283,10 +290,14 @@ func _draw_luminous() -> void:
 		_glow.draw_texture(ArtDB.valley.windows,Vector2(-52,-102),Color(1,1,1,weight))
 		for x in [-26,26]:
 			_glow.draw_texture_rect(ArtDB.get_glow(),Rect2(x-24,-52,48,48),false,Color(1,0.65,0.15,0.32*weight))
-	elif data_ref.id == "shop_stall" and weight>0.05:
-		for x in [-26,26]:
-			_glow.draw_texture_rect(ArtDB.get_glow(),Rect2(x-14,-50,28,28),false,Color(1,0.65,0.15,0.5*weight))
-			_glow.draw_rect(Rect2(x-2,-39,4,6),Color(1,0.84,0.36,weight))
+	elif data_ref.id == "shop_stall":
+		for x in [-35,35]:
+			_glow.draw_texture_rect(ArtDB.get_glow(),Rect2(x-19,-53,38,38),false,Color(0.22,0.93,1,0.32+0.56*weight))
+			_glow.draw_rect(Rect2(x-1,-36,3,5),Color("#d5ffff"))
+		for i in 6:
+			var a := i*TAU/6.0 + _flicker_time*0.09
+			var p := Vector2(39*cos(a),-70+12*sin(a)).round()
+			_glow.draw_rect(Rect2(p,Vector2(2,2)),Color("#ffdc8f"))
 
 func _draw_sway(tex: Texture2D, at: Vector2, tint: Color) -> void:
 	if _breeze == 0:
@@ -353,8 +364,34 @@ func _draw() -> void:
 		else:
 			draw_rect(Rect2((sp.pos as Vector2).round(),Vector2(1,2)),Color(1.0,0.72,0.2,1-u))
 
+	if kind == "prop" and String(data_ref.get("type", "")) == "wild_hive":
+		if TimeManager.get_season() != "winter" and TimeManager.get_phase() == "day":
+			var now_h: float = float(Time.get_ticks_msec()) * 0.0028 + _wind_phase
+			for bi in range(3):
+				var ba: float = now_h * (1.2 + float(bi) * 0.35) + float(bi) * TAU / 3.0
+				var bp := Vector2(roundf(cos(ba) * (13.0 + float(bi) * 2.5)), roundf(-18.0 + sin(ba * 1.9) * 6.0))
+				draw_rect(Rect2(bp + Vector2(-1, -1), Vector2(3, 2)), Color("#3e2723"))
+				draw_rect(Rect2(bp, Vector2(2, 1)), Color("#ffca28"))
 	if kind == "structure":
 		var sid2 := String(data_ref.get("id", ""))
+		if sid2 == "trap" and GameManager.world_node != null:
+			var tkey := "%d,%d" % [tile_coord.x, tile_coord.y]
+			var ydict: Dictionary = GameManager.world_node.ranch.yards.get(tkey, {})
+			if GameManager.world_node.ranch.trap_has_bunny(tkey):
+				var wob := roundf(sin(float(Time.get_ticks_msec()) * 0.009) * 1.4)
+				var rtex: Texture2D = ArtDB.animals.get("wild_rabbit0", null)
+				if rtex != null:
+					draw_texture_rect(rtex, Rect2(-12 + wob, -24, 24, 24), false)
+				var bob_b := roundf(sin(float(Time.get_ticks_msec()) * 0.007) * 2.0)
+				draw_rect(Rect2(-9, -46 + bob_b, 18, 16), Color("#4e2a1e"))
+				draw_rect(Rect2(-8, -45 + bob_b, 16, 14), Color("#ffe99a"))
+				draw_string(ThemeDB.fallback_font, Vector2(-8, -33 + bob_b), "兔!", HORIZONTAL_ALIGNMENT_CENTER, 16, 10, Color("#5d311a"))
+			elif bool(ydict.get("bait", false)):
+				var b_id := String(ydict.get("bait_item", "carrot"))
+				var b_tex: Texture2D = ArtDB.get_item_icon(b_id)
+				if b_tex != null:
+					draw_texture_rect(b_tex, Rect2(-7, -15, 14, 14), false)
+				draw_circle(Vector2(0, -29), 3.0, Color("#ffca28", 0.72 + 0.28 * sin(float(Time.get_ticks_msec()) * 0.005)))
 		if sid2 in ["campfire", "stone_furnace"] and float(data_ref.get("fuel", 0.0)) > 0.0:
 			var max_f := 180.0 if sid2 == "campfire" else 240.0
 			var ratio := clampf(float(data_ref.get("fuel", 0.0)) / max_f, 0.0, 1.0)

@@ -13,6 +13,7 @@ const MODES := ["windowed", "borderless", "fullscreen"]
 var ui_scale := 1.0
 var camera_scale := 1.0
 var display_mode := "windowed"
+var intro_voice_lang := "zh" # "zh" | "en" | "off"
 var favorites: Array[String] = []
 var dev_mode_unlocked := false
 var dev_mode_enabled := false
@@ -35,6 +36,9 @@ func _ready() -> void:
 			audio[key] = _read_scale(data, key, float(audio[key]), 0.0, 1.0)
 	ui_scale = _read_scale(data, "ui_scale", 1.0, UI_MIN, UI_MAX)
 	camera_scale = _read_scale(data, "camera_scale", 1.0, CAMERA_MIN, CAMERA_MAX)
+	var lang_val = data.get("intro_voice_lang", "zh")
+	if lang_val is String and lang_val in ["zh", "en", "off"]:
+		intro_voice_lang = lang_val
 	if data.get("favorites") is Array:
 		for key in data.favorites:
 			if key is String and not key.is_empty() and not favorites.has(key):
@@ -83,6 +87,11 @@ func set_camera_scale(value: float) -> void:
 	camera_scale_changed.emit()
 	queue_save()
 
+func set_intro_voice_lang(lang: String) -> void:
+	if lang in ["zh", "en", "off"]:
+		intro_voice_lang = lang
+		queue_save()
+
 func queue_save() -> void:
 	_dirty = true
 	_delay = 0.3
@@ -106,6 +115,7 @@ func save() -> void:
 		"ui_scale": ui_scale,
 		"camera_scale": camera_scale,
 		"display_mode": display_mode,
+		"intro_voice_lang": intro_voice_lang,
 		"favorites": favorites,
 		"dev_mode_unlocked": dev_mode_unlocked,
 		"dev_mode_enabled": dev_mode_enabled

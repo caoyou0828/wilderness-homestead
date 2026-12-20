@@ -147,6 +147,7 @@ func _setup_input_map() -> void:
 	_bind_keys("sprint", [KEY_SHIFT])
 	_bind_keys("dodge", [KEY_SPACE])
 	_bind_keys("interact", [KEY_E])
+	_bind_keys("mountain_return", [KEY_X])
 	_bind_keys("toggle_inventory", [KEY_TAB, KEY_B])
 	_bind_keys("toggle_map", [KEY_M])
 	_bind_keys("toggle_almanac", [KEY_G])

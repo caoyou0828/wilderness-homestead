@@ -9,7 +9,7 @@ goat,奶山羊,stock,barn,0,1,lettuce|salt_block|salt,goat_milk:2,manure,mutton:
 bunny,家兔,stock,hutch,0,0.5,lettuce|carrot,fur:3,manure,rabbit_meat:1|fur:1,,0,12,0,1,0,0,0,,0,
 silkie,彩羽鸡,stock,coop,0,1,wheat|corn,feather:1,manure,poultry:1|feather:2,,0,18,0,1,0,0,0,,0,
 dog,猎犬,helper,kennel,500,1,raw_meat|bone|jerky|rabbit_meat,,,,,3,75,12,5,1,6,12,grassland,0.15,day
-cat,农庄狸花猫,helper,kennel,400,0.5,milk|stream_fish|rabbit_meat,,,,,2,30,0,3,0,0,0,deep_forest,0.18,day
+cat,农庄狸花猫,helper,kennel,400,0.5,milk|stream_fish|rabbit_meat,,,,,2,30,0,3,0,0,10,deep_forest,0.18,day
 badger,寻矿岩獾,helper,kennel,0,1,potato|sweet_potato|worm,,,,,3,50,4,4,1,4,8,rocky_mine,0.3,day
 owl,夜瞳猫头鹰,helper,kennel,0,0.5,jerky|worm|raw_meat,,,,,3,30,0,6,0,0,0,,0,
 ox,草原驮牛,mount,stable,0,3,wheat|fiber,,,,,4,180,26,1.25,1,0,0,,0,
@@ -25,5 +25,5 @@ bee,巨型林蜂,neutral,,0,0,,,,honey:1|sting:1|wax:1|queen:1:0.18,,0,18,5,4.1,
 spider,暗林毒蛛,hostile,,0,0,,,,silk:2|venom:1|monster_meat:1,,0,52,10,3.2,2.1,7,13,deep_forest,0.56,night
 beetle,掘矿萤甲虫,timid,,0,0,,,,glow_dust:1|copper_ore:1|carapace:1,,0,14,0,3.8,0,4,12,rocky_mine,0.55,all
 wild_goat,崖壁野山羊,neutral,barn,0,1,lettuce|salt_block|salt,,,mutton:2|goat_hide:1|horn:1,goat,3,64,15,3.1,1.9,4,12,rocky_mine,0.47,day
-crab,拟态矿岩蟹,hostile,,0,0,,,,copper_ore:2|iron_ore:2:0.65|rock_shell:1|crab_meat:1,,0,100,19,2.1,1.9,2,12,rocky_mine,0.54,all
+crab,拟态矿岩蟹,hostile,,0,0,,,,copper_ore:2|stone:2:0.65|rock_shell:1|crab_meat:1,,0,100,19,2.1,1.9,2,12,rocky_mine,0.54,all
 bat,深洞幽影蝠,hostile,,0,0,,,,bone_meal:1|shadow:1|bat_wing:2,,0,59,14,4,2.2,8,15,rocky_mine,0.52,night

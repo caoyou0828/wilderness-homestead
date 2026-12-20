@@ -6,6 +6,8 @@ func _init(owner: MainWorld) -> void:
 	world = owner
 
 func inspect_tile(tx: int, ty: int) -> Dictionary:
+	if world.mountain.active:
+		return world.mountain.inspect(Vector2i(tx,ty))
 	if world.in_interior and world.get_tile_type(tx, ty) == "indoor_mat":
 		return {"title": "农舍木门", "detail": "按 右键 或 E 推门回到室外庄园", "hp_ratio": -1.0}
 
@@ -84,7 +86,16 @@ func inspect_tile(tx: int, ty: int) -> Dictionary:
 					"hp_ratio": -1.0
 				}
 			"shop_stall":
-				return {"title": "家园自助货摊", "detail": "按 右键 或 E 购买四季种子与扩容包 / 出售物资", "hp_ratio": -1.0}
+				return {"title": "月影商店", "detail": "按 右键 或 E 购买四季种子与扩容包 / 出售物资", "hp_ratio": -1.0}
+			"trap":
+				var tkey := "%d,%d" % [tx, ty]
+				var tyard: Dictionary = world.ranch.yards.get(tkey, {})
+				if world.ranch.trap_has_bunny(tkey):
+					return {"title": "捕兔笼（已捕获野兔！）", "detail": "靠近按 E 或右键即可收入【活体野兔】", "hp_ratio": 1.0}
+				elif bool(tyard.get("bait", false)):
+					var bname := ItemDB.get_item_name(String(tyard.get("bait_item", "carrot")))
+					return {"title": "捕兔笼（诱饵：%s）" % bname, "detail": "请远离陷阱 6 格以上，等待野兔慢慢靠近落网", "hp_ratio": -1.0}
+				return {"title": "捕兔笼（空置）", "detail": "手持萝卜/胡萝卜按 E 或点击管理放入诱饵", "hp_ratio": -1.0}
 			_:
 				return {"title": ItemDB.get_item_name(sid), "detail": "可用斧头/镐子拆除", "hp_ratio": -1.0}
 
@@ -108,13 +119,19 @@ func inspect_tile(tx: int, ty: int) -> Dictionary:
 			"mushroom_patch": "野生蘑菇",
 			"wild_radish": "野生萝卜",
 			"twig_pile": "散落树枝（空手可捡）",
-			"pebble_pile": "散落碎石（空手可捡）"
+			"pebble_pile": "散落碎石（空手可捡）",
+			"wild_hive": "野生蜂巢",
+			"rabbit_burrow": "野兔洞"
 		}
 		var hp := int(prop.get("hp", 1))
 		var mhp := maxi(1, int(prop.get("max_hp", hp)))
 		var title_s := String(pnames.get(ptype, ptype))
+		if ptype == "wild_hive":
+			return {"title": "野生蜂巢", "detail": "耐久：%d / %d · 打破掉落蜂蜜、蜂蜡与【蜂后】（激怒蜂群！）" % [hp, mhp], "hp_ratio": clampf(float(hp) / float(mhp), 0.0, 1.0)}
+		if ptype == "rabbit_burrow":
+			return {"title": "野兔洞", "detail": "野兔受惊会逃进洞里 · 在洞口 3.5 格内放捕兔笼并加萝卜诱捕", "hp_ratio": -1.0}
 		if ptype == "tree":
-			var species := WorldGenerator.tree_species(Vector2i(tx, ty), world.generator.seed_value, world.get_biome_at(tx, ty))
+			var species := world.generator.tree_species(Vector2i(tx, ty), world.get_biome_at(tx, ty))
 			title_s = {"pine": "松树", "maple": "枫树", "apple": "苹果树", "oak": "橡树"}[species] + "（需斧头）"
 			if world.has_ripe_apple(tx, ty, prop):
 				return {"title": "苹果树 · 已结果", "detail": "按 E 采摘，夏秋每 3 天结果一次", "hp_ratio": float(hp) / mhp}
@@ -125,6 +142,19 @@ func inspect_tile(tx: int, ty: int) -> Dictionary:
 			detail_s = "浆果已被采摘，过几天会重新结果"
 		return {"title": title_s, "detail": detail_s, "hp_ratio": -1.0}
 
+	if world.get_tile_type(tx,ty) == "pier":
+		return {"title":"月影栈桥", "detail":"商船每天 07:50 靠岸，08:20 送货，08:30 离港。", "hp_ratio":-1.0}
+	if world.get_tile_type(tx,ty) == "sand":
+		return {"title":"海滩", "detail":"可以建造，种植请到草地或林地开垦。", "hp_ratio":-1.0}
+	if world.get_tile_type(tx,ty) == "mountain":
+		return {"title":"山脊", "detail":"从中央云巅南麓的山门按 E 登山。", "hp_ratio":-1.0}
+	if world.caves.active:
+		return {}
+	if world.get_tile_type(tx,ty)=="cave_mouth":
+		var i := world.caves.entrances.find(Vector2i(tx,ty))
+		return {"title":world.caves.Layout.NAMES[i],"detail":"靠近按 E 下矿 · 每三天重塑 · B3、B6、B9 接通升降机","hp_ratio":-1.0}
+	if not world.in_interior and world.generator.in_fog(world.tile_to_world_center(Vector2i(tx,ty))):
+		return {"title":"裂雾", "detail":"浓雾封锁了海路，只有月影商船能穿过。", "hp_ratio":-1.0}
 	if world.get_tile_type(tx,ty) in ["tilled_wet","tilled_dry"]:
 		var fertility := world.get_fertility(tx,ty)
 		var wet := "已浇水" if world.get_tile_type(tx,ty)=="tilled_wet" else "未浇水"

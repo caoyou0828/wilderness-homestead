@@ -29,7 +29,7 @@ func can_start_aoe_charge() -> bool:
 	if GameManager.world_node!=null and GameManager.world_node.ranch.flying:
 		return false
 	var world = GameManager.world_node
-	if world == null or world.in_interior or actor.primary_action.cooldown > 0.0:
+	if world == null or world.in_interior or world.on_expedition or actor.primary_action.cooldown > 0.0:
 		return false
 	var slot = GameManager.get_selected_item()
 	if slot == null or GameManager.is_tool_broken(slot):
@@ -97,7 +97,7 @@ func get_charged_aoe_tiles() -> Array[Vector2i]:
 func release_aoe_charge() -> void:
 	charging = false
 	var world = GameManager.world_node
-	if world == null or world.in_interior:
+	if world == null or world.in_interior or world.on_expedition:
 		return
 	var slot = GameManager.get_selected_item()
 	if slot == null:
@@ -116,6 +116,7 @@ func release_aoe_charge() -> void:
 			if world.harvest_or_pick(t.x,t.y,"hoe") or world.till_tile(t.x, t.y, tiles.size() > 1):
 				affected += 1
 		if affected > 0:
+			actor.on_action_impact(1.05)
 			SfxManager.play("till")
 			actor.survival.spend_hunger(float(idef.get("hunger_cost", 0.8)) * minf(2.0, 1.0 + affected * 0.10))
 			GameManager.damage_tool_in_slot(GameManager.selected_slot, 1)

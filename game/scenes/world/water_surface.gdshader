@@ -1,8 +1,8 @@
 shader_type canvas_item;
 render_mode unshaded;
 
-// Drawn after the Y-sorted sprites but before sky and HUD. The nearest shore is
-// constant across one column of tiles. Sampling the lit scene also mirrors torches.
+// The blue channel of the terrain mask excludes bridge decks, piers and falls.
+// Sample it continuously so a diagonal bank casts one unbroken reflection.
 uniform sampler2D scene : hint_screen_texture, filter_nearest, repeat_disable;
 uniform float moment;
 uniform float daylight;
@@ -11,11 +11,9 @@ uniform float dusk;
 uniform float zoom;
 
 varying vec2 world_pixel;
-varying float shore_depth;
 
 void vertex() {
 	world_pixel = (MODEL_MATRIX * vec4(VERTEX,0.0,1.0)).xy;
-	shore_depth = round((1.0-COLOR.a)*8.0);
 }
 
 float hash2(vec2 v) {
@@ -25,12 +23,16 @@ float hash2(vec2 v) {
 }
 
 void fragment() {
+	float coverage = smoothstep(0.5,0.84,texture(TEXTURE,UV).b);
+	if (coverage <= 0.0) { discard; }
 	vec2 p = floor(world_pixel);
 	float t = moment;
 	float band = floor(p.y*0.5);
 	float chop = sin(0.068*p.x+0.43*band-2.3*t) + 0.66*sin(1.04*band+1.4*t+0.025*p.x);
 	float wind = sin(0.021*p.x + 0.059*p.y - 1.3*t);
-	float edge = mod(p.y,32.0) + shore_depth * 32.0;
+	vec2 row = vec2(0.,TEXTURE_PIXEL_SIZE.y);
+	float edge = 20.0*(texture(TEXTURE,UV-row*0.5).b + texture(TEXTURE,UV-row).b
+		+ texture(TEXTURE,UV-row*1.5).b);
 	float mirror = (1.0-smoothstep(2.0, 60.0,edge))*(1.0-storm*0.38);
 	vec2 offset = vec2(round(chop * (1.8+storm) + wind), -2.22*edge + floor(2.0*chop));
 	vec2 reflected_uv = SCREEN_UV + offset*SCREEN_PIXEL_SIZE*zoom;
@@ -48,5 +50,5 @@ void fragment() {
 	vec3 highlight = mix(vec3(0.66,0.88,1.0),vec3(1.0,0.91,0.63),dusk);
 	vec3 water = mix(sky, reflected, mirror*0.92);
 	float opacity = 0.11+0.31*mirror+0.045*chop+0.048*wind;
-	COLOR = vec4(mix(water,highlight,glint), water_mask * clamp(opacity+glint*0.45,0.0,0.66));
+	COLOR = vec4(mix(water,highlight,glint), coverage * water_mask * clamp(opacity+glint*0.45,0.0,0.66));
 }

@@ -5,6 +5,9 @@ const CAP := {"coop":6,"barn":4,"pigpen":4,"hutch":6,"kennel":4,"stable":3}
 const EGGS := {"wild_egg":"silkie","water_egg":"duck","owl_egg":"owl","falcon_egg":"falcon","live_bunny":"bunny","piglet":"pig"}
 const ACCESSORIES := {"ox":["plow","icebag"],"horse":["shoes"],"falcon":["harness"]}
 const MODES := {"home":"留家","follow":"随行","stay":"待命"}
+const TRAP_BAITS := ["carrot", "radish", "daikon", "lettuce"]
+const TRAP_SAFE_PLAYER_DIST := 6.0 * 32.0
+var _trap_spawn_cd := {}
 var w
 var yards := {}
 var herd := {}
@@ -44,6 +47,9 @@ func reset(world, state: Dictionary) -> void:
 	last_weather = state.get("weather",TimeManager.weather)
 	last_pet = int(state.get("pet",-1))
 	nests = state.get("nests",{}).duplicate(true)
+	for key in nests.keys():
+		if nests[key].id=="falcon_egg":
+			nests.erase(key)
 	bound = state.get("bound","")
 	riding = ""
 	summoning_uid = ""
@@ -62,6 +68,7 @@ func reset(world, state: Dictionary) -> void:
 	web = 0.0
 	rice.clear()
 	marked.clear()
+	_trap_spawn_cd.clear()
 	message = ""
 
 func snapshot() -> Dictionary:
@@ -82,18 +89,79 @@ func pos(key: String) -> Vector2:
 	return w.tile_to_world_center(tile(key))
 
 func close_to(key: String, distance := 4.0) -> bool:
-	return not w.in_interior and w.player.global_position.distance_to(pos(key))<=distance*32.0
+	return not (w.in_interior or w.on_expedition) and w.player.global_position.distance_to(pos(key))<=distance*32.0
+
+func is_near_animal(a: Dictionary, distance := 6.0) -> bool:
+	if w == null or w.player == null or w.in_interior or w.on_expedition:
+		return false
+	if close_to(a.home, distance) or a.mode == "follow" or a.uid == riding:
+		return true
+	var ppos: Vector2 = w.player.global_position
+	var max_px := distance * 32.0
+	if a.mode == "stay" and a.has("stay") and a.stay.size() >= 2:
+		if ppos.distance_to(Vector2(float(a.stay[0]), float(a.stay[1]))) <= max_px:
+			return true
+	var v = views.get(a.uid, null)
+	if v != null and is_instance_valid(v) and ppos.distance_to(v.global_position) <= max_px:
+		return true
+	return false
 
 func build(id: String, t: Vector2i) -> void:
-	yards[key_at(t)] = {"id":id,"feed":0.0,"pasture":true,"goods":[],"bait":false,"auto":true,"rot":0,"built":TimeManager.day}
+	yards[key_at(t)] = {"id":id,"feed":0.0,"pasture":true,"goods":[],"bait":false,"bait_item":"","caught":false,"auto":true,"rot":0,"built":TimeManager.day}
+
+func trap_has_bunny(key: String) -> bool:
+	if not yards.has(key):
+		return false
+	var y: Dictionary = yards[key]
+	if bool(y.get("caught", false)):
+		return true
+	for s in y.get("goods", []):
+		if String(s.get("id", "")) == "live_bunny" and int(s.get("count", 0)) > 0:
+			return true
+	return false
+
+func bait_trap(key: String, preferred_id: String = "") -> bool:
+	if not yards.has(key):
+		return false
+	var y: Dictionary = yards[key]
+	if y.id != "trap":
+		return false
+	if trap_has_bunny(key):
+		return say("笼里已经有捕获的野兔了，先收取吧！")
+	if bool(y.get("bait", false)):
+		return say("捕兔笼里已经放好诱饵了，请远离等待野兔靠近。")
+	var t: Vector2i = tile(key)
+	if not w.has_nearby_prop(t.x, t.y, "rabbit_burrow", 3.5):
+		return say("捕兔笼必须在野兔洞附近（3.5 格内）才能诱捕野兔。")
+	var used := ""
+	if preferred_id != "" and preferred_id in TRAP_BAITS and GameManager.count_item(preferred_id) > 0:
+		used = preferred_id
+	else:
+		for candidate: String in TRAP_BAITS:
+			if GameManager.count_item(candidate) > 0:
+				used = candidate
+				break
+	if used == "":
+		return say("需要胡萝卜、白萝卜、生萝卜或生菜作为诱饵。")
+	if not GameManager.remove_item(used, 1):
+		return false
+	y["bait"] = true
+	y["bait_item"] = used
+	y["caught"] = false
+	_trap_spawn_cd[key] = randf_range(9.0, 15.0)
+	w.views.refresh_at(t.x, t.y, "structure")
+	SfxManager.play("pickup")
+	say("已放上【%s】，请离开陷阱 6 格以上静候野兔慢慢靠近…" % ItemDB.get_item_name(used))
+	return true
 
 func can_remove(key: String) -> bool:
 	if not yards.has(key):
 		return true
 	var y: Dictionary = yards[key]
-	if occupancy(key)>0 or not y.goods.is_empty() or y.feed>=1.0 or y.bait or y.rot>0:
+	if occupancy(key)>0 or not y.goods.is_empty() or y.feed>=1.0 or y.bait or bool(y.get("caught", false)) or y.rot>0:
 		return say("还有动物或物资，请清空后再拆除。")
 	yards.erase(key)
+	_trap_spawn_cd.erase(key)
 	return true
 
 func nearby_all(key: String, id: String) -> Array[String]:
@@ -278,6 +346,10 @@ func collect(key: String) -> void:
 		s.count = GameManager.add_item(s.id,int(s.count),meta)
 		if s.count<=0:
 			goods.erase(s)
+	if yards[key].id == "trap" and not goods.any(func(s): return String(s.get("id", "")) == "live_bunny" and int(s.get("count", 0)) > 0):
+		yards[key]["caught"] = false
+		var tt := tile(key)
+		w.views.refresh_at(tt.x, tt.y, "structure")
 	if not goods.is_empty():
 		say("背包已满，剩余物品已保留。")
 
@@ -339,9 +411,6 @@ func daily(day: int) -> void:
 		age_containers()
 		for key in yards:
 			var yard: Dictionary = yards[key]
-			if yard.bait:
-				store_good(key,"live_bunny")
-				yard.bait = false
 			if yard.rot>0:
 				var rot_out := nearby(key,"collector")
 				store_good(key if rot_out=="" else rot_out,"spoiled",yard.rot)
@@ -486,7 +555,7 @@ func age_containers() -> void:
 			age_food(box.get("inventory",[]),0.5)
 
 func command(a: Dictionary, mode: String) -> void:
-	if a.state!="DOMESTICATED" or a.injury>0 or a.id=="cat" or w.in_interior:
+	if a.state!="DOMESTICATED" or a.injury>0 or a.id=="cat" or (w.in_interior or w.on_expedition):
 		say("请在室外指挥健康的随行伙伴。狸花猫只留家。")
 		return
 	if mode=="follow":
@@ -512,19 +581,65 @@ func follower(id: String) -> bool:
 			return true
 	return false
 
-func equip(a: Dictionary, gear: String) -> void:
-	if a.uid==riding:
-		say("请先下骑。")
-		return
-	if not GameManager.remove_item(gear,1):
-		say("按 Tab 制作"+ItemDB.get_item_name(gear))
-		return
-	if gear==a.id+"_saddle":
-		a.saddle = true
+func is_mount_gear_item(item_id: String) -> String:
+	for mid in ACCESSORIES:
+		if item_id == mid + "_saddle" or item_id in ACCESSORIES[mid]:
+			return mid
+	return ""
+
+func equip(a: Dictionary, gear: String) -> bool:
+	var valid: bool = (gear == a.id + "_saddle") or (gear in ACCESSORIES.get(a.id, []))
+	if not valid:
+		return say("该配件不适用于" + ItemDB.animals[a.id].name + "。")
+	if (gear == a.id + "_saddle" and bool(a.get("saddle", false))) or String(a.get("gear", "")) == gear:
+		return say("已经装配了" + ItemDB.get_item_name(gear) + "。")
+	if not GameManager.remove_item(gear, 1):
+		return say("按 Tab 制作" + ItemDB.get_item_name(gear))
+	if gear == a.id + "_saddle":
+		a["saddle"] = true
 	else:
-		if a.gear!="":
-			store_good(a.home,a.gear)
-		a.gear = gear
+		var old_gear := String(a.get("gear", ""))
+		if old_gear != "":
+			if GameManager.add_item(old_gear, 1) > 0:
+				store_good(a.home, old_gear)
+		a["gear"] = gear
+	SfxManager.play("equip")
+	var v = views.get(a.uid, null)
+	if v != null and is_instance_valid(v):
+		v.queue_redraw()
+	say("已为%s装配%s！" % [ItemDB.animals[a.id].name, ItemDB.get_item_name(gear)])
+	return true
+
+func try_equip_held_gear(item_id: String) -> bool:
+	var mount_id := is_mount_gear_item(item_id)
+	if mount_id == "":
+		return false
+	var candidate: Dictionary = {}
+	var any_owned: Dictionary = {}
+	for a in herd.values():
+		if a.id != mount_id or a.state != "DOMESTICATED":
+			continue
+		any_owned = a
+		var fitted: bool = bool(a.get("saddle", false)) if item_id == mount_id + "_saddle" else String(a.get("gear", "")) == item_id
+		if fitted:
+			continue
+		if a.uid == riding:
+			candidate = a
+			break
+		if is_near_animal(a, 6.0):
+			candidate = a
+			break
+	if not candidate.is_empty():
+		return equip(candidate, item_id)
+	if not any_owned.is_empty():
+		var already: bool = bool(any_owned.get("saddle", false)) if item_id == mount_id + "_saddle" else String(any_owned.get("gear", "")) == item_id
+		if already:
+			say("%s已经装配了%s。" % [ItemDB.animals[mount_id].name, ItemDB.get_item_name(item_id)])
+		else:
+			say("靠近%s或兽厩再按 E / V 装配%s。" % [ItemDB.animals[mount_id].name, ItemDB.get_item_name(item_id)])
+		return true
+	say("还没有已驯养的%s，无法装配%s。" % [ItemDB.animals[mount_id].name, ItemDB.get_item_name(item_id)])
+	return true
 
 func cancel_summon() -> void:
 	summoning_uid = ""
@@ -574,7 +689,7 @@ func mount(uid: String) -> bool:
 		if flying and not w.is_circle_walkable(w.player.global_position, 8.5):
 			return say("下方有障碍，飞到空地再切换坐骑。")
 		stop_ride()
-	if w.in_interior or not herd.has(uid):
+	if (w.in_interior or w.on_expedition) or not herd.has(uid):
 		return say("请在室外按 V 或长按 R 选择坐骑。")
 	var a: Dictionary = herd[uid]
 	if not _can_ride_mount(a):
@@ -586,7 +701,7 @@ func mount(uid: String) -> bool:
 	return true
 
 func summon_mount(uid: String) -> bool:
-	if w.in_interior or not herd.has(uid):
+	if (w.in_interior or w.on_expedition) or not herd.has(uid):
 		return say("请在室外按 V 或长按 R 选择坐骑。")
 	if riding != "":
 		if riding == uid:
@@ -636,7 +751,7 @@ func stop_ride() -> void:
 	if w != null and w.player != null:
 		w.player.set_flight_height(0.0)
 		w.player.z_index = 0
-		if old_uid != "" and herd.has(old_uid) and not w.in_interior:
+		if old_uid != "" and herd.has(old_uid) and not (w.in_interior or w.on_expedition):
 			var a: Dictionary = herd[old_uid]
 			var drop_pos: Vector2 = w.safe_standing_position(w.player.global_position)
 			a.mode = "stay"
@@ -689,7 +804,7 @@ func roster_page() -> String:
 	return "guide" if herd.is_empty() else "stock"
 
 func context_hint() -> String:
-	if w==null or w.in_interior:
+	if w==null or (w.in_interior or w.on_expedition):
 		return ""
 	if riding!="":
 		if flying:
@@ -710,7 +825,7 @@ func context_hint() -> String:
 		if id=="bee" and not m.looted:
 			return "[F] 采摘野蜜（会激怒周围蜂群）"
 		if id=="wild_rabbit":
-			return "[F] 捕兔提示（草原放活捕笼诱捕）   [按住C] 潜行靠近"
+			return "[F] 捕兔提示（在野兔洞旁放笼并加萝卜）   [按住C] 潜行靠近"
 		if id=="oak_boar" and m.cub and GameManager.count_item("lead")==0:
 			return "[F] 抱走野猪幼崽（注意母猪反击）   [按住C] 潜行靠近"
 		if id in ["oak_boar","wild_goat","bison","dog","horse","badger","cat"]:
@@ -719,7 +834,7 @@ func context_hint() -> String:
 	return ""
 
 func forage() -> void:
-	if w.in_interior or flying:
+	if (w.in_interior or w.on_expedition) or flying:
 		return
 	var m = closest_mob()
 	if m!=null:
@@ -738,7 +853,7 @@ func forage() -> void:
 			m.anger()
 			return
 		if id=="wild_rabbit":
-			say("在草原放活捕笼并用生菜或胡萝卜做饵，次日取回活兔。")
+			say("在野兔洞 3.5 格内放置活捕笼并放入萝卜，人离开 6 格以上等野兔慢慢靠近落网。")
 			return
 		if id in ["oak_boar","wild_goat","bison","dog","horse","badger","cat"]:
 			var home := vacancy(target)
@@ -783,7 +898,7 @@ func place_nest(zone: String, t: Vector2i) -> void:
 	var key := key_at(t)
 	if nests.has(key):
 		return
-	var id := {"grassland":"wild_egg","deep_forest":"owl_egg","rocky_mine":"falcon_egg"}.get(zone,"") as String
+	var id := {"grassland":"wild_egg","deep_forest":"owl_egg"}.get(zone,"") as String
 	if w._near_water(t.x,t.y) and zone!="rocky_mine":
 		id = "water_egg"
 	if id!="":
@@ -797,7 +912,7 @@ func remove_view(uid: String) -> void:
 func _process(delta: float) -> void:
 	if not GameManager.in_game or w==null or w.player==null or GameManager.ui_modal_open or TimeManager.paused:
 		return
-	if w.in_interior:
+	if (w.in_interior or w.on_expedition):
 		cancel_summon()
 		if riding!="":
 			stop_ride()
@@ -839,6 +954,7 @@ func _process(delta: float) -> void:
 	if timer>0:
 		return
 	timer = 0.25
+	_tick_traps(0.25)
 	for a in herd.values():
 		if a.id=="falcon" and a.uid!=riding:
 			a.energy = minf(100,a.energy+1)
@@ -901,7 +1017,7 @@ func _process(delta: float) -> void:
 						marked[Vector2i(x,y)] = true
 
 func draw_overlay(canvas: Node2D) -> void:
-	if w.in_interior:
+	if (w.in_interior or w.on_expedition):
 		return
 	for k in nests:
 		if nests[k].day<=TimeManager.day and close_to(k,18):
@@ -913,3 +1029,76 @@ func draw_overlay(canvas: Node2D) -> void:
 		canvas.draw_arc(w.tile_to_world_center(t),16,0,TAU,20,Color("#ffe471"),2)
 	if follower("badger"):
 		canvas.draw_arc(w.player.global_position,(3-scan)*108,0,TAU,60,Color(1,0.8,0.4,scan/4),1)
+
+func _tick_traps(dt: float) -> void:
+	if w == null or w.player == null or w.in_interior or w.on_expedition:
+		return
+	var ppos: Vector2 = w.player.global_position
+	var creatures: Array = get_tree().get_nodes_in_group("creatures")
+	for key_any in yards.keys():
+		var key := String(key_any)
+		var y: Dictionary = yards[key]
+		if String(y.get("id", "")) != "trap":
+			continue
+		if not bool(y.get("bait", false)) or trap_has_bunny(key):
+			continue
+		var trap_pos := pos(key)
+		var p_dist := ppos.distance_to(trap_pos)
+		if p_dist < TRAP_SAFE_PLAYER_DIST:
+			for mob in creatures:
+				if is_instance_valid(mob) and not mob.is_queued_for_deletion() and String(mob.creature_id) == "wild_rabbit" and String(mob._trap_target_key) == key:
+					mob.spook_from_trap(ppos)
+			continue
+		# 只在人远离陷阱、且未超出加载视野时吸引附近野兔
+		if p_dist > 960.0:
+			continue
+		var already_approaching := false
+		var best_rabbit = null
+		var best_d := 340.0
+		var nearby_count := 0
+		for mob in creatures:
+			if not is_instance_valid(mob) or mob.is_queued_for_deletion() or String(mob.creature_id) != "wild_rabbit":
+				continue
+			var md: float = mob.global_position.distance_to(trap_pos)
+			if md <= 340.0:
+				nearby_count += 1
+			if String(mob._trap_target_key) == key:
+				already_approaching = true
+				break
+			if md > 340.0:
+				continue
+			if bool(mob._hidden_in_burrow):
+				mob._burrow_hide_timer = minf(float(mob._burrow_hide_timer), 2.5)
+				continue
+			if String(mob.state) in ["flee", "stunned", "approach_trap"]:
+				continue
+			if md < best_d:
+				best_d = md
+				best_rabbit = mob
+		if already_approaching:
+			continue
+		if best_rabbit != null:
+			best_rabbit._trap_target_key = key
+			best_rabbit.state = "approach_trap"
+			best_rabbit._nap_timer = 0.0
+			best_rabbit._graze_timer = 0.0
+			best_rabbit._trap_sniff_phase = 0.0
+			best_rabbit.visible = true
+			best_rabbit.modulate.a = 1.0
+		elif nearby_count == 0:
+			var t_cd := float(_trap_spawn_cd.get(key, 10.0)) - dt
+			if t_cd <= 0.0:
+				var burrow: Dictionary = w.find_nearest_prop_pos(trap_pos, "rabbit_burrow", 3.8 * 32.0)
+				if not burrow.is_empty():
+					var rabbit := CharacterBody2D.new()
+					rabbit.set_script(load("res://scenes/entities/creature.gd"))
+					w.ysort_root.add_child(rabbit)
+					rabbit.setup("wild_rabbit", burrow["pos"])
+					rabbit._trap_target_key = key
+					rabbit.state = "approach_trap"
+					rabbit._trap_sniff_phase = 0.0
+					rabbit.modulate.a = 0.25
+					w.spawn_hit_particles(burrow["pos"], Color("#9c7853"), 5)
+				_trap_spawn_cd[key] = randf_range(12.0, 18.0)
+			else:
+				_trap_spawn_cd[key] = t_cd

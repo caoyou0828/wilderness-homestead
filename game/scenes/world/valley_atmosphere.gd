@@ -9,6 +9,7 @@ var world
 var sky := Node2D.new()
 var reflections := Node2D.new()
 var mist := ColorRect.new()
+var ship := preload("res://scenes/world/merchant_ship.gd").new()
 var elapsed := 0.0
 var _frame := -1
 var _view: Rect2
@@ -26,6 +27,7 @@ func setup(owner_world: Node2D) -> void:
 	var water_mat := ShaderMaterial.new()
 	water_mat.shader = preload("res://scenes/world/water_surface.gdshader")
 	reflections.material = water_mat
+	reflections.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	add_child(reflections)
 	reflections.draw.connect(_draw_reflections)
 	sky.name = "Sky"
@@ -44,6 +46,17 @@ func setup(owner_world: Node2D) -> void:
 	mat.shader = preload("res://scenes/world/sunlight.gdshader")
 	mist.material = mat
 	add_child(mist)
+	ship.z_as_relative = false
+	ship.z_index = 3
+	add_child(ship)
+
+func setup_coast(generator: WorldGenerator) -> void:
+	ship.hide()
+	var mat := mist.material as ShaderMaterial
+	mat.set_shader_parameter("island", generator.island != null)
+	if generator.island != null:
+		mat.set_shader_parameter("coast_map", ImageTexture.create_from_image(generator.island.fog))
+		mat.set_shader_parameter("world_width", float(generator.size*TILE))
 
 func reset(seed_value: int) -> void:
 	elapsed = 0.0
@@ -71,6 +84,8 @@ func tick(delta: float) -> void:
 	_frame = frame
 	var canvas := get_canvas_transform().affine_inverse()
 	_view = (canvas * get_viewport_rect()).grow(60.0)
+	if world.generator.island != null:
+		ship.update_voyage(_view, elapsed)
 	mist.position = _view.position
 	mist.size = _view.size
 	var mat := mist.material as ShaderMaterial
@@ -90,6 +105,7 @@ func tick(delta: float) -> void:
 	mat.set_shader_parameter("mist_strength", (0.14 if wet else 0.0) + fog * 0.36)
 	mat.set_shader_parameter("sun_strength", 0.0 if wet else (0.07 * (1.0 - darkness) + gold * 0.21))
 	mat.set_shader_parameter("warmth", gold)
+	mat.set_shader_parameter("darkness", darkness)
 	mat.set_shader_parameter("sun_side", clampf(1.0 - 3.2*t,-1.0,1.0))
 	queue_redraw()
 	sky.queue_redraw()
@@ -131,15 +147,13 @@ func _draw_reflections() -> void:
 	if _frame<0 or world==null:
 		return
 	for chunk: ChunkTerrain in world._active_terrains.values():
-		if not _view.intersects(Rect2(chunk.position,Vector2.ONE*CHUNK_PX)):
+		if not chunk.water_area.has_area():
 			continue
-		for water in chunk.waters:
-			if water.fall or not _view.has_point(water.pos):
-				continue
-			var area := Rect2(water.pos,Vector2.ONE*TILE)
-			var b: int = water.banks
-			area = area.grow_individual(-6 if b&8 else 0, -6 if b&1 else 0, -6 if b&2 else 0, -6 if b&4 else 0)
-			reflections.draw_rect(area,Color(1,1,1,1.0-float(water.depth)/8.0))
+		var samples := Rect2(chunk.water_area)
+		var area := Rect2(chunk.position + samples.position*TILE, samples.size*TILE)
+		if _view.intersects(area):
+			samples.position += Vector2.ONE*ChunkTerrain.MARGIN
+			reflections.draw_texture_rect_region(chunk.channel,area,samples,Color.WHITE,false,false)
 
 func _draw_water(water: Dictionary, season: String) -> void:
 	var p: Vector2 = water.pos
@@ -157,6 +171,8 @@ func _draw_water(water: Dictionary, season: String) -> void:
 			draw_rect(Rect2(drop.round(), Vector2(1,2)), Color(0.93,1,1,1.0-k))
 		return
 
+	var inward: Vector2 = water.inward
+	p += inward * 4.0
 	var phase := (_frame/2 + v) % 8
 	if v%3 != 0:
 		var drift := Vector2(roundf(sin(elapsed + v%13)*3.0), 9 + v%15)
@@ -168,14 +184,14 @@ func _draw_water(water: Dictionary, season: String) -> void:
 	elif sparkle < 8 and not TimeManager.is_night():
 		draw_texture(ArtDB.valley["flash_%d" % sparkle], p + Vector2(5+v%14, 5+(v/2)%16))
 	if not water.plant.is_empty():
-		var at := p
+		var at := p + inward * 2.0
 		var tint := Color.WHITE
 		match String(water.plant):
 			"lily":
 				at += Vector2(roundf(sin(elapsed+v%19)*2), roundf(cos(elapsed*1.6+v%7)))
 			"reeds":
-				at.x += (-6.0 if mask & 8 else (6.0 if mask & 2 else 0.0)) + roundf(sin(elapsed*WIND_RATE+v%7))
-				at.y -= 9.0 if mask & 1 else 1.0
+				at.x += roundf(sin(elapsed*WIND_RATE+v%7)) - inward.x * 4.0
+				at.y -= 8.0
 				if season == "winter":
 					tint = Color(1.25,0.94,1.35,0.9)
 				elif season == "autumn":

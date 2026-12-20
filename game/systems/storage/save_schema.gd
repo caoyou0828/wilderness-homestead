@@ -120,21 +120,99 @@ static func _ranch(ranch: Variant) -> bool:
 			return false
 	return true
 
+static func _caves(data: Variant, size: int) -> bool:
+	if not data is Dictionary or not data.get("entrances") is Array or data.entrances.size()>3:
+		return false
+	for point in data.entrances:
+		if not _position(point) or not _positive_int(point[0]) or not _positive_int(point[1]) or point[0]>=size-1 or point[1]>=size-2:
+			return false
+	if not _number(data.get("cycle")) or not _position(data.get("return_pos")):
+		return false
+	if not _number(data.get("active_id")) or data.active_id!=int(data.active_id) or data.active_id < -1 or data.active_id>=data.entrances.size():
+		return false
+	if not _number(data.get("depth")) or (data.active_id>=0 and (not _positive_int(data.depth) or data.depth>10)):
+		return false
+	for field in ["lifts","cleared"]:
+		if not data.get(field) is Array or data[field].size()!=3:
+			return false
+	for i in 3:
+		if not _number(data.lifts[i]) or int(data.lifts[i]) not in [1,3,6,9] or not data.cleared[i] is bool:
+			return false
+	if not data.get("states") is Dictionary:
+		return false
+	for key in data.states:
+		var layer=data.states[key]
+		if String(key).begins_with("surface"):
+			if not _number(layer):
+				return false
+			continue
+		if not layer is Dictionary or not layer.get("rocks") is Dictionary or not layer.get("done") is Dictionary:
+			return false
+		if not _numbers(layer.rocks,layer.rocks.keys()) or not _number(layer.get("digs")):
+			return false
+		if not layer.get("open") is bool or not layer.get("claimed") is bool or not _drops(layer.get("drops")):
+			return false
+		if layer.has("ladder") and not _position(layer.ladder):
+			return false
+		for field in layer:
+			if String(field).begins_with("(") and not _number(layer[field]):
+				return false
+	return true
+
+static func _drops(drops: Variant) -> bool:
+	if not _slots(drops,false):
+		return false
+	for item in drops:
+		var meta = item.get("meta", {})
+		if not _position(item.get("pos")) or not _number(item.get("delay", 0)):
+			return false
+		if not meta is Dictionary or not _numbers(meta, ITEM_NUMBERS) or meta.has("count") or meta.has("id"):
+			return false
+	return true
+
+static func _mountain(data: Variant) -> bool:
+	if not data is Dictionary or not _position(data.get("outside")) or not _number(data.get("egg_day")):
+		return false
+	if not _number(data.get("level")) or data.level!=int(data.level) or data.level<0 or data.level>3:
+		return false
+	if data.has("magic_rank") or data.has("charm"):
+		var rank=data.get("magic_rank")
+		if not _number(rank) or rank!=int(rank) or rank<0 or rank>2 or data.level>rank+1:
+			return false
+		if not _position(data.get("charm")):
+			return false
+	if not data.get("history") is Dictionary:
+		return false
+	for key in data.history:
+		var segment=data.history[key]
+		if key not in ["1","2","3"] or not segment is Dictionary or not _drops(segment.get("drops")):
+			return false
+		for field in ["hp","animals"]:
+			if not segment.get(field) is Dictionary or not _numbers(segment[field],segment[field].keys()):
+				return false
+		if not segment.get("spirits") is Array or segment.spirits.size()!=2:
+			return false
+		for value in segment.spirits:
+			if not _number(value) or int(value)!=value or value < -1:
+				return false
+	for previous in range(1,int(data.level)):
+		if not data.history.has(str(previous)) or data.history[str(previous)].spirits.max()!=0 or data.history[str(previous)].spirits.min()!=0:
+			return false
+	return true
+
 static func _world(world: Dictionary) -> bool:
+	if world.has("mountain") and not _mountain(world.mountain):
+		return false
 	if not _number(world.get("landscape_version", 1)) or not world.get("in_interior", false) is bool:
 		return false
 	if world.has("outdoor_return_pos") and not _position(world.outdoor_return_pos):
 		return false
 	if not world.get("explored_chunks", []) is Array or not _structures(world.get("interior_structures", {})):
 		return false
-	if not _slots(world.get("drops", []), false):
+	if not _drops(world.get("drops", [])):
 		return false
-	for item in world.get("drops", []):
-		var meta = item.get("meta", {})
-		if not _position(item.get("pos")) or not _number(item.get("delay", 0)):
-			return false
-		if not meta is Dictionary or not _numbers(meta, ITEM_NUMBERS) or meta.has("count") or meta.has("id"):
-			return false
+	if world.has("caves") and not _caves(world.caves,384 if world.get("landscape_version",1)>=3 else 192):
+		return false
 	if not _ranch(world.get("ranch", {})) or not world.get("modified_chunks", {}) is Dictionary:
 		return false
 	for chunk in world.get("modified_chunks", {}).values():

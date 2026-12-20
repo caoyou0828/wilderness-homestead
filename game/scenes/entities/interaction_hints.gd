@@ -17,12 +17,16 @@ func update_hover_inspection() -> void:
 
 	if not world.in_interior:
 		for mob in actor.get_tree().get_nodes_in_group("creatures"):
-			if is_instance_valid(mob) and mob.visible and mpos.distance_to(mob.global_position + Vector2(0, -10)) <= 18.0:
+			if is_instance_valid(mob) and mob.is_visible_in_tree() and mpos.distance_to(mob.global_position + Vector2(0, -10)) <= 18.0:
 				var ratio := clampf(float(mob.hp) / float(maxi(1, mob.max_hp)), 0.0, 1.0)
 				emit_hover(String(mob.display_name), "生命：%d / %d" % [int(mob.hp), int(mob.max_hp)], ratio)
 				return
 
 	var mt: Vector2i = world.world_to_tile(mpos)
+	if world.mountain.active:
+		var tree: Vector2i=world.mountain.aim(mpos,7.5*FarmPlayer.TILE_SIZE)
+		if tree.x>=0:
+			mt=tree
 	var info: Dictionary = world.inspect_tile(mt.x, mt.y)
 	if info.is_empty():
 		emit_hover("", "", -1.0)
@@ -37,6 +41,13 @@ func emit_hover(title_s: String, detail_s: String, ratio: float) -> void:
 	EventBus.hover_info_changed.emit(title_s, detail_s, ratio)
 
 func update_interaction_hint() -> void:
+	if GameManager.world_node!=null:
+		var clue: String=GameManager.world_node.mountain.hint()
+		if clue.is_empty() and not GameManager.world_node.mountain.active:
+			clue=GameManager.world_node.caves.hint()
+		if not clue.is_empty():
+			EventBus.interaction_prompt_changed.emit(clue)
+			return
 	var current = GameManager.get_selected_item()
 	if current != null and current.id == "fishing_rod" and not GameManager.world_node.in_interior:
 		EventBus.interaction_prompt_changed.emit(actor.fishing.prompt())
@@ -134,7 +145,7 @@ func update_interaction_hint() -> void:
 				EventBus.interaction_prompt_changed.emit("[右键 / E] 手动触发洒水器喷淋")
 				return
 			"shop_stall":
-				EventBus.interaction_prompt_changed.emit("[右键 / E] 打开家园自助货摊")
+				EventBus.interaction_prompt_changed.emit("[右键 / E] 打开月影商店")
 				return
 			"ruin_chest":
 				if not bool(sinfo["data"].get("opened", false)):

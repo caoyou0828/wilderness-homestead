@@ -59,6 +59,17 @@ func render(track_key: String) -> PackedByteArray:
 				74, 0, 76, 74, 72, 0, 0, 0
 			]
 			arp_order = [0, 2, 1, 2]
+		"cave":
+			step_sec = 0.54
+			voice = "celesta"
+			chords = [[40,47,55],[36,43,52],[38,45,53],[35,42,50]]
+			melody = [
+				71,0,0,76,0,0,67,0,
+				64,0,0,0,72,0,71,0,
+				69,0,0,74,0,65,0,0,
+				66,0,71,0,0,0,0,0
+			]
+			arp_order = [0,2,1,0]
 		"night":
 			# 深夜柔和静谧摇篮曲（Dm - C - Bb - Am）
 			step_sec = 0.50

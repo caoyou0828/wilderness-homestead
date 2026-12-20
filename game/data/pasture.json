@@ -170,7 +170,7 @@
    "name": "蜂蜡",
    "sell_price": 18,
    "sellable": true,
-   "desc": "巨型林蜂掉落。建造养蜂箱的关键材料。",
+   "desc": "打破野生蜂巢或击败巨型林蜂掉落。建造养蜂箱的关键材料。",
    "max_stack": 60,
    "category": "material"
   },
@@ -179,7 +179,7 @@
    "name": "蜂后",
    "sell_price": 68,
    "sellable": true,
-   "desc": "击败巨型林蜂概率掉落。建造养蜂箱的核心材料。",
+   "desc": "打破野生蜂巢必定掉落（击败林蜂也有概率获得）。建造养蜂箱的核心材料。",
    "max_stack": 60,
    "category": "material"
   },
@@ -305,7 +305,7 @@
    "name": "巨隼蛋",
    "sell_price": 0,
    "sellable": false,
-   "desc": "矿区鸟巢拾取。带到兽厩按 E 孵化 4 天再喂肉 3 天可得巡风巨隼（不可出售）。",
+   "desc": "仅在中央云巅山顶的巨巢拾取。带到兽厩按 E 孵化 4 天再喂肉 3 天可得巡风巨隼（不可出售）。",
    "max_stack": 5,
    "category": "material"
   },
@@ -846,7 +846,7 @@
    "name": "活捕笼",
    "sell_price": 0,
    "sellable": false,
-   "desc": "放在草原，用生菜或胡萝卜诱捕野兔。 靠近按 E。",
+   "desc": "必须放在野兔洞附近，放入萝卜后远离等待野兔靠近落网，再靠近按 E 抓获。",
    "max_stack": 8,
    "category": "structure",
    "structure_id": "trap",

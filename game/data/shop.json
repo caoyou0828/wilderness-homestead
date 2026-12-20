@@ -1,5 +1,6 @@
 {
   "shop_items": [
+    {"id": "ship_salt", "type": "item", "item_id": "salt", "count": 5, "price": 10, "daily_limit": 1, "delivery": true, "desc": "商船带来的海盐包，每天 08:20 到货。"},
     {"id": "shop_trellis", "type": "item", "item_id": "trellis", "count": 1, "price": 12, "daily_limit": 0, "desc": "攀藤种子自动搭架，清株返还。也可用木头和干草制作。"},
     {"id": "shop_radish_seed", "type": "item", "item_id": "radish_seed", "count": 1, "price": 10, "daily_limit": 0},
     {"id": "shop_potato_seed", "type": "item", "item_id": "potato_seed", "count": 1, "price": 24, "daily_limit": 0},

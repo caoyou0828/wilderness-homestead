@@ -20,6 +20,8 @@ func serialize_world_deltas() -> Dictionary:
 		}
 	return {
 		"drops": DroppedItem.snapshot_all(world.ysort_root),
+		"caves": world.caves.snapshot(),
+		"mountain": world.mountain.snapshot(),
 		"ranch": world.ranch.snapshot(),
 		"landscape_version": world.generator.landscape_version,
 		"explored_chunks": world.explored_chunks.keys(),
@@ -29,7 +31,32 @@ func serialize_world_deltas() -> Dictionary:
 		"interior_structures": world.interior_data.get("structures", {}).duplicate(true)
 	}
 
+# 中央河道改道后，旧洞口和建筑要保留通路，包括跨区块的占地。
+func _protect_sites(wdict: Dictionary) -> void:
+	var gen:=world.generator
+	if gen.island==null:
+		return
+	var protected: Array[Rect2i]=[]
+	for pair in wdict.get("caves",{}).get("entrances",[]):
+		protected.append(Rect2i(Vector2i(pair[0],pair[1])-Vector2i(2,1),Vector2i(5,6)))
+	var chunks: Dictionary=wdict.get("modified_chunks",{})
+	for key in chunks:
+		var coord:=Vector2i(int(key.get_slice(",",0)),int(key.get_slice(",",1)))
+		var buildings: Dictionary=chunks[key].get("structures",{})
+		for local in buildings:
+			var tile:=coord*16+Vector2i(int(local.get_slice(",",0)),int(local.get_slice(",",1)))
+			if tile.distance_to(Vector2i(192,192))<52:
+				var size:=world.construction.get_structure_size(buildings[local].id)
+				protected.append(Rect2i(tile,size).grow(1))
+	for area in protected:
+		for y in range(area.position.y,area.end.y):
+			for x in range(area.position.x,area.end.x):
+				var tile:=Vector2i(x,y)
+				if x in range(155,211) and y in range(151,231) and gen._landforms.get(tile) in ["water","mountain"]:
+					gen._landforms.erase(tile)
+
 func apply_world_deltas(wdict: Dictionary) -> void:
+	_protect_sites(wdict)
 	world.explored_chunks.clear()
 	for ekey in wdict.get("explored_chunks", []):
 		world.explored_chunks[String(ekey)] = true
@@ -56,8 +83,25 @@ func apply_world_deltas(wdict: Dictionary) -> void:
 			psa.resize(saved_tiles.size())
 			for i in range(saved_tiles.size()):
 				psa[i] = String(saved_tiles[i])
+				# 旧档保留耕地、地板和建筑，只更新旧山体和中央河道。
+				var fresh: String = base_c.tiles[i]
+				var central := world.generator.island!=null and cx>=9 and cx<=13 and cy>=9 and cy<=14
+				var terrain := fresh in ["mountain","water","bridge"] or psa[i] in ["water","bridge"]
+				if psa[i]=="mountain" or (central and terrain and psa[i] not in ["wood_floor","tilled_wet","tilled_dry"]):
+					psa[i]=fresh
 			base_c["tiles"] = psa
 		base_c["props"] = saved_c.get("props", {}).duplicate(true)
+		for key in base_c.props.keys():
+			var xy := String(key).split(",")
+			if xy.size()!=2 or int(xy[0]) not in range(MainWorld.CHUNK_SIZE) or int(xy[1]) not in range(MainWorld.CHUNK_SIZE):
+				continue
+			var biome = base_c.biomes[int(xy[1])*MainWorld.CHUNK_SIZE+int(xy[0])]
+			if base_c.tiles[int(xy[1])*16+int(xy[0])] in ["water","mountain","bridge"]:
+				base_c.props.erase(key)
+				continue
+			var kind = base_c.props[key].get("type","")
+			if kind in ["iron_vein","gold_vein","diamond_vein"] or (kind=="copper_vein" and biome!="rocky_mine"):
+				base_c.props[key] = WorldGenerator.make_prop_dict("rock")
 		base_c["crops"] = saved_c.get("crops", {}).duplicate(true)
 		for plant in base_c.crops.values():
 			if not plant.has("trellis"):

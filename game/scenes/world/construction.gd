@@ -113,9 +113,12 @@ func can_place_structure(tx: int, ty: int, item_id: String) -> bool:
 		# 室内禁止再套娃放置木屋、露天篝火、洒水器或地板
 		if item_id in ["farmhouse", "campfire", "sprinkler_t1", "sprinkler_t2", "sprinkler_t3", "wood_floor", "tent"]:
 			return false
+	if item_id == "trap":
+		if world.in_interior or not world.has_nearby_prop(tx, ty, "rabbit_burrow", 3.5):
+			return false
 	if bool(idef.get("is_floor_tile", false)):
 		var ttype := world.get_tile_type(tx, ty)
-		return world.get_crop_at(tx, ty).is_empty() and ttype not in ["water", "waterfall", "cliff", "bridge", "wood_floor"]
+		return world.get_crop_at(tx, ty).is_empty() and ttype not in MainWorld.SOLID_TERRAIN and ttype not in ["bridge", "pier", "wood_floor"]
 	var sz := get_structure_size(item_id)
 	for dy in range(sz.y):
 		for dx in range(sz.x):

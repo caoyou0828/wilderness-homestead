@@ -24,7 +24,7 @@ func set_creatures_indoors(enter: bool) -> void:
 				mob.set_physics_process(not enter)
 
 func ensure_chunk(cx: int, cy: int) -> Dictionary:
-	if cx < 0 or cy < 0 or cx >= WorldGenerator.WORLD_CHUNKS_X or cy >= WorldGenerator.WORLD_CHUNKS_Y:
+	if cx < 0 or cy < 0 or cx >= world.generator.chunk_count or cy >= world.generator.chunk_count:
 		return {}
 	var key := "%d,%d" % [cx, cy]
 	if not world.chunks.has(key):
@@ -50,7 +50,7 @@ func update_active_chunks(force: bool) -> void:
 		for dx in range(-1, 2):
 			var ecx := pchunk.x + dx
 			var ecy := pchunk.y + dy
-			if ecx >= 0 and ecy >= 0 and ecx < WorldGenerator.WORLD_CHUNKS_X and ecy < WorldGenerator.WORLD_CHUNKS_Y:
+			if ecx >= 0 and ecy >= 0 and ecx < world.generator.chunk_count and ecy < world.generator.chunk_count:
 				var ekey := "%d,%d" % [ecx, ecy]
 				if not world.explored_chunks.has(ekey):
 					world.explored_chunks[ekey] = true
@@ -62,7 +62,7 @@ func update_active_chunks(force: bool) -> void:
 		for dx in range(-_radius.x, _radius.x + 1):
 			var cx := pchunk.x + dx
 			var cy := pchunk.y + dy
-			if cx >= 0 and cy >= 0 and cx < WorldGenerator.WORLD_CHUNKS_X and cy < WorldGenerator.WORLD_CHUNKS_Y:
+			if cx >= 0 and cy >= 0 and cx < world.generator.chunk_count and cy < world.generator.chunk_count:
 				needed["%d,%d" % [cx, cy]] = Vector2i(cx, cy)
 
 	for existing_key in world.views.terrains.keys():
@@ -106,6 +106,46 @@ func unload_chunk_visuals(key: String) -> void:
 			else:
 				c.queue_free()
 
+func count_hive_bees(htile: Vector2i) -> int:
+	var n := 0
+	for mob in world.get_tree().get_nodes_in_group("creatures"):
+		if not is_instance_valid(mob) or mob.is_queued_for_deletion():
+			continue
+		if String(mob.creature_id) == "bee" and bool(mob.has_hive) and mob.hive_tile == htile:
+			n += 1
+	return n
+
+func _spawn_hive_bees(coord: Vector2i, cdata: Dictionary, rng: RandomNumberGenerator, spawned: Array) -> void:
+	var props: Dictionary = cdata.get("props", {})
+	for lkey_any in props.keys():
+		var prop: Dictionary = props[lkey_any]
+		if String(prop.get("type", "")) != "wild_hive":
+			continue
+		var lkey := String(lkey_any)
+		var lx := int(lkey.get_slice(",", 0))
+		var ly := int(lkey.get_slice(",", 1))
+		var htile := coord * MainWorld.CHUNK_SIZE + Vector2i(lx, ly)
+		var hpos := world.tile_to_world_center(htile)
+		var cap := mini(8, int(prop.get("bee_cap", 8)))
+		var existing := count_hive_bees(htile)
+		if existing >= cap or int(prop.get("bee_day", -1)) == TimeManager.day:
+			continue
+		var want := mini(cap - existing, rng.randi_range(4, 8))
+		prop["bee_day"] = TimeManager.day
+		for bi in range(want):
+			var ang := (float(bi) / maxf(1.0, float(want))) * TAU + rng.randf_range(-0.35, 0.35)
+			var rad := rng.randf_range(26.0, 74.0)
+			var bpos := hpos + Vector2.RIGHT.rotated(ang) * rad
+			var mob := CharacterBody2D.new()
+			mob.set_script(CreatureScript)
+			world.ysort_root.add_child(mob)
+			mob.setup("bee", bpos)
+			mob.has_hive = true
+			mob.hive_tile = htile
+			mob.hive_pos = hpos
+			mob.home_pos = hpos
+			spawned.append(mob)
+
 func spawn_chunk_creatures(coord: Vector2i, cdata: Dictionary) -> void:
 	var key := "%d,%d" % [coord.x, coord.y]
 	var center_biome := String(cdata["biomes"][8 * MainWorld.CHUNK_SIZE + 8])
@@ -114,14 +154,24 @@ func spawn_chunk_creatures(coord: Vector2i, cdata: Dictionary) -> void:
 		return
 	var creature_defs: Array = bdef.get("creatures", [])
 	creature_defs = creature_defs.duplicate()
-	creature_defs = creature_defs.filter(func(row): return not row.id in ["wild_rabbit","rock_boar"])
+	creature_defs = creature_defs.filter(func(row): return not row.id in ["wild_rabbit","rock_boar","bee"])
 	for c in ItemDB.animals.values():
-		if c.zone==center_biome and c.weight>0:
+		# 巨型林蜂仅在野生蜂巢附近刷新，不再随机刷在空林地上
+		if c.zone==center_biome and c.weight>0 and c.animal_id!="bee":
 			creature_defs.append({"id":c.animal_id,"chance_per_chunk":c.weight,"max_per_chunk":2 if c.animal_id in ["wolf","wild_rabbit"] else 1})
 
 	var spawned: Array = _chunk_creatures.get(key, [])
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(Vector3i(GameManager.world_seed, coord.x * 13 + TimeManager.day, coord.y * 29))
+
+	_spawn_hive_bees(coord, cdata, rng, spawned)
+
+	var burrows: Array[Vector2i] = []
+	for lkey_any in cdata.get("props", {}).keys():
+		var pdict: Dictionary = cdata["props"][lkey_any]
+		if String(pdict.get("type", "")) == "rabbit_burrow":
+			var lkey_s := String(lkey_any)
+			burrows.append(coord * MainWorld.CHUNK_SIZE + Vector2i(int(lkey_s.get_slice(",", 0)), int(lkey_s.get_slice(",", 1))))
 
 	var nest_rng := RandomNumberGenerator.new()
 	nest_rng.seed = hash(Vector3i(GameManager.world_seed,coord.x,coord.y))
@@ -145,14 +195,17 @@ func spawn_chunk_creatures(coord: Vector2i, cdata: Dictionary) -> void:
 			var count := rng.randi_range(1, int(cdef.get("max_per_chunk", 1)))
 			if cdef.id=="bison":
 				count = rng.randi_range(3,5)
-			if cdef.id=="bee":
-				count = rng.randi_range(3,4)
 			for _i in range(count):
 				for _attempt in range(8):
-					var lx := rng.randi_range(2, MainWorld.CHUNK_SIZE - 3)
-					var ly := rng.randi_range(2, MainWorld.CHUNK_SIZE - 3)
-					var tx := coord.x * MainWorld.CHUNK_SIZE + lx
-					var ty := coord.y * MainWorld.CHUNK_SIZE + ly
+					var tx := coord.x * MainWorld.CHUNK_SIZE + rng.randi_range(2, MainWorld.CHUNK_SIZE - 3)
+					var ty := coord.y * MainWorld.CHUNK_SIZE + rng.randi_range(2, MainWorld.CHUNK_SIZE - 3)
+					if String(cdef["id"]) == "wild_rabbit" and not burrows.is_empty():
+						var btile: Vector2i = burrows[rng.randi() % burrows.size()]
+						var b_off := Vector2i(rng.randi_range(-3, 3), rng.randi_range(-3, 3))
+						if b_off == Vector2i.ZERO:
+							b_off = Vector2i(2, 0)
+						tx = clampi(btile.x + b_off.x, 1, world.generator.size - 2)
+						ty = clampi(btile.y + b_off.y, 1, world.generator.size - 2)
 					if not world.is_tile_blocked(tx, ty, false) and world.get_biome_at(tx, ty) != "home_meadow":
 						var wpos := world.tile_to_world_center(Vector2i(tx, ty))
 						if world.player != null and wpos.distance_to(world.player.global_position) < 180.0:

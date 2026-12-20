@@ -2,6 +2,7 @@ extends Node
 ## 时间、四季轮换（春/夏/秋/冬，每季 30 天）、昼夜光影曲线与天气循环管理器
 
 const DAY_DURATION := 360.0
+const DELIVERY_MINUTE := 140.0 # 从清晨 06:00 起算，08:20 到货
 const DUSK_START := 0.60
 const NIGHT_START := 0.75
 const DAYS_PER_SEASON := 30

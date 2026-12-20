@@ -93,7 +93,7 @@ func water_tile(tx: int, ty: int, silent_sfx: bool = false) -> bool:
 func near_water(tx: int, ty: int) -> bool:
 	for dy in range(-1, 2):
 		for dx in range(-1, 2):
-			if (dx != 0 or dy != 0) and tx + dx >= 0 and ty + dy >= 0 and tx + dx < WorldGenerator.WORLD_TILES_X and ty + dy < WorldGenerator.WORLD_TILES_Y:
+			if (dx != 0 or dy != 0) and tx + dx >= 0 and ty + dy >= 0 and tx + dx < world.generator.size and ty + dy < world.generator.size:
 				if world.get_outdoor_tile_type(tx + dx, ty + dy) in ["water", "waterfall"]:
 					return true
 	return false
@@ -283,8 +283,8 @@ func on_new_day(new_day: int, wet_weather: bool, season: String) -> void:
 			var ty3 := cy * MainWorld.CHUNK_SIZE + ly2
 			var t3 := tiles[ly2 * MainWorld.CHUNK_SIZE + lx2]
 			if not cdata["props"].has(lkey2) and not cdata["crops"].has(lkey2) and not cdata["structures"].has(lkey2):
-				if t3 in ["grass", "savanna_grass", "forest_floor", "rock_ground"]:
-					var weights: Dictionary = bdef.get("prop_weights", {})
+				if world.mountain.trailhead.distance_to(Vector2i(tx3,ty3))>2.5 and not world.caves.entrances.any(func(p): return p.distance_to(Vector2i(tx3,ty3))<=2.5) and t3 in ["grass", "savanna_grass", "forest_floor", "rock_ground"]:
+					var weights: Dictionary = ItemDB.get_biome(cdata.biomes[ly2 * MainWorld.CHUNK_SIZE + lx2]).get("prop_weights", {})
 					var wkeys := weights.keys()
 					if not wkeys.is_empty():
 						var cand := String(wkeys[randi() % wkeys.size()])
