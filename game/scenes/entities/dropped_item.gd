@@ -11,6 +11,10 @@ var pickup_delay: float = 0.32
 var _must_leave_first: bool = false
 var _age: float = 0.0
 var _vel: Vector2 = Vector2.ZERO
+var _z: float = 0.0
+var _vz: float = 0.0
+var _magnet_t: float = 0.0
+var _last_bob_px: int = -999
 
 func setup(p_id: String, p_count: int, scatter: bool = true) -> void:
 	add_to_group("pasture_pickups")
@@ -18,7 +22,9 @@ func setup(p_id: String, p_count: int, scatter: bool = true) -> void:
 	count = p_count
 	if scatter:
 		var ang := randf() * TAU
-		_vel = Vector2.RIGHT.rotated(ang) * randf_range(36.0, 82.0)
+		_vel = Vector2.RIGHT.rotated(ang) * randf_range(42.0, 92.0)
+		_z = 3.0
+		_vz = randf_range(105.0, 155.0)
 
 func setup_player_drop(p_id: String, p_count: int, throw_dir: Vector2, meta: Dictionary = {}) -> void:
 	add_to_group("pasture_pickups")
@@ -29,7 +35,9 @@ func setup_player_drop(p_id: String, p_count: int, throw_dir: Vector2, meta: Dic
 	pickup_delay = 2.2
 	_must_leave_first = true
 	var dir := throw_dir.normalized() if throw_dir.length_squared() > 0.01 else Vector2.DOWN
-	_vel = dir * 95.0
+	_vel = dir * 98.0
+	_z = 10.0
+	_vz = 115.0
 
 func set_location_active(inside: bool) -> void:
 	visible = indoor == inside
@@ -62,7 +70,9 @@ func _process(delta: float) -> void:
 	if not GameManager.in_game or GameManager.ui_modal_open or TimeManager.paused or is_queued_for_deletion():
 		return
 	_age += delta
+	var active_motion := false
 	if _vel.length_squared() > 1.0:
+		active_motion = true
 		var next_pos := position + _vel * delta
 		if GameManager.world_node == null or GameManager.world_node.is_circle_walkable(next_pos, 6.0):
 			position = next_pos
@@ -70,15 +80,33 @@ func _process(delta: float) -> void:
 			_vel = Vector2.ZERO
 		_vel = _vel.move_toward(Vector2.ZERO, 240.0 * delta)
 
+	if _z > 0.0 or _vz != 0.0:
+		active_motion = true
+		_vz -= 540.0 * delta
+		_z += _vz * delta
+		if _z <= 0.0:
+			_z = 0.0
+			if absf(_vz) > 42.0:
+				_vz = absf(_vz) * 0.42
+				_vel *= 0.78
+			else:
+				_vz = 0.0
+
 	if GameManager.player_node != null:
 		var p_pos := GameManager.player_node.global_position
 		var d := global_position.distance_to(p_pos)
 		if _must_leave_first and d > 54.0:
 			_must_leave_first = false
-		if _age >= pickup_delay and not _must_leave_first:
-			if d < 58.0:
-				global_position = global_position.move_toward(p_pos, 260.0 * delta)
-			if d < 20.0:
+		if _age >= pickup_delay and not _must_leave_first and d < 66.0:
+			active_motion = true
+			_magnet_t = minf(1.0, _magnet_t + delta * 4.6)
+			var spd := lerpf(155.0, 470.0, _magnet_t * _magnet_t)
+			var to_p := (p_pos - global_position)
+			var dir := to_p.normalized() if to_p.length_squared() > 0.01 else Vector2.ZERO
+			var arc := dir.orthogonal() * (sin(_magnet_t * PI) * 26.0 * (1.0 - _magnet_t))
+			global_position = global_position.move_toward(p_pos, spd * delta) + arc * delta
+			_z = move_toward(_z, 8.0 * _magnet_t, 55.0 * delta)
+			if global_position.distance_to(p_pos) < 21.0:
 				var meta := custom_meta.duplicate(true)
 				if quality > 0:
 					meta["quality"] = quality
@@ -86,18 +114,33 @@ func _process(delta: float) -> void:
 				var picked := count - rem
 				if picked > 0:
 					SfxManager.play("pickup", 0.12)
-					EventBus.floating_text_requested.emit(global_position + Vector2(0, -16), "+%d %s%s" % [picked, ItemDB.get_item_name(item_id), SoilRules.quality_name(quality) if quality>0 else ""], Color("#fff59d"))
+					EventBus.floating_text_requested.emit(p_pos + Vector2(0, -38), "+%d %s%s" % [picked, ItemDB.get_item_name(item_id), SoilRules.quality_name(quality) if quality>0 else ""], Color("#fff59d"))
 				if rem <= 0:
 					queue_free()
 					return
 				else:
 					count = rem
+					_magnet_t = 0.0
 					pickup_delay = _age + 1.0
-	queue_redraw()
+		elif _magnet_t > 0.0:
+			_magnet_t = maxf(0.0, _magnet_t - delta * 4.0)
+			active_motion = true
+
+	if active_motion:
+		queue_redraw()
+		return
+	var view := (get_canvas_transform().affine_inverse() * get_viewport_rect()).grow(44.0)
+	if not view.has_point(global_position):
+		return
+	var bob_px := roundi(sin(_age * 5.0) * 2.5)
+	if bob_px != _last_bob_px:
+		_last_bob_px = bob_px
+		queue_redraw()
 
 func _draw() -> void:
-	var bob := sin(_age * 5.0) * 3.0
-	draw_circle(Vector2(0, 5), 6.0, Color(0, 0, 0, 0.25))
+	var bob := roundf(sin(_age * 5.0) * 2.5) - _z
+	var sh_scale := clampf(1.0 - _z / 38.0, 0.48, 1.0)
+	draw_circle(Vector2(0, 5), 6.0 * sh_scale, Color(0, 0, 0, 0.25 * sh_scale))
 	var tex := ArtDB.get_item_icon(item_id)
 	if tex != null:
 		draw_texture(tex, Vector2(-12, -14 + bob))

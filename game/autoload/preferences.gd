@@ -12,6 +12,7 @@ const MODES := ["windowed", "borderless", "fullscreen"]
 
 var ui_scale := 1.0
 var camera_scale := 1.0
+var soft_light := true
 var display_mode := "windowed"
 var intro_voice_lang := "zh" # "zh" | "en" | "off"
 var favorites: Array[String] = []
@@ -36,6 +37,7 @@ func _ready() -> void:
 			audio[key] = _read_scale(data, key, float(audio[key]), 0.0, 1.0)
 	ui_scale = _read_scale(data, "ui_scale", 1.0, UI_MIN, UI_MAX)
 	camera_scale = _read_scale(data, "camera_scale", 1.0, CAMERA_MIN, CAMERA_MAX)
+	soft_light=bool(data.get("soft_light",true))
 	var lang_val = data.get("intro_voice_lang", "zh")
 	if lang_val is String and lang_val in ["zh", "en", "off"]:
 		intro_voice_lang = lang_val
@@ -114,6 +116,7 @@ func save() -> void:
 	data.merge({
 		"ui_scale": ui_scale,
 		"camera_scale": camera_scale,
+		"soft_light": soft_light,
 		"display_mode": display_mode,
 		"intro_voice_lang": intro_voice_lang,
 		"favorites": favorites,

@@ -271,11 +271,19 @@ func split_slot_half(arr: Array, idx: int) -> void:
 func transfer_slot_to_array(from_arr: Array, idx: int, to_arr: Array, require_sellable: bool = false) -> bool:
 	return bag.transfer_slot_to_array(from_arr, idx, to_arr, require_sellable)
 
+func nearby_chests() -> Array:
+	if world_node != null and player_node != null and world_node.has_method("nearby_chest_inventories"):
+		return world_node.nearby_chest_inventories(player_node.global_position)
+	return []
+
+func combined_item_counts() -> Dictionary:
+	return Crafting.combined_counts(bag.counts(), nearby_chests())
+
 func can_craft(recipe: Dictionary, nearby_stations: Dictionary) -> bool:
-	return crafting.can_craft(recipe, nearby_stations)
+	return crafting.can_craft(recipe, nearby_stations, nearby_chests())
 
 func craft_recipe(recipe: Dictionary, nearby_stations: Dictionary, times: int = 1) -> bool:
-	return crafting.craft_recipe(recipe, nearby_stations, times)
+	return crafting.craft_recipe(recipe, nearby_stations, times, nearby_chests())
 
 func add_or_cycle_map_marker(tx: int, ty: int) -> void:
 	character.add_or_cycle_map_marker(tx, ty)
@@ -299,6 +307,12 @@ func settle_new_day(slept_in_tent: bool, season_switched: bool = false) -> bool:
 		modify_stats(50.0, 0.0)
 
 	if world_node != null:
+		if season_switched:
+			world_node.voyage.remember("season")
+		if shipping_income > 0:
+			world_node.voyage.remember("ship")
+		if slept_in_tent and world_node.in_interior:
+			world_node.voyage.remember("home")
 		world_node.on_new_day(TimeManager.day, TimeManager.is_wet_weather(), TimeManager.get_season())
 
 	var msg := "【%s 第 %d 天】（%s）" % [TimeManager.get_season_cn(), TimeManager.get_season_day(), TimeManager.get_weather_cn()]

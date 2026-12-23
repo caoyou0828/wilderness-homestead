@@ -212,13 +212,24 @@ func run() -> void:
 	gm.inventory[0] = gm.make_item_instance("fishing_rod",1)
 	p.global_position = world.tile_to_world_center(Vector2i(184,351))
 	var fish = p.fishing
-	fish.press(world,p,Vector2i(184,352))
+	var pond := Vector2i(184,352)
+	var pool: Dictionary = world.fishery.catch_pool(world.fishery.zone(pond),"rod",world.fishery.school(pond),"")
+	fish.press(world,p,pond)
+	var landed: String = fish.catch_id
+	var previous: int = gm.count_item(landed)
+	check(pool.has(landed),"catch belongs to local rod pool")
 	fish.tick(0.5,world,p)
 	check(fish.state=="float","cast")
 	fish.tick(4.0,world,p)
-	fish.press(world,p,Vector2i(184,352))
+	fish.press(world,p,pond)
+	if fish.state=="tug":
+		for beat in fish.BEATS:
+			fish.tick(beat-fish._timer,world,p)
+			fish.press(world,p,pond)
+		fish.tick(0.55,world,p)
 	fish.tick(0.4,world,p)
-	check(gm.count_item("stream_fish")==1 and gm.inventory[0].durability==44,"catch")
+	check(gm.count_item(landed)==previous+1 and gm.inventory[0].durability==44,"catch and rod wear")
+	check(world.fishery.landings.get(landed,0)==1 and world.voyage.entries.has("catch"),"first catch recorded")
 	game.inv_modal.open_modal()
 	for button in game.inv_modal._style_buttons.values():
 		button.pressed.emit()

@@ -22,6 +22,7 @@ var _last_ride_id: String = ""
 var _nearby_stations := {"hand": true, "workbench": false, "campfire": false, "cookpot": false, "furnace": false}
 var _station_poll: float = 0.0
 var r_hold_progress: float = 0.0
+var _pointer := Vector2.INF
 
 var movement := preload("res://scenes/entities/movement.gd").new(self)
 var survival := preload("res://scenes/entities/survival.gd").new(self)
@@ -52,6 +53,7 @@ var torch_light: PointLight2D:
 func _ready() -> void:
 	name = "Player"
 	add_to_group("player")
+	get_viewport().size_changed.connect(func(): _pointer=Vector2.INF)
 
 	var col := CollisionShape2D.new()
 	var circle := CircleShape2D.new()
@@ -79,24 +81,31 @@ func _ready() -> void:
 
 	EventBus.equipment_changed.connect(func(): queue_redraw())
 	EventBus.interior_changed.connect(func(_indoors: bool): reset_motion())
-	EventBus.hotbar_selection_changed.connect(func(_idx: int):
+	EventBus.hotbar_selection_changed.connect(func(idx: int):
+		primary_action.clear_input()
+		_cancel_move()
+		if not primary_action.pending.is_empty() and primary_action.pending.index!=idx:
+			primary_action.interrupt()
+		charged_tools.cancel()
 		if not fishing.state.is_empty():
 			fishing.cancel()
 	)
 
 func reset_motion() -> void:
+	_cancel_move()
 	motion.reset()
 	fishing.cancel()
 	primary_action.reset()
-	charged_tools.charging = false
+	charged_tools.cancel()
 	movement.reset()
 	_camera.reset_feel()
 	_ride_move_blend = 0.0
 	queue_redraw()
 
-func on_action_impact(strength: float = 1.0) -> void:
+func on_action_impact(strength: float = 1.0, dir: Vector2 = Vector2.ZERO) -> void:
 	motion.trigger_hit_pulse(strength)
-	_camera.add_trauma(0.26 * clampf(strength, 0.4, 1.6))
+	var kick_dir := dir if dir.length_squared() > 0.001 else facing
+	_camera.add_trauma(0.28 * clampf(strength, 0.4, 1.6), kick_dir)
 
 func configure_camera_bounds(indoor: bool) -> void:
 	_camera.configure(Vector2i(MainWorld.INTERIOR_W, MainWorld.INTERIOR_H) if indoor else Vector2i.ZERO)
@@ -108,17 +117,67 @@ func set_flight_height(height: float) -> void:
 	_camera.set_altitude(height)
 
 func can_change_mount() -> bool:
-	return not GameManager.world_node.on_expedition and primary_action.pending.is_empty() and not charged_tools.charging and fishing.state.is_empty()
+	return not GameManager.world_node.on_expedition and primary_action.pending.is_empty() and not charged_tools.charging and fishing.state.is_empty() and movement.dash_remaining <= 0.0
+
+func _clear_held_inputs() -> void:
+	_cancel_move()
+	primary_action.clear_input()
+	movement.clear_input()
+	charged_tools.cancel()
+
+func _cancel_move() -> void:
+	if is_instance_valid(GameManager.world_node) and not GameManager.world_node.construction.moving.is_empty():
+		GameManager.world_node.construction.moving={}
+
+func _move_input(event:InputEvent) -> bool:
+	var world=GameManager.world_node
+	if world==null:
+		return false
+	var build=world.construction
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_MIDDLE:
+		var point:Vector2=get_canvas_transform().affine_inverse()*event.position
+		var reason:=""
+		if event.pressed:
+			if not primary_action.pending.is_empty() or not fishing.state.is_empty() or charged_tools.charging or movement.dash_remaining>0.0:
+				return false
+			primary_action.clear_input()
+			reason=build.begin_move(world.world_to_tile(point))
+		else:
+			reason=build.finish_move(point)
+		if not reason.is_empty():
+			EventBus.toast_requested.emit(reason,Color("#ffcc80"))
+		return true
+	if not build.moving.is_empty():
+		if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+			_cancel_move()
+			return true
+		if event.is_action_pressed("interact") or event.is_action_pressed("dodge"):
+			_cancel_move()
+			return true
+	return false
+
+# 记录最近一次输入的屏幕位置。每帧用当前镜头换算到世界，拖动中镜头跟随或缩放也能对准格子。
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouse:
+		_pointer = event.position
+
+func mouse_in_world() -> Vector2:
+	if _pointer==Vector2.INF:
+		return get_global_mouse_position()
+	return get_canvas_transform().affine_inverse() * _pointer
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not GameManager.in_game or TimeManager.paused or GameManager.ui_modal_open:
-		primary_action.holding = false
-		charged_tools.charging = false
+		_clear_held_inputs()
+		return
+
+	if _move_input(event):
+		get_viewport().set_input_as_handled()
 		return
 
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode >= KEY_1 and event.keycode <= KEY_8:
-			charged_tools.charging = false
+			charged_tools.cancel()
 			GameManager.set_selected_slot(event.keycode - KEY_1)
 			return
 
@@ -130,63 +189,73 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 
 	if GameManager.world_node!=null and GameManager.world_node.ranch.flying:
-		primary_action.holding = false
+		_clear_held_inputs()
 		return
 	if event.is_action_pressed("mountain_return") and GameManager.world_node.mountain.level>=2:
 		get_viewport().set_input_as_handled()
 		GameManager.world_node.mountain.quick_return()
 		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_SPACE and fishing.state=="tug":
+		fishing.tap()
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("dodge"):
 		movement.try_start_dodge()
 		return
 
+	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		primary_action.drag(get_canvas_transform().affine_inverse()*event.position)
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
-				if charged_tools.can_start_aoe_charge():
+				if charged_tools.can_start_charge():
+					primary_action.clear_input()
 					charged_tools.begin()
-					primary_action.holding = false
 				else:
-					primary_action.holding = true
-					_perform_primary_action()
+					primary_action.press(get_canvas_transform().affine_inverse() * event.position)
 			else:
 				if charged_tools.charging:
 					_release_aoe_charge()
-				primary_action.holding = false
+				primary_action.release(get_canvas_transform().affine_inverse() * event.position)
 		elif event.pressed:
 			if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-				charged_tools.charging = false
+				charged_tools.cancel()
 				GameManager.set_selected_slot(GameManager.selected_slot - 1)
 			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-				charged_tools.charging = false
+				charged_tools.cancel()
 				GameManager.set_selected_slot(GameManager.selected_slot + 1)
 			elif event.button_index == MOUSE_BUTTON_RIGHT:
 				if event.ctrl_pressed:
 					interaction.request_clear_crop(get_canvas_transform().affine_inverse() * event.position)
 				else:
-					_perform_context_interact()
+					interaction.perform_context_interact(false,get_canvas_transform().affine_inverse() * event.position)
 
 	if event.is_action_pressed("interact"):
 		_perform_context_interact()
 
 func _physics_process(delta: float) -> void:
-	if not GameManager.in_game or TimeManager.paused:
-		primary_action.holding = false
-		charged_tools.charging = false
+	if not GameManager.in_game or TimeManager.paused or not is_instance_valid(GameManager.world_node):
+		_clear_held_inputs()
 		return
 
 	_rim_light.energy = 0.38 if GameManager.world_node.caves.active else 0.02 if GameManager.world_node.in_interior else lerpf(0.02, 0.28, TimeManager.night_weight())
-	primary_action.tick_cooldown(delta)
-	supplies.tick_cooldown(delta)
-	movement.tick_cooldown(delta)
-	survival.tick_cooldown(delta)
 	if not GameManager.ui_modal_open:
+		primary_action.tick_cooldown(delta)
+		supplies.tick_cooldown(delta)
+		movement.tick_cooldown(delta)
+		survival.tick_cooldown(delta)
 		motion.advance(delta)
+	else:
+		_clear_held_inputs()
+
+	# 在面板上松开、切出窗口都只取消拖动。
+	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE) and not GameManager.world_node.construction.moving.is_empty():
+		_cancel_move()
 
 	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or GameManager.ui_modal_open:
 		if charged_tools.charging and not GameManager.ui_modal_open:
 			_release_aoe_charge()
-		charged_tools.charging = false
+		charged_tools.cancel()
 		primary_action.holding = false
 
 	charged_tools.tick(delta)
@@ -202,8 +271,7 @@ func _physics_process(delta: float) -> void:
 		_camera.update_feel(delta, movement.move_velocity, movement.is_sprinting)
 		fishing.tick(delta, GameManager.world_node, self)
 		_update_strike(delta)
-		if primary_action.holding and primary_action.cooldown <= 0.0 and movement.dash_remaining <= 0.0:
-			_perform_primary_action()
+		primary_action.repeat_or_flush()
 		survival.tick_survival(delta)
 		interaction_hints.update_interaction_hint()
 		interaction_hints.update_hover_inspection()
@@ -224,7 +292,7 @@ func _physics_process(delta: float) -> void:
 func get_nearby_stations() -> Dictionary:
 	return _nearby_stations
 
-func get_target_tile(mpos: Vector2 = get_global_mouse_position()) -> Vector2i:
+func get_target_tile(mpos: Vector2 = mouse_in_world()) -> Vector2i:
 	var world = GameManager.world_node
 	if world == null:
 		return Vector2i.ZERO
@@ -280,7 +348,7 @@ func _tick_mount_motion_and_audio(delta: float, move_delta: Vector2) -> void:
 			_last_mount_beat = beat
 			var t: Vector2i = world.world_to_tile(global_position)
 			var surf: String = world.get_tile_type(t.x, t.y)
-			var is_hard := surf in ["wood_floor", "bridge", "rock_ground"]
+			var is_hard := surf in ["wood_floor", "slate_path","pebble_path","bridge", "rock_ground"]
 			var vol_db := (0.5 if is_hard else -2.8) + (1.4 if movement.is_sprinting else 0.0)
 			var pitch_var := 0.10 if rid == "horse" else 0.07
 			SfxManager.play("hoof_ox" if rid == "ox" else "hoof_horse", pitch_var, vol_db)
@@ -302,10 +370,18 @@ func _draw() -> void:
 	var dir := "right" if aim.x>=0.0 else "left"
 	if absf(aim.y)>=absf(aim.x):
 		dir = "down" if aim.y>=0.0 else "up"
-	motion.draw_trail(self)
+	var outfit := GameManager.equipment.duplicate()
+	for part in outfit:
+		if outfit[part]!=null:
+			var def := ItemDB.get_item(outfit[part].id)
+			if def.has("visual_base"):
+				outfit[part] = {"id":def.visual_base}
+	motion.draw_trail(self, outfit)
 	var origin := Vector2.ZERO
 	var farm = GameManager.world_node.ranch
 	var rid: String = farm.ride_id() if farm.riding != "" else ""
+	if not farm.flying:
+		movement.draw_recovery(self,Vector2(0,6 if not rid.is_empty() else 0))
 	var ride_moving := false
 	var ride_gear := ""
 	var mount_bob := 0.0
@@ -332,28 +408,31 @@ func _draw() -> void:
 		pose["ride_moving"] = ride_moving or farm.flying
 		pose["ride_move_blend"] = 1.0 if farm.flying else _ride_move_blend
 		MountPainter.draw_shadow(self, rid, farm.height)
-		var back_info: Dictionary = MountPainter.draw_mount_back_layer(self, rid, mount_dir, _mount_phase, ride_moving or farm.flying, movement.is_sprinting, ride_gear, farm.height, mount_bob, mount_tilt, tint)
+		var back_info: Dictionary = MountPainter.draw_mount_back_layer(self, rid, mount_dir, _mount_phase, ride_moving or farm.flying, movement.is_sprinting, ride_gear, farm.height, mount_bob, mount_tilt, tint, farm.horn_pose)
 		var bridle_world: Vector2 = back_info["bridle"]
 		var mirror_f := -1.0 if dir == "left" else 1.0
 		pose["bridle_local"] = Vector2((bridle_world.x - origin.x) * mirror_f, bridle_world.y - origin.y)
 	elif motion.sneak_blend > 0.05:
 		draw_arc(Vector2(0, 0), 11.0, 0.0, TAU, 16, Color(0.62, 0.94, 0.72, 0.45 * motion.sneak_blend), 1.4)
-	var outfit := GameManager.equipment.duplicate()
-	for part in outfit:
-		if outfit[part]!=null:
-			var def := ItemDB.get_item(outfit[part].id)
-			if def.has("visual_base"):
-				outfit[part] = {"id":def.visual_base}
 	var tip: Vector2 = ArtDB.farmer.paint(self, origin, dir, outfit, GameManager.appearance, 1.0, tint, pose)
 	if not rid.is_empty():
-		MountPainter.draw_mount_front_layer(self, rid, mount_dir, _mount_phase, ride_moving or farm.flying, movement.is_sprinting, ride_gear, farm.height, mount_bob, mount_tilt, tint)
+		MountPainter.draw_mount_front_layer(self, rid, mount_dir, _mount_phase, ride_moving or farm.flying, movement.is_sprinting, ride_gear, farm.height, mount_bob, mount_tilt, tint, farm.horn_pose)
+		if rid == "ox":
+			farm.draw_bash(self)
 	if not fishing.state.is_empty():
 		fishing.draw_line_and_float(self,tip)
 
 	if charged_tools.charging:
-		var prog := clampf(charged_tools.elapsed / charged_tools.READY_TIME, 0.0, 1.0)
+		var rtime := charged_tools.ready_time()
+		var prog := clampf(charged_tools.elapsed / rtime, 0.0, 1.0)
 		var ring_col := Color(1.0, 0.88, 0.25, 0.85) if prog >= 1.0 else Color(0.75, 0.92, 1.0, 0.7)
 		draw_arc(Vector2(0, -14), 16.0, -PI * 0.5, -PI * 0.5 + TAU * prog, 20, ring_col, 2.2)
+		if prog >= 1.0:
+			var burst := clampf((charged_tools.elapsed - rtime) / 0.22, 0, 1)
+			for k in 8:
+				var spoke := Vector2.from_angle(k * PI / 4.0 + motion.elapsed * 1.5)
+				var at := Vector2(0, -14) + spoke * (16 + burst * 8)
+				draw_line(at, at + spoke * (7 - burst * 5), Color("#fff7c3"), 1.6)
 
 	if r_hold_progress > 0.02:
 		draw_arc(origin + Vector2(0, -44), 9.0, -PI * 0.5, -PI * 0.5 + TAU * clampf(r_hold_progress, 0.0, 1.0), 18, Color(1.0, 0.90, 0.45, 0.9), 2.2)
@@ -370,6 +449,8 @@ func _draw() -> void:
 		var note_pos := mouth + facing * (10.0 + wu * 20.0) + Vector2(sin(wu * TAU * 2.0) * 3.0, -6.0 - wu * 14.0)
 		draw_string(ThemeDB.fallback_font, note_pos, "♪", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1.0, 0.94, 0.55, 1.0 - wu * 0.7))
 
+	if farm.web > 0 or farm.poison > 0:
+		preload("res://scenes/entities/wild_attack_art.gd").ailments(self, farm.web, farm.poison)
 	if survival.is_sheltered():
 		draw_arc(Vector2(0, -12), 18.0, 0.0, TAU, 24, Color(0.5, 0.88, 1.0, 0.55), 1.6)
 
@@ -398,7 +479,7 @@ func _release_aoe_charge() -> void:
 	charged_tools.release_aoe_charge()
 
 # 攻击、工具动作、采集与命中时机。
-func _perform_primary_action(mpos: Vector2 = get_global_mouse_position()) -> void:
+func _perform_primary_action(mpos: Vector2 = mouse_in_world()) -> void:
 	primary_action.perform_primary_action(mpos)
 
 func _update_strike(delta: float) -> void:

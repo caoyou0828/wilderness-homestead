@@ -9,6 +9,7 @@ uniform float daylight;
 uniform float storm;
 uniform float dusk;
 uniform float zoom;
+#include "res://scenes/world/plunge_pool.gdshaderinc"
 
 varying vec2 world_pixel;
 
@@ -24,6 +25,10 @@ float hash2(vec2 v) {
 
 void fragment() {
 	float coverage = smoothstep(0.5,0.84,texture(TEXTURE,UV).b);
+	vec2 pool_offset=world_pixel-pool_center;
+	if (abs(pool_offset.x)<125. && abs(pool_offset.y)<90.) {
+		coverage=smoothstep(2.,13.,pool_depth(pool_offset,coverage*13.0));
+	}
 	if (coverage <= 0.0) { discard; }
 	vec2 p = floor(world_pixel);
 	float t = moment;

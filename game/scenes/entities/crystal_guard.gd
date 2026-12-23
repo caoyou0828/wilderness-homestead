@@ -1,11 +1,16 @@
 extends Node2D
 signal changed(value: int)
 const Layout := preload("res://scripts/cave_generator.gd")
+const Fauna := preload("res://scenes/entities/cave_fauna.gd")
 const OUTLINE := Color("#150f22")
+const DEATH_DUR := 0.34
 var display_name := "晶岩守卫"
 var behavior := "hostile"
 var creature_id := "crystal_guard"
+var species: Fauna
+var combat_tip := "红圈缩拢时离开锤击范围"
 var level := 0
+var _grid
 var hp: int
 var max_hp: int
 var slow := 0.0
@@ -23,15 +28,43 @@ var _move_blend := 0.0
 var _facing_x := 1.0
 var _squash := 0.0
 var _squash_vel := 0.0
+var _kb_vel := Vector2.ZERO
+var _jitter := 0.0
+var _dying := 0.0
+var _hit_dir := Vector2.RIGHT
 var path_timer := 0.0
 var waypoint := Vector2.ZERO
 var origin: Vector2
 var reach: float:
 	get: return 58.0 if level>=7 else 40.0
 
+func configure_species(id: String) -> void:
+	if id == "crystal_guard":
+		return
+	species = Fauna.new()
+	species.configure(self,id)
+
 func _ready() -> void:
 	origin=position
 	add_to_group("creatures")
+	if level > 0:
+		add_to_group("expedition_creatures")
+	elif GameManager.world_node != null:
+		_grid = GameManager.world_node.animals_grid
+		_grid.put(self, global_position)
+		set_notify_local_transform(true)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_LOCAL_TRANSFORM_CHANGED and _grid != null:
+		_grid.put(self, global_position)
+
+func _unregister() -> void:
+	if _grid != null:
+		_grid.erase(self)
+		_grid = null
+
+func _exit_tree() -> void:
+	_unregister()
 
 static func _ease_out_cubic(t: float) -> float:
 	var c := clampf(t, 0.0, 1.0)
@@ -42,26 +75,62 @@ static func _ease_in_out_cubic(t: float) -> float:
 	var c := clampf(t, 0.0, 1.0)
 	return 4.0 * c * c * c if c < 0.5 else 1.0 - pow(-2.0 * c + 2.0, 3.0) * 0.5
 
-func take_damage(amount: int,_dir: Vector2,_tool: String="") -> void:
+func take_damage(amount: int, dir: Vector2, tool: String = "") -> void:
 	if hp<=0:
 		return
 	_provoked=true
 	hp=maxi(0,hp-amount)
 	flash=0.14
+	_jitter=0.14
 	_squash_vel = clampf(_squash_vel - 2.3, -4.5, 4.5)
+	if dir.length_squared() > 0.001:
+		_hit_dir = dir.normalized()
+		_kb_vel = _hit_dir * (116.0 if tool in ["arrow_power", "spear"] else 90.0)
+	SfxManager.play_hit(tool, true)
 	changed.emit(hp)
 	EventBus.floating_text_requested.emit(global_position-Vector2(0,42),"-%d"%amount,Color("#ffdf93"))
 	if hp==0:
-		GameManager.world_node.spawn_dropped_item(global_position,"stone",randi_range(1,3))
-		hide()
-		queue_free()
+		remove_from_group("creatures")
+		_unregister()
+		charge = 0.0
+		_dying = DEATH_DUR
+		SfxManager.play("enemy_shatter", 0.07, -1.5)
+		var w = GameManager.world_node
+		if species != null:
+			species.drop_loot(w,global_position)
+		else:
+			w.spawn_dropped_item(global_position,"stone",randi_range(1,3))
+		var shard_c := Color("#78ffe8") if level<4 else (Color("#d894ff") if level<8 else Color("#ff824f"))
+		w.spawn_hit_particles(global_position - Vector2(0, 16), species.tint if species != null else shard_c, 16)
 	queue_redraw()
+
+func _slide_knockback(w: MainWorld, dt: float) -> void:
+	if _kb_vel.length_squared() <= 1.0:
+		return
+	var step_v := _kb_vel * dt
+	for d in [Vector2(step_v.x, 0.0), Vector2(0.0, step_v.y)]:
+		if w.is_circle_walkable(position + d, 8.0):
+			position += d
+	_kb_vel = _kb_vel.move_toward(Vector2.ZERO, 540.0 * dt)
 
 func _physics_process(delta: float) -> void:
 	if not is_visible_in_tree() or not GameManager.in_game or GameManager.ui_modal_open or TimeManager.paused:
 		return
 	var dt := minf(delta, 0.05)
 	var w: MainWorld=GameManager.world_node
+	if _dying > 0.0:
+		_dying = maxf(0.0, _dying - delta)
+		_jitter = maxf(0.0, _jitter - dt)
+		flash = maxf(0.0, flash - dt)
+		_slide_knockback(w, dt)
+		modulate.a = clampf(_dying / DEATH_DUR, 0.0, 1.0)
+		queue_redraw()
+		if _dying <= 0.0:
+			hide()
+			queue_free()
+		return
+	_jitter = maxf(0.0, _jitter - dt)
+	_slide_knockback(w, dt)
 	var hero := w.player.global_position
 	var dist := position.distance_to(hero)
 	if dist>500 and not _provoked:
@@ -77,6 +146,9 @@ func _physics_process(delta: float) -> void:
 		_attack_anim = maxf(0.0, _attack_anim - dt * 1.75)
 	cooldown-=delta
 	slow-=delta
+	if species != null and species.advance(self,w,dt):
+		queue_redraw()
+		return
 	var moving := false
 	if charge>0:
 		charge-=delta
@@ -87,9 +159,12 @@ func _physics_process(delta: float) -> void:
 			cooldown=1.65-level*0.06
 			_attack_anim = 1.0
 			_squash_vel = -3.4
-			w.spawn_hit_particles(position,Color("#ffc09c"),14)
-			if dist<=reach and not w.ranch.flying and w.get_tile_type(floori((hero.x+position.x)/64),floori((hero.y+position.y)/64)) not in MainWorld.SOLID_TERRAIN:
-				w.player.take_damage(Layout.DAMAGE[level],position.direction_to(hero))
+			if species != null:
+				species.strike(self,w,Layout.DAMAGE[level])
+			else:
+				w.spawn_hit_particles(position,Color("#ffc09c"),14)
+				if dist<=reach and not w.ranch.flying and w.get_tile_type(floori((hero.x+position.x)/64),floori((hero.y+position.y)/64)) not in MainWorld.SOLID_TERRAIN:
+					w.player.take_damage(Layout.DAMAGE[level],position.direction_to(hero))
 		queue_redraw()
 		return
 	if dist<130+level*8:
@@ -102,7 +177,11 @@ func _physics_process(delta: float) -> void:
 		_move_blend = lerpf(_move_blend, 1.0 if moving else 0.0, 1.0 - exp(-9.0 * dt))
 		queue_redraw()
 		return
-	if dist<reach-7:
+	if species != null and cooldown<=0 and species.wind_up(self,w,hero):
+		_move_blend = 0.0
+		queue_redraw()
+		return
+	if dist<reach-7 and (species == null or cooldown>0):
 		if cooldown<=0:
 			_charge_total = maxf(0.35, 0.76 - level * 0.023)
 			charge = _charge_total
@@ -126,6 +205,8 @@ func _move(w: MainWorld,target: Vector2,delta: float) -> bool:
 	if absf(dir.x) > 0.14:
 		_facing_x = lerpf(_facing_x, signf(dir.x), 1.0 - exp(-9.0 * minf(delta, 0.05)))
 	var velocity := dir*(33+level*3.5)*delta*(0.45 if slow>0 else 1.0)
+	if species != null:
+		velocity *= species.speed
 	var moved := false
 	for d in [Vector2(velocity.x,0),Vector2(0,velocity.y)]:
 		if w.is_circle_walkable(position+d,8):
@@ -175,6 +256,9 @@ func _taper_limb(a: Vector2, b: Vector2, wa: float, wb: float, base_c: Color, hi
 		draw_line(a + n * (wa * 0.32), b + n * (wb * 0.32), sh_c, 1.1)
 
 func _draw() -> void:
+	if species != null:
+		species.paint(self)
+		return
 	var crystal := Color("#78ffe8") if level<4 else (Color("#d894ff") if level<8 else Color("#ff824f"))
 	var crystal_hi := Color.WHITE if (flash > 0.0 or highlight > 0.0) else crystal.lightened(0.45)
 	var stone := Color("#5b5378") if level < 4 else (Color("#4a3b69") if level < 8 else Color("#573a44"))
@@ -225,9 +309,13 @@ func _draw() -> void:
 
 	var sx := 1.0 - _squash * 0.5
 	var sy := 1.0 + _squash * 0.6
+	var death_u := (1.0 - _dying / DEATH_DUR) if _dying > 0.0 else 0.0
+	var jit_x := sin(_jitter * 92.0) * 2.8 * (_jitter / 0.14) if _jitter > 0.0 else 0.0
+	var death_off := Vector2(jit_x + _hit_dir.x * 8.0 * death_u, death_u * death_u * 13.0)
+	var death_rot := (1.0 if _hit_dir.x >= 0.0 else -1.0) * 0.44 * death_u
 	var body_bob := -absf(walk_s) * 2.1 + breath * 0.9 - charge_u * 2.0 + slam_hold * 3.8
 	var brace_x := (charge_u * 2.5 + slam_hold * 2.0)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2(sx, sy))
+	draw_set_transform(death_off, death_rot, Vector2(sx * (1.0 - death_u * 0.18), sy * (1.0 - death_u * 0.24)))
 
 	# 1. 破旧古符文披风（4段布料波浪，固定于肩背，行走与挥锤时自然扬起）
 	var waist := Vector2(face_s * (slam_hold * 2.5 - charge_u * 1.5), -16.5 + body_bob)
@@ -455,6 +543,16 @@ func _draw() -> void:
 			]), crystal_hi)
 
 	draw_set_transform(Vector2.ZERO)
-	if hp<max_hp:
+	if _dying > 0.0:
+		var du := 1.0 - _dying / DEATH_DUR
+		for k in range(7):
+			var ang := -PI * 0.85 + float(k) * 0.45 + _hit_dir.x * 0.25
+			var spd := 18.0 + float(k % 3) * 11.0
+			var sp := Vector2(0.0, -18.0) + Vector2.from_angle(ang) * (spd * du) + Vector2(0.0, 26.0 * du * du)
+			var sr := (3.8 - float(k % 2) * 1.1) * (1.0 - du * 0.45)
+			draw_colored_polygon(PackedVector2Array([
+				sp + Vector2(0.0, -sr), sp + Vector2(sr * 0.7, 0.0), sp + Vector2(0.0, sr), sp + Vector2(-sr * 0.7, 0.0)
+			]), crystal_hi)
+	elif hp<max_hp and hp>0:
 		draw_rect(Rect2(-16,-50,32,4),Color("#201727"))
 		draw_rect(Rect2(-15,-49,30.0*hp/max_hp,2),crystal)

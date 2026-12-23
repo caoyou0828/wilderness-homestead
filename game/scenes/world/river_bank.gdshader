@@ -3,8 +3,10 @@ shader_type canvas_item;
 // R is the channel (including the span under a bridge), G is seawater.
 // Each chunk includes two rows of neighbouring samples on every side.
 uniform sampler2D channel : filter_linear, repeat_disable;
+#include "res://scenes/world/plunge_pool.gdshaderinc"
 uniform vec2 first_tile;
 uniform bool winter;
+uniform float tide = 0.0;
 varying vec2 world_pixel;
 
 void vertex() {
@@ -40,9 +42,11 @@ void fragment() {
 	float grit = grain(floor(p/2.0))-0.5;
 	float bend = sin(dot(p,vec2(.053,.096))) + 0.5*sin(dot(p,vec2(-.15,.063)));
 	// river_channel.gd follows the midpoint of the bank blend below, without grain.
-	float depth = (field.r-.48)*52.0 + bend + grit*.95;
-	if (depth < -2.0) { discard; }
+	float depth = pool_depth(p-pool_center,(field.r-.48)*52.0) + bend + grit*.95;
+	// 海浪只在固定岸线以外叠加薄薄一层水沫，桥面、内陆河与可走边界保持原状。
+	if (depth < -2.0-15.0*salt) { discard; }
 	vec3 water = mix(COLOR.rgb,vec3(.095,.56,.66),.40*salt);
+	float opacity = smoothstep(-2.,-1.1,depth);
 	if (depth < 15.0) {
 		float wave = sin(dot(p,vec2(.12,.14)) + TIME*2.1) + sin(.19*p.y-TIME*1.8);
 		float foam = depth - 4.8 - wave*(.62+salt);
@@ -59,6 +63,18 @@ void fragment() {
 		float line = 1.0-smoothstep(.38,1.35,abs(foam));
 		water = mix(water,vec3(.88,1.,.98),line*(.53+.20*wave+.22*salt));
 		water = mix(bank,water,smoothstep(1.15,2.1,depth+salt*1.8));
+		if (salt>0.01 && depth<1.0) {
+			float crest = .5+.5*sin(TIME*1.42+bend*.51+.17*wave);
+			float wash = depth + (3.0+9.0*tide)*(.25+.75*crest)+wave*.71;
+			float spray = (1.0-smoothstep(.32,1.43,abs(wash)))*(.62+grit*.43);
+			float wet = smoothstep(-15.0,-2.0,depth+tide*2.0);
+			float film = smoothstep(-1.7,.85,wash);
+			float factor = salt*(1.0-smoothstep(-1.8,.25,depth));
+			vec3 shore = mix(vec3(.57,.38,.25),vec3(.47,.87,.81),film);
+			shore = mix(shore,vec3(.93,1.,.95),spray);
+			water = mix(water,shore,factor);
+			opacity = max(opacity,factor*(wet*.24+film*.28+spray*.59));
+		}
 	}
-	COLOR = vec4(water,smoothstep(-2.,-1.1,depth));
+	COLOR = vec4(water,opacity);
 }

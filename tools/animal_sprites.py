@@ -48,6 +48,41 @@ def ell(cx, cy, rx, ry, c, out=OUT, hi=None, sh=None):
         P.draw.ellipse((cx - rx * 0.55, cy - ry * 0.72, cx + rx * 0.3, cy - ry * 0.15), fill="#" + hi)
 
 
+def sculpt(cx, cy, rx, ry, c, hi=None, sh=None, deep=None, rim=None):
+    """4-tier sculpted volume shading for rich pixel forms."""
+    s_col = sh or shade(c, 0.75)
+    d_col = deep or shade(s_col, 0.78)
+    h_col = hi or mix(c, "ffffff", 0.36)
+    m_col = mix(c, h_col, 0.48)
+    P.draw.ellipse((cx - rx, cy - ry, cx + rx, cy + ry), fill="#" + d_col)
+    P.draw.ellipse((cx - rx + 0.15, cy - ry + 0.15, cx + rx - 0.35, cy + ry - 0.75), fill="#" + s_col)
+    P.draw.ellipse((cx - rx + 0.3, cy - ry + 0.2, cx + rx - 0.85, cy + ry - 1.5), fill="#" + c)
+    if rx >= 3.2 and ry >= 2.6:
+        P.draw.ellipse((cx - rx * 0.68, cy - ry * 0.78, cx + rx * 0.46, cy + ry * 0.08), fill="#" + m_col)
+    P.draw.ellipse((cx - rx * 0.52, cy - ry * 0.74, cx + rx * 0.24, cy - ry * 0.22), fill="#" + h_col)
+    if rim:
+        px(cx - rx * 0.25, cy - ry * 0.65, rim)
+
+
+def crease(pts, col, width=1):
+    """Crisp internal pixel separation line (jaw, wing fold, ear base, haunch)."""
+    P.draw.line(pts, fill="#" + col, width=width)
+
+
+def rich_eye(x, y, iris="4d2a34", glint="fffef2", brow=None, closed=False):
+    ix, iy = int(round(x)), int(round(y))
+    if closed:
+        rect(ix - 1, iy + 1, 3, 1, INK)
+        if brow:
+            px(ix - 1, iy, brow)
+        return
+    if brow:
+        rect(ix, iy - 1, 2, 1, brow)
+    rect(ix, iy, 2, 2, INK)
+    px(ix + 1, iy + 1, iris)
+    px(ix, iy, glint)
+
+
 def seg(x1, y1, x2, y2, w, c, out=OUT):
     if out:
         P.draw.line((x1, y1, x2, y2), fill="#" + out, width=w + 2)
@@ -76,9 +111,10 @@ def eye(x, y, col=INK, glint="fffdf0", closed=False):
 
 def grass_tuft(cx, cy):
     # cute nibbled grass blades right at the mouth in grazing pose
-    P.draw.line((cx - 2, cy + 2, cx - 4, cy - 2), fill="#4a9e4a", width=1)
+    P.draw.line((cx - 2, cy + 2, cx - 4, cy - 2), fill="#3d8c40", width=1)
     P.draw.line((cx, cy + 2, cx, cy - 3), fill="#6ec45e", width=1)
     P.draw.line((cx + 2, cy + 2, cx + 4, cy - 2), fill="#4a9e4a", width=1)
+    px(cx, cy - 3, "a8eb7c")
 
 
 def auto_outline(img, out_hex=OUT):
@@ -99,72 +135,124 @@ def auto_outline(img, out_hex=OUT):
 
 
 def foot(cx, cy, w, col, web=False):
-    rect(cx - w // 2, cy, w, 2, col)
+    ix, iy = int(round(cx)), int(round(cy))
+    sh = shade(col, 0.72)
+    rect(ix - w // 2, iy, w, 2, col)
+    px(ix - w // 2, iy + 1, sh)
+    px(ix + w // 2, iy, mix(col, "ffffff", 0.35))
     if web:
-        px(cx - w // 2 - 1, cy + 1, col)
-        px(cx + w // 2 + 1, cy + 1, col)
+        px(ix - w // 2 - 1, iy + 1, col)
+        px(ix + w // 2 + 1, iy + 1, col)
+        px(ix, iy + 1, mix(col, "ffffff", 0.2))
+    else:
+        px(ix - w // 2 - 1, iy, sh)
 
 
-def q_leg(tx, ty, bx, by, w, col, hoof_c, far=False, lift=0):
+def q_leg(tx, ty, bx, by, w, col, hoof_c, far=False, lift=0, sock_c=None):
     if _BODY_ONLY:
         return
-    lc = shade(col, 0.66) if far else col
-    hc = shade(hoof_c, 0.72) if far else hoof_c
+    lc = shade(col, 0.64) if far else col
+    lc_low = shade(lc, 0.86)
+    lc_hi = mix(lc, "ffffff", 0.25)
+    hc = shade(hoof_c, 0.70) if far else hoof_c
     by2 = by - lift
-    mx = (tx + bx) / 2.0 + (1.4 if bx > tx else -1.2)
-    my = (ty + by2) / 2.0 - lift * 0.4
-    P.draw.line((tx, ty, mx, my, bx, by2), fill="#" + lc, width=w)
-    rect(bx - w // 2, by2 - 1, w + (1 if w <= 2 else 0), 2, hc)
+    hind = tx < 20
+    bend = (-1.6 - lift * 0.2) if hind else (1.5 + lift * 0.25)
+    mx = (tx + bx) / 2.0 + bend
+    my = (ty + by2) / 2.0 - lift * 0.35
+    P.draw.line((tx, ty, mx, my), fill="#" + lc, width=w)
+    P.draw.line((mx, my, bx, by2), fill="#" + lc_low, width=max(2, w - (1 if w >= 4 else 0)))
+    if not far and w >= 3:
+        P.draw.line((tx, ty + 1, mx, my), fill="#" + lc_hi, width=1)
+    if sock_c:
+        sc = shade(sock_c, 0.72) if far else sock_c
+        rect(bx - w // 2, by2 - 3, w, 2, sc)
+    hw = w + (1 if w <= 2 else 0)
+    rect(bx - w // 2, by2 - 1, hw, 2, hc)
+    if not far:
+        px(bx - w // 2 + hw - 1, by2 - 1, mix(hc, "ffffff", 0.28))
 
 
 def tucked_paw(cx, cy, col, hoof_c):
-    ell(cx, cy, 3.0, 1.8, shade(col, 0.88), out=None)
-    rect(cx + 1, cy, 2, 2, hoof_c)
+    sculpt(cx, cy, 3.2, 1.9, shade(col, 0.90), hi=col, sh=shade(col, 0.68))
+    rect(cx + 1, cy - 0.5, 2, 2, hoof_c)
 
 
 # ==================== 1. 家禽与鸟类 (hen, silkie, duck, goose, pheasant) ====================
 
+def _chicken_tail(ox, oy, silkie, compact=False):
+    if silkie:
+        if compact:
+            pgon([(ox + 2, oy + 2), (ox - 7, oy - 5), (ox - 4, oy + 2), (ox - 8, oy + 3), (ox, oy + 6)], "1c5866", out=None)
+            pgon([(ox + 1, oy + 2), (ox - 5, oy - 3), (ox - 1, oy + 4)], "3aa6a6", out=None)
+            px(ox - 5, oy - 3, "73ded6")
+        else:
+            pgon([(ox + 1, oy), (ox - 9, oy - 8), (ox - 5, oy - 2), (ox - 10, oy - 1), (ox - 6, oy + 3), (ox - 9, oy + 5), (ox + 1, oy + 5)], "184c59", out=None)
+            pgon([(ox + 1, oy), (ox - 8, oy - 7), (ox - 3, oy - 1), (ox + 1, oy + 2)], "2c8c99", out=None)
+            pgon([(ox, oy + 2), (ox - 8, oy - 1), (ox - 2, oy + 4)], "4ac2bd", out=None)
+            px(ox - 7, oy - 6, "8cf2e8")
+    else:
+        if compact:
+            pgon([(ox + 2, oy + 2), (ox - 6, oy - 4), (ox - 3, oy + 2), (ox - 6, oy + 3), (ox, oy + 5)], "cfa878", out=None)
+            pgon([(ox + 1, oy + 2), (ox - 4, oy - 2), (ox, oy + 3)], "fff4dc", out=None)
+        else:
+            pgon([(ox + 1, oy), (ox - 7, oy - 7), (ox - 4, oy - 1), (ox - 8, oy + 1), (ox - 4, oy + 4), (ox + 1, oy + 5)], "bfa074", out=None)
+            pgon([(ox + 1, oy), (ox - 6, oy - 6), (ox - 2, oy), (ox + 1, oy + 2)], "f2dfc0", out=None)
+            pgon([(ox, oy + 2), (ox - 6, oy + 1), (ox - 1, oy + 4)], "fffaf0", out=None)
+
+
+def _chicken_wing(wx, wy, wing, b_hi, b_sh):
+    w_deep = shade(wing, 0.68)
+    sculpt(wx, wy, 6.0, 3.7, wing, hi=mix(wing, b_hi, 0.52), sh=shade(wing, 0.80), deep=w_deep)
+    # Scalloped wing coverts & tertial flight feather notches
+    for k in range(3):
+        px(wx - 3 + k * 2, wy, w_deep)
+        px(wx - 3 + k * 2, wy - 1, mix(wing, b_hi, 0.55))
+    crease((wx - 5, wy + 2, wx + 2, wy + 3, wx + 5, wy + 1), shade(b_sh, 0.72))
+
+
 def draw_chicken(frame, silkie=False):
-    body = "e89b4b" if silkie else "fff4dc"
-    b_sh = "c4732e" if silkie else "e3cba3"
-    b_hi = "ffc882" if silkie else "ffffff"
-    wing = "c77a32" if silkie else "e8d4b5"
-    comb = "d93a32" if silkie else "e8463e"
+    body = "eb9c49" if silkie else "fff5e0"
+    b_sh = "bd6c28" if silkie else "dec399"
+    b_deep = "8f4b19" if silkie else "b8986c"
+    b_hi = "ffd18c" if silkie else "ffffff"
+    wing = "c9772e" if silkie else "ead5b3"
+    comb = "d6322d" if silkie else "eb413b"
     leg = "c98d2f" if silkie else "e69b35"
     if frame == 3:
-        # 趴窝睡觉：圆滚滚贴地收爪闭眼
+        _chicken_tail(14, 28, silkie, compact=True)
+        sculpt(23, 30, 10.2, 5.9, body, hi=b_hi, sh=b_sh, deep=b_deep)
+        _chicken_wing(21.8, 30.5, wing, b_hi, b_sh)
+        sculpt(32, 26.8, 4.8, 4.5, body, hi=b_hi, sh=b_sh, deep=b_deep)
+        crease((28, 25, 29, 29), b_sh)
         if silkie:
-            pgon([(14, 29), (6, 23), (10, 31), (15, 33)], "267c8a", out=None)
-        else:
-            pgon([(14, 29), (8, 25), (12, 32)], b_sh, out=None)
-        ell(23, 30, 10.0, 5.8, body, out=None, hi=b_hi, sh=b_sh)
-        ell(22, 30.5, 6.2, 3.4, wing, out=None, hi=mix(wing, b_hi, 0.4), sh=shade(wing, 0.78))
-        ell(32, 27, 4.6, 4.4, body, out=None, hi=b_hi, sh=b_sh)
-        for i, h_off in enumerate((0, -1, 0)):
-            ell(30 + i * 2.0, 22.5 + h_off, 1.5, 1.8, comb, out=None)
-        pgon([(36, 27.5), (40, 28.5), (36, 29.5)], "f7b538", out=None)
-        eye(32.5, 26.2, closed=True)
+            ell(29.5, 23.2, 2.2, 1.6, b_hi, out=None, sh=body)
+        for i, h_off in enumerate((0, -1.2, -0.3)):
+            sculpt(30.2 + i * 2.0, 22.3 + h_off, 1.6, 1.9, comb, hi="ff8375", sh="991f1c")
+        ell(34.2, 30.2, 1.4, 1.7, comb, out=None, sh="991f1c")
+        pgon([(36, 27.0), (40.5, 28.4), (36, 29.6)], "f7b538", out=None)
+        px(37, 27.6, "ffe896")
+        rich_eye(32.5, 25.8, closed=True, brow=b_deep)
+        px(31, 28.2, "f2a299")
         return
     if frame == 2:
-        # 低头啄食：身子前倾、脖子下探啄地上的草籽
-        seg(19, 29, 19, 35, 2, shade(leg, 0.8), out=None)
-        foot(19, 35, 4, shade(leg, 0.8))
+        seg(19, 29, 19, 35, 2, shade(leg, 0.76), out=None)
+        foot(19, 35, 4, shade(leg, 0.76))
         seg(25, 29, 25, 35, 2, leg, out=None)
         foot(25, 35, 4, leg)
-        if silkie:
-            pgon([(16, 21), (7, 13), (10, 19), (6, 20), (14, 24)], "267c8a", out=None)
-            pgon([(15, 21), (8, 14), (12, 19)], "3fa9a8", out=None)
-        else:
-            pgon([(16, 21), (9, 14), (12, 20), (15, 24)], b_sh, out=None)
-        ell(22, 25, 9.0, 5.8, body, out=None, hi=b_hi, sh=b_sh)
-        ell(21, 25, 5.6, 3.4, wing, out=None, hi=mix(wing, b_hi, 0.45), sh=shade(wing, 0.78))
-        # lowered neck & head pecking ground
-        ell(30, 27, 4.8, 4.4, body, out=None, hi=b_hi, sh=b_sh)
-        ell(35, 30, 4.2, 4.0, body, out=None, hi=b_hi, sh=b_sh)
-        for i in range(3):
-            ell(34 + i * 1.8, 25.5, 1.5, 1.8, comb, out=None)
-        pgon([(38, 32), (42, 35), (36, 34)], "f7b538", out=None)
-        eye(35.5, 29.0)
+        _chicken_tail(15, 20, silkie)
+        sculpt(22, 25, 9.2, 5.9, body, hi=b_hi, sh=b_sh, deep=b_deep)
+        _chicken_wing(20.8, 25, wing, b_hi, b_sh)
+        sculpt(29.8, 26.8, 4.9, 4.5, body, hi=b_hi, sh=b_sh, deep=b_deep)
+        sculpt(35, 29.8, 4.4, 4.1, body, hi=b_hi, sh=b_sh, deep=b_deep)
+        for hk in range(3):
+            px(29 + hk * 2, 25 + hk, b_sh)
+        for i, h_off in enumerate((0, -1, 0)):
+            sculpt(34 + i * 1.8, 25.3 + h_off, 1.5, 1.9, comb, hi="ff8375", sh="991f1c")
+        ell(35, 33.2, 1.3, 1.8, comb, out=None, sh="991f1c")
+        pgon([(38, 31.5), (42.5, 35), (36, 33.8)], "f7b538", out=None)
+        px(39, 32.5, "ffe896")
+        rich_eye(35.5, 28.8, iris="6b3529")
         grass_tuft(41, 34)
         return
     bob = frame
@@ -172,54 +260,69 @@ def draw_chicken(frame, silkie=False):
     l1 = 2 if frame else 0
     l2 = 0 if frame else 2
     if not _BODY_ONLY:
-        seg(20, 29, 20 + s, 35 - l1, 2, shade(leg, 0.8), out=None)
-        foot(20 + s, 35 - l1, 4, shade(leg, 0.8))
+        seg(20, 29, 20 + s, 35 - l1, 2, shade(leg, 0.76), out=None)
+        foot(20 + s, 35 - l1, 4, shade(leg, 0.76))
         seg(26, 29, 26 - s, 35 - l2, 2, leg, out=None)
         foot(26 - s, 35 - l2, 4, leg)
+    _chicken_tail(15, 22 - bob, silkie)
+    sculpt(22, 25 - bob, 9.2, 6.1, body, hi=b_hi, sh=b_sh, deep=b_deep)
+    sculpt(28.2, 20.8 - bob, 5.6, 5.6, body, hi=b_hi, sh=b_sh, deep=b_deep)
+    # Hackle neck feather scallops
+    for hk in ((27, 21), (29, 22), (31, 23), (28, 24)):
+        px(hk[0], hk[1] - bob, b_sh)
+    sculpt(31, 15.8 - bob, 4.9, 4.7, body, hi=b_hi, sh=b_sh, deep=b_deep)
     if silkie:
-        outlined_poly([(15, 22 - bob), (6, 15 - bob), (9, 20 - bob), (5, 21 - bob), (11, 25 - bob), (16, 26 - bob)], "267c8a", out_c=OUT, width=1)
-        pgon([(15, 22 - bob), (7, 16 - bob), (11, 21 - bob), (16, 24 - bob)], "3fa9a8", out=None)
-        pgon([(14, 24 - bob), (6, 21 - bob), (12, 25 - bob)], "1d5c69", out=None)
-    else:
-        pgon([(15, 22 - bob), (8, 16 - bob), (11, 22 - bob), (7, 24 - bob), (15, 26 - bob)], shade(b_sh, 0.9), out=None)
-        pgon([(14, 21 - bob), (9, 17 - bob), (12, 22 - bob)], body, out=None)
-    ell(22, 25 - bob, 9, 6, body, out=None, hi=b_hi, sh=b_sh)
-    ell(28, 21 - bob, 5.5, 5.5, body, out=None, hi=b_hi, sh=b_sh)
-    ell(31, 16 - bob, 4.8, 4.6, body, out=None, hi=b_hi, sh=b_sh)
-    for i, h_off in enumerate((0, -1, 0)):
-        ell(29 + i * 2.2, 11 + h_off - bob, 1.8, 2.2, comb, out=None, hi="ff7a6b", sh="a62621")
-    ell(34, 20 - bob, 1.6, 2.2, comb, out=None, sh="a62621")
-    pgon([(35, 16 - bob), (40, 17.5 - bob), (35, 19 - bob)], "f7b538", out=None)
-    px(37, 17 - bob, "ffe58f")
-    eye(32, 15 - bob)
-    px(30, 18 - bob, "f5b0a4")
-    ell(21, 25 - bob + (1 if frame else 0), 5.8, 3.6, wing, out=None, hi=mix(wing, b_hi, 0.45), sh=shade(wing, 0.78))
+        ell(28.2, 12.6 - bob, 2.2, 1.8, b_hi, out=None, sh=body)
+    for i, h_off in enumerate((0, -1.2, -0.2)):
+        sculpt(29.2 + i * 2.1, 10.8 + h_off - bob, 1.8, 2.3, comb, hi="ff8375", sh="991f1c")
+    ell(34.2, 20.0 - bob, 1.6, 2.3, comb, out=None, hi="ff7568", sh="991f1c")
+    pgon([(35, 15.6 - bob), (40.5, 17.3 - bob), (35, 19.0 - bob)], "f7b538", out=None)
+    crease((35.5, 17.5 - bob, 39.5, 17.5 - bob), "b8721c")
+    px(37, 16.5 - bob, "fff0a6")
+    rich_eye(32, 14.8 - bob, iris="6b3529")
+    ell(29.5, 17.2 - bob, 1.3, 1.1, "fff0e6" if silkie else "f5b2a8", out=None)
+    _chicken_wing(21, 25 - bob + (1 if frame else 0), wing, b_hi, b_sh)
 
 
 def draw_duck(frame):
-    leg = "e0822b"
+    leg = "e38127"
     if frame == 3:
-        pgon([(12, 30), (7, 26), (11, 33)], "e6e1d3", out=None)
-        ell(22, 31, 10.5, 5.6, "d9d4c7", out=None, hi="f7f5ee", sh="a69f92")
-        ell(21, 30.5, 6.2, 3.2, "9c8f7d", out=None, hi="bfb29e", sh="73685a")
-        rect(19, 30, 4, 2, "2f8fa8")
-        ell(31, 26.5, 5.0, 4.4, "277a58", out=None, hi="48ba83", sh="174f38")
-        ell(37, 28, 3.6, 1.6, "f2a93b", out=None, hi="ffd770")
-        eye(31.5, 25.5, closed=True)
+        # Drake black tail curl + creamy tail
+        pgon([(12, 30), (6, 26), (11, 33)], "ebe6d8", out=None)
+        P.draw.arc((7, 24, 13, 29), 30, 260, fill="#242936", width=2)
+        sculpt(22, 31, 10.6, 5.7, "ded9cc", hi="faf8f2", sh="aba395", deep="827b6f")
+        # Chestnut mallard breast bib
+        sculpt(29.5, 31.2, 4.4, 3.8, "8f482c", hi="b86442", sh="66301c")
+        sculpt(20.8, 30.5, 6.4, 3.4, "9c8e7b", hi="c7b9a5", sh="6e6253")
+        rect(18, 29.5, 1, 3, "ffffff")
+        rect(19, 29.5, 3, 3, "1f7c9e")
+        px(20, 30, "6ee2f5")
+        rect(22, 29.5, 1, 3, "211d29")
+        sculpt(31.2, 26.2, 5.1, 4.5, "227855", hi="4ed192", sh="134a34", rim="85ffd0")
+        rect(28, 29.2, 6, 1, "ffffff")
+        sculpt(37.2, 27.8, 3.7, 1.7, "f2a93b", hi="ffe082", sh="bd7119")
+        px(40, 27.8, "3b2a22")
+        rich_eye(31.8, 25.2, closed=True)
         return
     if frame == 2:
-        seg(19, 29, 19, 35, 2, shade(leg, 0.8), out=None)
-        foot(19, 35, 5, shade(leg, 0.8), web=True)
+        seg(19, 29, 19, 35, 2, shade(leg, 0.78), out=None)
+        foot(19, 35, 5, shade(leg, 0.78), web=True)
         seg(25, 29, 25, 35, 2, leg, out=None)
         foot(25, 35, 5, leg, web=True)
-        pgon([(13, 22), (7, 17), (11, 24)], "e6e1d3", out=None)
-        ell(21, 25.5, 10.0, 5.8, "d9d4c7", out=None, hi="f7f5ee", sh="a69f92")
-        ell(20, 25, 6.2, 3.4, "9c8f7d", out=None, hi="bfb29e")
-        rect(18, 25, 4, 2, "2f8fa8")
-        P.draw.line((29, 25, 34, 30), fill="#ffffff", width=4)
-        ell(35, 30, 4.6, 4.0, "277a58", out=None, hi="48ba83", sh="174f38")
-        ell(40, 33, 3.4, 1.6, "f2a93b", out=None, hi="ffd770")
-        eye(35.5, 29.0)
+        pgon([(13, 22), (7, 17), (11, 24)], "ebe6d8", out=None)
+        P.draw.arc((7, 15, 13, 20), 30, 260, fill="#242936", width=2)
+        sculpt(21, 25.5, 10.2, 5.9, "ded9cc", hi="faf8f2", sh="aba395", deep="827b6f")
+        sculpt(28.5, 26.8, 4.5, 4.0, "8f482c", hi="b86442", sh="66301c")
+        sculpt(20, 25, 6.4, 3.5, "9c8e7b", hi="c7b9a5", sh="6e6253")
+        rect(17, 24.5, 1, 3, "ffffff")
+        rect(18, 24.5, 3, 3, "1f7c9e")
+        px(19, 25, "6ee2f5")
+        rect(21, 24.5, 1, 3, "211d29")
+        P.draw.line((30, 26, 33, 29), fill="#ffffff", width=4)
+        sculpt(35, 30, 4.7, 4.1, "227855", hi="4ed192", sh="134a34", rim="85ffd0")
+        sculpt(40, 33, 3.5, 1.7, "f2a93b", hi="ffe082", sh="bd7119")
+        px(43, 33, "3b2a22")
+        rich_eye(35.5, 28.8, iris="4d2a1e")
         grass_tuft(42, 34)
         return
     bob = frame
@@ -227,45 +330,68 @@ def draw_duck(frame):
     l1 = 2 if frame else 0
     l2 = 0 if frame else 2
     if not _BODY_ONLY:
-        seg(19, 29, 19 + s, 35 - l1, 2, shade(leg, 0.8), out=None)
-        foot(19 + s, 35 - l1, 5, shade(leg, 0.8), web=True)
+        seg(19, 29, 19 + s, 35 - l1, 2, shade(leg, 0.78), out=None)
+        foot(19 + s, 35 - l1, 5, shade(leg, 0.78), web=True)
         seg(25, 29, 25 - s, 35 - l2, 2, leg, out=None)
         foot(25 - s, 35 - l2, 5, leg, web=True)
-    pgon([(13, 24 - bob), (7, 19 - bob), (11, 26 - bob), (15, 27 - bob)], "e6e1d3", out=None)
-    ell(22, 26 - bob, 10.5, 6.2, "d9d4c7", out=None, hi="f7f5ee", sh="a69f92")
-    ell(21, 25.5 - bob, 6.5, 3.8, "9c8f7d", out=None, hi="bfb29e", sh="73685a")
-    rect(19, 25 - bob, 4, 2, "2f8fa8")
-    px(19, 25 - bob, "69d4eb")
-    rect(28, 17 - bob, 5, 7, "d9d4c7")
-    rect(28, 19 - bob, 5, 2, "ffffff")
-    ell(31, 14 - bob, 5.2, 4.6, "277a58", out=None, hi="48ba83", sh="174f38")
-    ell(37.5, 15.5 - bob, 4.0, 1.8, "f2a93b", out=None, hi="ffd770", sh="c7771e")
-    px(38, 15 - bob, "9c5814")
-    eye(32, 13 - bob)
+    pgon([(13, 24 - bob), (6, 19 - bob), (11, 26 - bob), (15, 27 - bob)], "ebe6d8", out=None)
+    P.draw.arc((6, 17 - bob, 12, 22 - bob), 30, 250, fill="#242936", width=2)
+    sculpt(21.8, 26 - bob, 10.6, 6.3, "ded9cc", hi="faf8f2", sh="aba395", deep="827b6f")
+    # Vermiculated flank ticks & chestnut mallard breast
+    for vx, vy in ((15, 26), (17, 28), (20, 29), (23, 29)):
+        px(vx, vy - bob, "9e9687")
+    sculpt(29.2, 24.5 - bob, 4.6, 4.6, "8f482c", hi="ba6543", sh="66301c")
+    sculpt(20.6, 25.3 - bob, 6.6, 3.9, "9c8e7b", hi="c7b9a5", sh="6e6253")
+    crease((15, 27 - bob, 24, 28 - bob), "5c5144")
+    # Iridescent speculum bar framed by white & black
+    rect(17, 24.5 - bob, 1, 3, "ffffff")
+    rect(18, 24.5 - bob, 3, 3, "1f7c9e")
+    px(19, 25 - bob, "73ebff")
+    rect(21, 24.5 - bob, 1, 3, "211d29")
+    # Crisp white neck collar + emerald head
+    rect(28, 17 - bob, 5, 6, "227855")
+    rect(27.5, 19.5 - bob, 6, 2, "ffffff")
+    px(28, 20.5 - bob, "cfc9bc")
+    sculpt(31.2, 14 - bob, 5.3, 4.7, "227855", hi="4ed192", sh="134a34", rim="85ffd0")
+    px(29, 13 - bob, "2ca69c")
+    sculpt(37.6, 15.5 - bob, 4.1, 1.9, "f2a93b", hi="ffe082", sh="bd7119")
+    crease((34.5, 16 - bob, 41, 16 - bob), "9c5814")
+    px(38, 14.8 - bob, "8c4d10")
+    px(41, 15.5 - bob, "36251e")
+    rich_eye(32.2, 12.8 - bob, iris="4d2a1e")
 
 
 def draw_goose(frame):
     leg = "de7326"
     if frame == 3:
-        pgon([(11, 30), (6, 27), (10, 33)], "ebe5d6", out=None)
-        ell(22, 31, 11.2, 5.8, "fffaf0", out=None, hi="ffffff", sh="cfc5b4")
-        ell(21, 30.5, 6.6, 3.4, "e6dfd1", out=None, hi="ffffff", sh="bfb5a3")
-        ell(32, 26, 4.6, 4.0, "fffaf0", out=None, hi="ffffff", sh="d6cdc0")
-        pgon([(35.5, 26), (41, 27.5), (35.5, 28.5)], "f08c2e", out=None)
-        eye(32.5, 25, closed=True)
+        pgon([(11, 30), (5, 26), (9, 31), (6, 32), (11, 34)], "e8e1d1", out=None)
+        sculpt(22, 31, 11.4, 5.9, "fffaf0", hi="ffffff", sh="cfc5b4", deep="ad9f8c")
+        sculpt(21, 30.4, 6.8, 3.6, "ebe4d5", hi="ffffff", sh="bfb4a2")
+        for k in range(3):
+            px(18 + k * 2, 30.5, "aba08e")
+        crease((16, 32.5, 25, 32.5), "aba08e")
+        sculpt(32, 25.8, 4.8, 4.2, "fffaf0", hi="ffffff", sh="cfc5b4")
+        ell(35.2, 24.5, 1.7, 1.4, "e66a22", out=None, hi="ffa666")
+        pgon([(35.5, 25.6), (41.5, 27.4), (35.5, 28.8)], "f08c2e", out=None)
+        crease((36, 27.4, 40.5, 27.6), "b55b14")
+        rich_eye(32.5, 24.8, closed=True)
         return
     if frame == 2:
-        seg(19, 29, 19, 35, 2, shade(leg, 0.8), out=None)
-        foot(19, 35, 6, shade(leg, 0.8), web=True)
+        seg(19, 29, 19, 35, 2, shade(leg, 0.78), out=None)
+        foot(19, 35, 6, shade(leg, 0.78), web=True)
         seg(25, 29, 25, 35, 2, leg, out=None)
         foot(25, 35, 6, leg, web=True)
-        pgon([(12, 23), (6, 19), (11, 27)], "ebe5d6", out=None)
-        ell(20, 26, 10.8, 6.4, "fffaf0", out=None, hi="ffffff", sh="cfc5b4")
-        ell(19, 25, 6.5, 3.6, "e6dfd1", out=None, hi="ffffff")
-        P.draw.line((28, 25, 34, 28, 37, 31), fill="#fffaf0", width=5)
-        ell(37.5, 31, 4.2, 3.8, "fffaf0", out=None, hi="ffffff", sh="d6cdc0")
-        pgon([(40, 32), (44, 35), (39, 34.5)], "f08c2e", out=None)
-        eye(37.5, 30.0)
+        pgon([(12, 23), (5, 18), (9, 24), (6, 25), (11, 27)], "e8e1d1", out=None)
+        sculpt(20, 26, 11.0, 6.5, "fffaf0", hi="ffffff", sh="cfc5b4", deep="ad9f8c")
+        sculpt(19, 25, 6.7, 3.8, "ebe4d5", hi="ffffff", sh="bfb4a2")
+        for k in range(3):
+            px(16 + k * 2, 25, "aba08e")
+        P.draw.line((28, 25, 34, 28, 37, 31), fill="#cfc5b4", width=6)
+        P.draw.line((28, 24.5, 34, 27.5, 37, 30.5), fill="#fffaf0", width=4)
+        sculpt(37.5, 31, 4.4, 3.9, "fffaf0", hi="ffffff", sh="cfc5b4")
+        ell(40.0, 30.2, 1.5, 1.3, "e66a22", out=None, hi="ffa666")
+        pgon([(40, 31.8), (44.5, 35), (39, 34.6)], "f08c2e", out=None)
+        rich_eye(37.5, 29.8, iris="2f486e")
         grass_tuft(43, 34)
         return
     bob = frame
@@ -273,44 +399,63 @@ def draw_goose(frame):
     l1 = 2 if frame else 0
     l2 = 0 if frame else 2
     if not _BODY_ONLY:
-        seg(19, 29, 19 + s, 35 - l1, 2, shade(leg, 0.8), out=None)
-        foot(19 + s, 35 - l1, 6, shade(leg, 0.8), web=True)
+        seg(19, 29, 19 + s, 35 - l1, 2, shade(leg, 0.78), out=None)
+        foot(19 + s, 35 - l1, 6, shade(leg, 0.78), web=True)
         seg(25, 29, 25 - s, 35 - l2, 2, leg, out=None)
         foot(25 - s, 35 - l2, 6, leg, web=True)
-    pgon([(12, 24 - bob), (6, 20 - bob), (11, 28 - bob)], "ebe5d6", out=None)
-    ell(21, 26 - bob, 11.2, 6.8, "fffaf0", out=None, hi="ffffff", sh="cfc5b4")
-    ell(20, 25 - bob, 6.8, 3.8, "e6dfd1", out=None, hi="ffffff", sh="bfb5a3")
-    P.draw.line((28, 25 - bob, 30, 17 - bob, 31, 10 - bob), fill="#fffaf0", width=6)
-    P.draw.line((28, 24 - bob, 29, 16 - bob, 30, 10 - bob), fill="#e6dfd1", width=2)
-    ell(31.5, 9.5 - bob, 4.8, 4.2, "fffaf0", out=None, hi="ffffff", sh="d6cdc0")
-    ell(35, 7.8 - bob, 1.8, 1.5, "e66a22", out=None, hi="ff9955")
-    pgon([(35, 9.0 - bob), (42, 11.0 - bob), (35, 12.2 - bob)], "f08c2e", out=None)
-    px(37, 10 - bob, "ffd275")
-    eye(32, 8.5 - bob)
+    pgon([(12, 24 - bob), (5, 19 - bob), (9, 24 - bob), (6, 26 - bob), (11, 28 - bob)], "e8e1d1", out=None)
+    pgon([(12, 24 - bob), (7, 20 - bob), (11, 25 - bob)], "ffffff", out=None)
+    sculpt(21, 26 - bob, 11.4, 6.9, "fffaf0", hi="ffffff", sh="cfc5b4", deep="ad9f8c")
+    sculpt(20, 25 - bob, 7.0, 4.0, "ebe4d5", hi="ffffff", sh="bfb4a2")
+    for k in range(3):
+        px(16 + k * 2.5, 25 - bob, "a89d8a")
+        px(16 + k * 2.5, 24 - bob, "ffffff")
+    crease((15, 27.5 - bob, 25, 27.5 - bob), "a89d8a")
+    # Graceful S-curved shaded neck
+    P.draw.line((28, 25 - bob, 29.5, 17 - bob, 31, 10 - bob), fill="#cfc5b4", width=6)
+    P.draw.line((29, 25 - bob, 30.5, 17 - bob, 31.8, 10 - bob), fill="#fffaf0", width=4)
+    P.draw.line((30, 23 - bob, 31.2, 16 - bob, 32.2, 11 - bob), fill="#ffffff", width=2)
+    sculpt(31.5, 9.5 - bob, 4.9, 4.3, "fffaf0", hi="ffffff", sh="cfc5b4")
+    sculpt(35.2, 7.8 - bob, 1.9, 1.6, "e66a22", hi="ffa866", sh="b34812")
+    pgon([(35, 8.8 - bob), (42.5, 11.0 - bob), (35, 12.4 - bob)], "f08c2e", out=None)
+    crease((35.5, 11.0 - bob, 41.5, 11.2 - bob), "b35612")
+    px(37, 9.8 - bob, "ffd985")
+    px(37.5, 10.2 - bob, "8c410e")
+    rich_eye(32, 8.4 - bob, iris="2f486e")
 
 
 def draw_pheasant(frame):
     leg = "b56835"
     if frame == 3:
-        pgon([(15, 31), (4, 28), (14, 34)], "b87236", out=None)
-        ell(24, 31, 9.2, 5.4, "b34b2b", out=None, hi="e07843", sh="752d19")
-        ell(23, 31, 5.4, 3.0, "8f603b", out=None, hi="c4955e")
-        ell(33, 27.5, 4.2, 3.8, "247561", out=None, hi="48bd9c", sh="14473a")
-        pgon([(36.5, 27.5), (41, 29), (36.5, 30)], "e8b85a", out=None)
-        eye(33.5, 26.8, closed=True)
+        pgon([(15, 31), (2, 27), (5, 31), (14, 34)], "c27a3a", out=None)
+        for k in range(3):
+            px(5 + k * 3, 29 + k // 2, "3d251c")
+        sculpt(24, 31, 9.4, 5.5, "b84a28", hi="eb8246", sh="782c16", deep="541d0f")
+        sculpt(23, 31, 5.6, 3.2, "94633c", hi="cfa065", sh="5e3c22")
+        rect(29, 29.5, 5, 1, "fff8eb")
+        sculpt(33, 27.3, 4.4, 3.9, "1f7560", hi="4cc7a4", sh="114538")
+        ell(34.2, 27.5, 2.2, 1.7, "de3832", out=None, hi="ff7369")
+        pgon([(36.5, 27.3), (41.2, 29), (36.5, 30.2)], "edb958", out=None)
+        rich_eye(33.5, 26.6, closed=True)
         return
     if frame == 2:
-        seg(21, 29, 21, 35, 2, shade(leg, 0.8), out=None)
-        foot(21, 35, 4, shade(leg, 0.8))
+        seg(21, 29, 21, 35, 2, shade(leg, 0.78), out=None)
+        foot(21, 35, 4, shade(leg, 0.78))
         seg(26, 29, 26, 35, 2, leg, out=None)
         foot(26, 35, 4, leg)
-        pgon([(17, 23), (2, 14), (6, 20), (13, 25)], "b87236", out=None)
-        ell(23, 25, 8.8, 5.5, "b34b2b", out=None, hi="e07843", sh="752d19")
-        ell(22, 25, 5.2, 3.2, "8f603b", out=None, hi="c4955e")
-        ell(33, 29, 4.2, 3.6, "247561", out=None, hi="48bd9c", sh="14473a")
-        ell(34, 29, 2.0, 1.5, "db3e35", out=None)
-        pgon([(36.5, 31), (41.5, 34.5), (36, 33)], "e8b85a", out=None)
-        eye(33.5, 28.0)
+        pgon([(17, 23), (1, 13), (5, 19), (2, 19), (13, 25)], "c27a3a", out=None)
+        pgon([(16, 24), (4, 17), (14, 25)], "e3a556", out=None)
+        for k in range(4):
+            P.draw.line((4 + k * 3, 15 + k * 2, 5 + k * 3, 18 + k * 2), fill="#3d251c", width=1)
+        sculpt(23, 25, 9.0, 5.6, "b84a28", hi="eb8246", sh="782c16", deep="541d0f")
+        for sx, sy in ((26, 24), (28, 26), (25, 27)):
+            px(sx, sy, "591e0e")
+        sculpt(22, 25, 5.4, 3.3, "94633c", hi="cfa065", sh="5e3c22")
+        rect(29, 26.5, 5, 2, "fff8eb")
+        sculpt(33, 29, 4.3, 3.7, "1f7560", hi="4cc7a4", sh="114538")
+        ell(34.2, 29.2, 2.2, 1.7, "de3832", out=None, hi="ff7369")
+        pgon([(36.5, 31), (41.8, 34.5), (36, 33.2)], "edb958", out=None)
+        rich_eye(33.5, 28.0, iris="d99b26")
         grass_tuft(41, 34)
         return
     bob = frame
@@ -318,88 +463,129 @@ def draw_pheasant(frame):
     l1 = 2 if frame else 0
     l2 = 0 if frame else 2
     if not _BODY_ONLY:
-        seg(22, 29, 22 + s, 35 - l1, 2, shade(leg, 0.8), out=None)
-        foot(22 + s, 35 - l1, 4, shade(leg, 0.8))
+        seg(22, 29, 22 + s, 35 - l1, 2, shade(leg, 0.78), out=None)
+        foot(22 + s, 35 - l1, 4, shade(leg, 0.78))
         seg(27, 29, 27 - s, 35 - l2, 2, leg, out=None)
         foot(27 - s, 35 - l2, 4, leg)
     lift = -3 if frame else 0
-    pgon([(17, 24 - bob), (2, 15 + lift), (5, 21 + lift), (1, 20 + lift), (12, 26 - bob)], "b87236", out=None)
-    for k in range(4):
-        px(5 + k * 3, 18 + lift + k, "402920")
-    pgon([(16, 25 - bob), (3, 22 + lift), (15, 27 - bob)], "d99b52", out=None)
-    ell(24, 25 - bob, 8.8, 5.8, "b34b2b", out=None, hi="e07843", sh="752d19")
-    ell(23, 25 - bob, 5.5, 3.4, "8f603b", out=None, hi="c4955e", sh="5c3b22")
-    ell(31, 18 - bob, 4.5, 4.8, "1d6e5d", out=None, hi="38a88d", sh="12453b")
-    rect(28, 21 - bob, 6, 2, "f7f2e4")
-    ell(33, 14 - bob, 4.2, 3.8, "247561", out=None, hi="48bd9c", sh="14473a")
-    ell(34, 14 - bob, 2.2, 1.8, "db3e35", out=None)
-    pgon([(30, 10 - bob), (27, 8 - bob), (32, 11 - bob)], "1f594c", out=None)
-    pgon([(36.5, 13.5 - bob), (41.5, 15.0 - bob), (36.5, 16.5 - bob)], "e8b85a", out=None)
-    eye(33.5, 13.0 - bob)
+    pgon([(17, 24 - bob), (1, 14 + lift), (5, 20 + lift), (1, 20 + lift), (12, 26 - bob)], "c27a3a", out=None)
+    pgon([(16, 24.5 - bob), (3, 17 + lift), (14, 26.5 - bob)], "e6aa5c", out=None)
+    for k in range(5):
+        P.draw.line((3 + k * 2.6, 15.5 + lift + k * 1.6, 4 + k * 2.6, 18.5 + lift + k * 1.6), fill="#3d241b", width=1)
+    sculpt(24, 25 - bob, 9.0, 5.9, "b84a28", hi="eb8246", sh="782c16", deep="541d0f")
+    # Copper-bronze scaled breast plumage
+    for sx, sy in ((27, 22), (29, 24), (27, 26), (30, 26), (25, 28)):
+        px(sx, sy - bob, "5c1f10")
+        px(sx, sy - 1 - bob, "ff9e5e")
+    sculpt(22.8, 25 - bob, 5.6, 3.5, "94633c", hi="cfa065", sh="5e3c22")
+    for wx in (20, 22, 24):
+        px(wx, 25 - bob, "f2dfc2")
+        px(wx, 26 - bob, "4f301a")
+    sculpt(31, 18 - bob, 4.6, 4.9, "1b6b5a", hi="3eb89a", sh="0f3d33")
+    rect(28, 20.8 - bob, 6, 2, "fffaf0")
+    px(28, 22 - bob, "cfc5b2")
+    sculpt(33, 13.8 - bob, 4.4, 3.9, "227863", hi="50cfb0", sh="114236", rim="9effe2")
+    pgon([(30, 10 - bob), (26.5, 7.5 - bob), (32, 11 - bob)], "184f42", out=None)
+    sculpt(34.2, 14.2 - bob, 2.4, 2.0, "de3530", hi="ff756b", sh="961c1c")
+    pgon([(36.5, 13.3 - bob), (42.0, 15.0 - bob), (36.5, 16.6 - bob)], "edb958", out=None)
+    px(38, 14.2 - bob, "fff0a8")
+    rich_eye(33.6, 12.8 - bob, iris="f0b229")
 
 
 # ==================== 2. 猛禽 (owl, falcon) ====================
 
 def draw_owl(frame):
-    base = "996c54"
-    hi = "c99b7b"
-    dark = "634234"
-    belly = "f0dec0"
+    base = "966951"
+    hi = "cfa07e"
+    dark = "5c3c2e"
+    deep = "3d261e"
+    belly = "f2e0c2"
     if frame in (2, 3):
-        # 2: 栖息歪头观察；3: 收翅打盹闭眼
         bob = 4 if frame == 3 else 2
-        ell(24, 25 + bob, 8.6, 7.6, base, out=None, hi=hi, sh=dark)
-        ell(24, 26.5 + bob, 5.6, 5.0, belly, out=None, hi="fff6e6", sh="d1bc9a")
+        pgon([(19, 29 + bob), (24, 35 + bob), (29, 29 + bob)], dark, out=None)
+        sculpt(24, 25 + bob, 8.8, 7.8, base, hi=hi, sh=dark, deep=deep)
+        sculpt(24, 26.5 + bob, 5.8, 5.2, belly, hi="fff8eb", sh="cfb896")
+        for sx, sy in ((21, 25), (26, 25), (23.5, 27), (21.5, 29), (25.5, 29)):
+            px(sx, sy + bob, "754e3d")
+            px(sx + 1, sy + 1 + bob, "754e3d")
         for side in (-1, 1):
-            ell(24 + side * 7.2, 25 + bob, 2.8, 5.6, dark, out=None, hi=base)
-            pgon([(24 + side * 4, 13 + bob), (24 + side * 8, 7 + bob), (24 + side * 6.5, 14 + bob)], dark, out=None)
-        ell(24, 16 + bob, 7.2, 5.8, base, out=None, hi=hi, sh=dark)
-        ell(21, 16.5 + bob, 3.4, 3.2, belly, out=None, hi="fff8eb")
-        ell(27, 16.5 + bob, 3.4, 3.2, belly, out=None, hi="fff8eb")
+            sculpt(24 + side * 7.3, 25 + bob, 3.0, 5.8, dark, hi=hi, sh=deep)
+            for fy in (23, 26, 29):
+                px(24 + side * 7, fy + bob, hi)
+            pgon([(24 + side * 3.8, 13 + bob), (24 + side * 8.5, 6.5 + bob), (24 + side * 6.8, 14 + bob)], dark, out=None)
+            px(24 + side * 6.5, 9.5 + bob, hi)
+        sculpt(24, 15.8 + bob, 7.4, 6.0, base, hi=hi, sh=dark, deep=deep)
+        # Heart-shaped facial disc with dark ruff border
+        ell(20.8, 16.4 + bob, 3.9, 3.7, dark, out=None)
+        ell(27.2, 16.4 + bob, 3.9, 3.7, dark, out=None)
+        sculpt(20.8, 16.4 + bob, 3.4, 3.2, belly, hi="fffaf0", sh="d6c09e")
+        sculpt(27.2, 16.4 + bob, 3.4, 3.2, belly, hi="fffaf0", sh="d6c09e")
         if frame == 3:
-            eye(19.5, 15.5 + bob, closed=True)
-            eye(25.5, 15.5 + bob, closed=True)
+            rich_eye(19.8, 15.5 + bob, closed=True, brow=dark)
+            rich_eye(26.2, 15.5 + bob, closed=True, brow=dark)
         else:
-            for ex in (19.5, 25.5):
-                rect(ex, 15 + bob, 3, 3, "ffbe3b")
-                rect(ex + 1, 16 + bob, 2, 2, INK)
-                px(ex + 1, 15 + bob, "fffdf0")
-        pgon([(22.5, 18 + bob), (25.5, 18 + bob), (24, 21 + bob)], "de8e2d", out=None)
+            for ex in (19.2, 25.6):
+                rect(ex, 14.8 + bob, 3, 3, "ffbe3b")
+                px(ex, 16.8 + bob, "d97e16")
+                rect(ex + 1, 15.5 + bob, 2, 2, INK)
+                px(ex + 1, 14.8 + bob, "fffef5")
+            crease((18, 13.8 + bob, 22, 14.6 + bob), dark)
+            crease((30, 13.8 + bob, 26, 14.6 + bob), dark)
+        pgon([(22.5, 17.6 + bob), (25.5, 17.6 + bob), (24, 21.2 + bob)], "e0912b", out=None)
+        px(24, 18.2 + bob, "ffd97d")
+        px(24, 20.4 + bob, "5c3416")
         if frame == 2:
-            for tx in (20, 26):
+            for tx in (20, 25.5):
                 rect(tx, 33 + bob, 3, 2, "e3a040")
+                px(tx, 35 + bob, INK)
+                px(tx + 2, 35 + bob, INK)
         return
     bob = -1 if frame else 0
-    w_tip_y = 26 if frame else 10
-    w_mid_y = 22 if frame else 16
+    w_tip_y = 26 if frame else 9
+    w_mid_y = 22 if frame else 15
     if not _BODY_ONLY:
         for side in (-1, 1):
             cx = 24
             pts = [(cx + side * 6, 18 + bob), (cx + side * 14, w_mid_y + bob),
-                   (cx + side * 22, w_tip_y + bob), (cx + side * 19, w_tip_y + (5 if not frame else 3) + bob),
-                   (cx + side * 12, w_mid_y + 7 + bob), (cx + side * 5, 27 + bob)]
-            pgon(pts, base, out=None)
-            pgon([(cx + side * 6, 19 + bob), (cx + side * 14, w_mid_y + 1 + bob),
-                  (cx + side * 18, w_tip_y + 2 + bob), (cx + side * 12, w_mid_y + 5 + bob)], hi, out=None)
-            for k in range(3):
-                px(cx + side * (11 + k * 3), (w_mid_y + w_tip_y) // 2 + 2 + bob, dark)
-    pgon([(19, 28 + bob), (24, 34 + bob), (29, 28 + bob)], dark, out=None)
-    ell(24, 24 + bob, 8.2, 7.6, base, out=None, hi=hi, sh=dark)
-    ell(24, 25.5 + bob, 5.8, 5.2, belly, out=None, hi="fff6e6", sh="d1bc9a")
-    for sx, sy in ((21, 24), (24, 26), (27, 24), (22.5, 28), (25.5, 28)):
-        rect(sx, sy + bob, 2, 1, "8c614b")
+                   (cx + side * 22.5, w_tip_y + bob), (cx + side * 19.5, w_tip_y + (5.5 if not frame else 3.5) + bob),
+                   (cx + side * 12, w_mid_y + 7.5 + bob), (cx + side * 5, 27 + bob)]
+            pgon(pts, dark, out=None)
+            pgon([(cx + side * 6, 18.5 + bob), (cx + side * 14, w_mid_y + 0.5 + bob),
+                  (cx + side * 20.5, w_tip_y + 1.5 + bob), (cx + side * 12, w_mid_y + 5.5 + bob)], base, out=None)
+            pgon([(cx + side * 6.5, 19 + bob), (cx + side * 13.5, w_mid_y + 1 + bob),
+                  (cx + side * 18, w_tip_y + 2 + bob), (cx + side * 11.5, w_mid_y + 3.8 + bob)], hi, out=None)
+            for k in range(4):
+                P.draw.line((cx + side * (10 + k * 3), (w_mid_y + w_tip_y) // 2 + 1 + bob,
+                             cx + side * (11 + k * 3), (w_mid_y + w_tip_y) // 2 + 4 + bob), fill="#" + deep, width=1)
+    pgon([(18.5, 28 + bob), (24, 34.5 + bob), (29.5, 28 + bob)], dark, out=None)
+    rect(21, 31 + bob, 6, 1, hi)
+    sculpt(24, 24 + bob, 8.4, 7.8, base, hi=hi, sh=dark, deep=deep)
+    sculpt(24, 25.6 + bob, 6.0, 5.3, belly, hi="fff8eb", sh="cfb896")
+    for sx, sy in ((21, 24), (26, 24), (23.5, 26), (21.5, 28), (25.5, 28)):
+        px(sx, sy + bob, "754e3d")
+        px(sx + 1, sy + 1 + bob, "754e3d")
     for side in (-1, 1):
-        pgon([(24 + side * 4, 12 + bob), (24 + side * 9, 5 + bob), (24 + side * 7, 13 + bob)], dark, out=None)
-    ell(24, 14 + bob, 7.5, 6.2, base, out=None, hi=hi, sh=dark)
-    ell(21, 14.5 + bob, 3.6, 3.4, belly, out=None, hi="fff8eb")
-    ell(27, 14.5 + bob, 3.6, 3.4, belly, out=None, hi="fff8eb")
-    for ex in (19.5, 25.5):
+        pgon([(24 + side * 3.8, 12 + bob), (24 + side * 9.2, 4.5 + bob), (24 + side * 7.2, 13 + bob)], dark, out=None)
+        px(24 + side * 7.0, 8.0 + bob, hi)
+    sculpt(24, 14 + bob, 7.6, 6.3, base, hi=hi, sh=dark, deep=deep)
+    ell(20.8, 14.5 + bob, 4.0, 3.8, dark, out=None)
+    ell(27.2, 14.5 + bob, 4.0, 3.8, dark, out=None)
+    sculpt(20.8, 14.5 + bob, 3.5, 3.3, belly, hi="fffaf0", sh="d6c09e")
+    sculpt(27.2, 14.5 + bob, 3.5, 3.3, belly, hi="fffaf0", sh="d6c09e")
+    for ex in (19.2, 25.6):
         rect(ex, 13 + bob, 3, 3, "ffbe3b")
-        rect(ex + 1, 14 + bob, 2, 2, INK)
-        px(ex + 1, 13 + bob, "fffdf0")
-    pgon([(22.5, 16 + bob), (25.5, 16 + bob), (24, 19 + bob)], "de8e2d", out=None)
-    for tx in (20, 26):
+        px(ex, 15 + bob, "d97e16")
+        rect(ex + 1, 13.8 + bob, 2, 2, INK)
+        px(ex + 1, 13 + bob, "fffef5")
+    crease((18, 12 + bob, 22.5, 13 + bob), dark)
+    crease((30, 12 + bob, 25.5, 13 + bob), dark)
+    pgon([(22.5, 15.8 + bob), (25.5, 15.8 + bob), (24, 19.4 + bob)], "e0912b", out=None)
+    px(24, 16.5 + bob, "ffd97d")
+    px(24, 18.6 + bob, "5c3416")
+    for tx in (20, 25.5):
         rect(tx, 31 + bob, 3, 2, "e3a040")
+        px(tx, 33 + bob, INK)
+        px(tx + 2, 33 + bob, INK)
 
 
 def draw_falcon(frame):
@@ -492,715 +678,1039 @@ def draw_falcon(frame):
 
 # ==================== 3. 家畜与大型四足 ====================
 
+def _cow_spots(ox, oy):
+    for cx, cy, rx, ry in ((ox - 5, oy - 3, 4.1, 2.9), (ox + 3, oy + 1.8, 3.5, 2.5), (ox + 6.5, oy - 4.2, 2.2, 1.7)):
+        ell(cx, cy, rx, ry, "382830", out=None, hi="523d47", sh="261a21")
+
+
 def draw_cow(frame):
+    c = "fff7ea"
+    sh = "d6c7b2"
+    deep = "b3a189"
     if frame == 3:
-        # 趴卧反刍/睡觉：四肢折收腹下，闭眼安睡
-        seg(10, 30, 7, 34, 2, "4a3438", out=None)
-        ell(21, 29, 12.6, 7.2, "fff7ea", out=None, hi="ffffff", sh="d6cab8")
-        ell(16, 27, 4.0, 2.8, "3d2e35", out=None)
-        ell(24, 31, 3.4, 2.4, "3d2e35", out=None)
-        tucked_paw(13, 35, "fff7ea", "4d3838")
-        tucked_paw(28, 35, "fff7ea", "4d3838")
-        ell(34, 28, 5.8, 5.2, "fff7ea", out=None, hi="ffffff", sh="d6cab8")
-        P.draw.line((31, 23, 29, 20, 31, 18), fill="#f2d699", width=2)
-        P.draw.line((37, 23, 39, 20, 37, 18), fill="#f2d699", width=2)
-        ell(36, 31.5, 4.0, 2.4, "f7b5b5", out=None, hi="ffd6d6", sh="d48a8e")
-        eye(33, 27.0, closed=True)
-        rect(30, 33, 4, 2, "c74038")
+        seg(10, 30, 6, 34, 2, "4a3438", out=None)
+        ell(5.5, 34.5, 1.8, 1.4, "382830", out=None)
+        sculpt(21, 29, 12.8, 7.3, c, hi="ffffff", sh=sh, deep=deep)
+        _cow_spots(21, 29)
+        crease((15, 28, 16, 33), deep)
+        tucked_paw(13, 35, c, "4a3535")
+        tucked_paw(28, 35, c, "4a3535")
+        rect(29.5, 32, 5, 2, "c93b34")
+        ell(32.5, 34.2, 1.5, 1.5, "f5c94d", out=None, hi="fff5a8")
+        sculpt(34, 27.8, 6.0, 5.3, c, hi="ffffff", sh=sh, deep=deep)
+        crease((28.5, 25, 29, 31), deep)
+        ell(31, 24, 2.2, 1.6, "382830", out=None)
+        ell(29, 26.5, 2.3, 1.4, "382830", out=None)
+        px(29, 26.5, "f0b1b5")
+        P.draw.line((31, 23, 29, 19.5, 31, 17.5), fill="#f2d699", width=2)
+        P.draw.line((37, 23, 39, 19.5, 37, 17.5), fill="#f2d699", width=2)
+        px(31, 17.5, "8c6e4d")
+        px(37, 17.5, "8c6e4d")
+        sculpt(36.2, 31.4, 4.2, 2.5, "f7b2b5", hi="ffdbe0", sh="cc7e85")
+        px(34.8, 31.2, "593036")
+        px(37.6, 31.2, "593036")
+        rich_eye(33, 26.8, closed=True, brow="6e5849")
         return
     if frame == 2:
-        # 低头吃草
-        q_leg(14, 25, 14, 35, 3, "fff6e8", "4d3838", far=True)
-        q_leg(27, 25, 27, 35, 3, "fff6e8", "4d3838", far=True)
-        seg(10, 21, 6, 28, 2, "4a3438", out=None)
-        ell(21, 22, 12, 7.6, "fff7ea", out=None, hi="ffffff", sh="d6cab8")
-        ell(18, 29, 3.8, 2.2, "f5b3b8", out=None, sh="cf888f")
-        ell(16, 19, 4.0, 3.0, "3d2e35", out=None)
-        ell(24, 24, 3.4, 2.6, "3d2e35", out=None)
-        q_leg(16, 26, 16, 36, 3, "fff7ea", "4d3838")
-        q_leg(28, 26, 28, 36, 3, "fff7ea", "4d3838")
-        P.draw.line((30, 22, 35, 29), fill="#fff7ea", width=6)
-        ell(36, 29, 5.4, 4.8, "fff7ea", out=None, hi="ffffff", sh="d6cab8")
-        P.draw.line((34, 25, 33, 21), fill="#f2d699", width=2)
-        P.draw.line((38, 25, 40, 21), fill="#f2d699", width=2)
-        ell(39, 32.5, 3.8, 2.4, "f7b5b5", out=None, hi="ffd6d6")
-        eye(36, 28.0)
+        q_leg(14, 25, 14, 35, 3, "fff6e8", "4a3535", far=True)
+        q_leg(27, 25, 27, 35, 3, "fff6e8", "4a3535", far=True)
+        seg(10, 21, 5.5, 28, 2, "4a3438", out=None)
+        ell(5, 28.8, 1.8, 2.2, "382830", out=None)
+        sculpt(21, 22, 12.2, 7.7, c, hi="ffffff", sh=sh, deep=deep)
+        sculpt(18.2, 29.2, 3.9, 2.3, "f5aeb5", hi="ffd6dc", sh="c97f88")
+        _cow_spots(21, 22)
+        crease((15, 21, 16, 26), deep)
+        q_leg(16, 26, 16, 36, 3, c, "4a3535")
+        q_leg(28, 26, 28, 36, 3, c, "4a3535")
+        P.draw.line((29.5, 22, 35, 29), fill="#" + sh, width=7)
+        P.draw.line((30, 21.5, 35.5, 28.5), fill="#" + c, width=5)
+        rect(31, 25, 3, 4, "c93b34")
+        ell(32, 29.5, 1.5, 1.5, "f5c94d", out=None, hi="fff5a8")
+        sculpt(36, 29, 5.6, 4.9, c, hi="ffffff", sh=sh, deep=deep)
+        ell(32, 27.5, 2.2, 1.3, "382830", out=None)
+        P.draw.line((34, 24.5, 33, 20.5), fill="#f2d699", width=2)
+        P.draw.line((38, 24.5, 40, 20.5), fill="#f2d699", width=2)
+        sculpt(39.2, 32.4, 3.9, 2.4, "f7b2b5", hi="ffdbe0", sh="cc7e85")
+        px(38, 32.2, "593036")
+        px(40.5, 32.2, "593036")
+        rich_eye(36, 27.8, iris="4d332c", brow="6e5849")
         grass_tuft(41, 34)
         return
     s = 4 if frame else -3
     bob = frame
-    q_leg(14, 25, 14 + s, 35, 3, "fff6e8", "4d3838", far=True, lift=(2 if frame else 0))
-    q_leg(27, 25, 27 - s, 35, 3, "fff6e8", "4d3838", far=True, lift=(0 if frame else 2))
+    q_leg(14, 25, 14 + s, 35, 3, "fff6e8", "4a3535", far=True, lift=(2 if frame else 0))
+    q_leg(27, 25, 27 - s, 35, 3, "fff6e8", "4a3535", far=True, lift=(0 if frame else 2))
     seg(10, 21 - bob, 5, 27 + frame, 2, "4a3438", out=None)
-    ell(4.5, 28 + frame, 2, 2.5, "4a3438", out=None)
-    ell(21, 22 - bob, 12, 7.8, "fff7ea", out=None, hi="ffffff", sh="d6cab8")
-    ell(18, 29 - bob, 3.8, 2.2, "f5b3b8", out=None, sh="cf888f")
-    ell(16, 19 - bob, 4.0, 3.0, "3d2e35", out=None)
-    ell(24, 24 - bob, 3.4, 2.6, "3d2e35", out=None)
-    ell(28, 17 - bob, 2.4, 1.8, "3d2e35", out=None)
-    q_leg(16, 26, 16 - s, 36, 3, "fff7ea", "4d3838", lift=(0 if frame else 2))
-    q_leg(29, 26, 29 + s, 36, 3, "fff7ea", "4d3838", lift=(2 if frame else 0))
-    ell(33, 18 - bob, 6.2, 5.8, "fff7ea", out=None, hi="ffffff", sh="d6cab8")
-    ell(30, 14 - bob, 2.4, 1.8, "3d2e35", out=None)
-    P.draw.line((30, 13 - bob, 28, 9 - bob, 30, 7 - bob), fill="#f2d699", width=2)
-    P.draw.line((36, 13 - bob, 38, 9 - bob, 36, 7 - bob), fill="#f2d699", width=2)
-    ell(28, 16 - bob, 2.4, 1.3, "3d2e35", out=None)
-    ell(38, 16 - bob, 2.4, 1.3, "fff7ea", out=None)
-    ell(35.5, 21.5 - bob, 4.2, 2.6, "f7b5b5", out=None, hi="ffd6d6", sh="d48a8e")
-    px(34, 21.5 - bob, "5c353a")
-    px(37, 21.5 - bob, "5c353a")
-    eye(32, 16.5 - bob)
-    rect(30, 24 - bob, 5, 2, "c74038")
-    ell(32.5, 26.5 - bob, 1.6, 1.6, "f5c94d", out=None)
+    ell(4.5, 28.2 + frame, 2.0, 2.6, "382830", out=None, hi="59434f")
+    sculpt(21, 22 - bob, 12.2, 7.9, c, hi="ffffff", sh=sh, deep=deep)
+    sculpt(18.2, 29.2 - bob, 3.9, 2.3, "f5aeb5", hi="ffd6dc", sh="c97f88")
+    px(17, 31 - bob, "d98992")
+    px(19.5, 31 - bob, "d98992")
+    _cow_spots(21, 22 - bob)
+    crease((14.5, 21 - bob, 15.5, 26 - bob), deep)
+    crease((26.5, 20 - bob, 27.5, 26 - bob), deep)
+    q_leg(16, 26, 16 - s, 36, 3, c, "4a3535", lift=(0 if frame else 2))
+    q_leg(29, 26, 29 + s, 36, 3, c, "4a3535", lift=(2 if frame else 0))
+    # Collar & golden cowbell
+    rect(29.5, 23.5 - bob, 5, 2, "c93b34")
+    px(30, 23.5 - bob, "ff756b")
+    sculpt(32.5, 26.5 - bob, 1.8, 1.8, "f5c94d", hi="fff7b2", sh="b5811c")
+    sculpt(33.2, 17.8 - bob, 6.3, 5.9, c, hi="ffffff", sh=sh, deep=deep)
+    crease((27.8, 16 - bob, 28.5, 22 - bob), deep)
+    ell(30.5, 13.8 - bob, 2.5, 1.8, "382830", out=None)
+    P.draw.line((30, 13 - bob, 28, 9 - bob, 30, 6.8 - bob), fill="#f2d699", width=2)
+    P.draw.line((36, 13 - bob, 38, 9 - bob, 36, 6.8 - bob), fill="#f2d699", width=2)
+    px(30, 6.8 - bob, "8c6e4d")
+    px(36, 6.8 - bob, "8c6e4d")
+    ell(27.8, 16 - bob, 2.5, 1.4, "382830", out=None)
+    px(28, 16 - bob, "f0afb5")
+    ell(38.4, 16 - bob, 2.4, 1.4, c, out=None, sh=sh)
+    px(38.4, 16 - bob, "f5b5bc")
+    sculpt(35.6, 21.4 - bob, 4.4, 2.7, "f7b2b5", hi="ffdbe0", sh="cc7e85")
+    px(34, 21.2 - bob, "593036")
+    px(37.2, 21.2 - bob, "593036")
+    crease((34, 22.8 - bob, 37, 22.8 - bob), "b86c74")
+    rich_eye(32, 16.2 - bob, iris="4d332c", brow="6e5849")
+
+
+def _wool_coat(puffs, bob=0):
+    # Base fleece shadow + layered individual wool puffs with curl dimples so fleece feels cloud-soft
+    for cx, cy, rx, ry in puffs:
+        sculpt(cx, cy - bob, rx, ry, "fff8eb", hi="ffffff", sh="ded0b8", deep="bfb097")
+    for cx, cy, rx, ry in puffs[1:-1]:
+        P.draw.arc((cx - 2, cy - bob - 1, cx + 2, cy - bob + 2), 20, 170, fill="#cbbba2", width=1)
 
 
 def draw_sheep(frame):
+    face_c = "634840"
+    face_hi = "8a685c"
+    face_sh = "422e29"
     if frame == 3:
-        for cx, cy, rx, ry in ((12, 30, 5.0, 4.6), (17, 26, 5.6, 4.8), (24, 25.5, 6.0, 4.8),
-                               (29, 29, 5.2, 4.5), (22, 31, 7.8, 5.0), (15, 32, 5.4, 4.2), (26, 32, 5.4, 4.2)):
-            ell(cx, cy, rx, ry, "fff8e8", out=None, hi="ffffff", sh="ded0ba")
-        ell(34, 30, 4.8, 4.4, "634840", out=None, hi="826257", sh="45322d")
-        ell(34, 26.2, 3.2, 2.0, "fff8e8", out=None, hi="ffffff")
-        eye(34.5, 29.5, closed=True)
+        _wool_coat(((12, 30, 5.1, 4.7), (17, 26, 5.7, 4.9), (24, 25.5, 6.1, 4.9),
+                    (29, 29, 5.3, 4.6), (22, 31, 7.9, 5.1), (15, 32, 5.5, 4.3), (26, 32, 5.5, 4.3)))
+        tucked_paw(15, 35, face_c, "2e201e")
+        tucked_paw(27, 35, face_c, "2e201e")
+        sculpt(34.2, 29.8, 4.9, 4.5, face_c, hi=face_hi, sh=face_sh)
+        ell(30.2, 29.5, 2.1, 2.8, face_sh, out=None)
+        px(30.5, 29.8, "b87d76")
+        sculpt(34, 25.8, 3.5, 2.2, "fff8eb", hi="ffffff", sh="ded0b8")
+        rich_eye(34.5, 29.2, closed=True)
+        px(33, 31.2, "d9968f")
         return
     if frame == 2:
-        q_leg(14, 25, 14, 35, 3, "5c423b", "382927", far=True)
-        q_leg(26, 25, 26, 35, 3, "5c423b", "382927", far=True)
-        q_leg(17, 26, 17, 36, 3, "694c44", "382927")
-        q_leg(28, 26, 28, 36, 3, "694c44", "382927")
-        for cx, cy, rx, ry in ((12, 22, 5.2, 5.0), (17, 17.5, 5.6, 5.0), (24, 17.5, 6.0, 5.0),
-                               (28, 22, 5.2, 4.6), (22, 23, 7.6, 5.4), (15, 25, 5.5, 4.4), (26, 25, 5.4, 4.4)):
-            ell(cx, cy, rx, ry, "fff8e8", out=None, hi="ffffff", sh="ded0ba")
-        ell(35, 29.5, 4.6, 4.2, "634840", out=None, hi="826257", sh="45322d")
-        ell(34, 25.8, 3.0, 1.8, "fff8e8", out=None)
-        eye(35.5, 29.0, glint="fffdf0")
+        q_leg(14, 25, 14, 35, 3, "5c423b", "332422", far=True)
+        q_leg(26, 25, 26, 35, 3, "5c423b", "332422", far=True)
+        q_leg(17, 26, 17, 36, 3, "6b4d45", "332422")
+        q_leg(28, 26, 28, 36, 3, "6b4d45", "332422")
+        _wool_coat(((11, 22, 5.2, 5.0), (17, 17.5, 5.7, 5.1), (24, 17.5, 6.1, 5.1),
+                    (28.5, 22, 5.3, 4.7), (22, 23, 7.7, 5.5), (15, 25, 5.6, 4.5), (26, 25, 5.5, 4.5)))
+        sculpt(35, 29.5, 4.8, 4.3, face_c, hi=face_hi, sh=face_sh)
+        ell(31.2, 28.5, 2.0, 2.6, face_sh, out=None)
+        sculpt(34, 25.6, 3.3, 2.0, "fff8eb", hi="ffffff", sh="ded0b8")
+        rich_eye(35.5, 28.8, iris="36241f")
+        px(38.5, 31, "2e1e1b")
         grass_tuft(40, 34)
         return
     s = 4 if frame else -3
     bob = frame
-    q_leg(14, 25, 14 + s, 35, 3, "5c423b", "382927", far=True, lift=(2 if frame else 0))
-    q_leg(26, 25, 26 - s, 35, 3, "5c423b", "382927", far=True, lift=(0 if frame else 2))
-    q_leg(17, 26, 17 - s, 36, 3, "694c44", "382927", lift=(0 if frame else 2))
-    q_leg(29, 26, 29 + s, 36, 3, "694c44", "382927", lift=(2 if frame else 0))
-    for cx, cy, rx, ry in ((12, 22, 5.2, 5.0), (17, 17, 5.6, 5.2), (24, 16.5, 6.0, 5.2),
-                           (29, 21, 5.2, 4.8), (22, 23, 7.6, 5.5), (15, 25, 5.5, 4.6), (26, 25, 5.4, 4.5)):
-        ell(cx, cy - bob, rx, ry, "fff8e8", out=None, hi="ffffff", sh="ded0ba")
-    ell(34, 19.5 - bob, 5.0, 4.6, "634840", out=None, hi="826257", sh="45322d")
-    ell(29.5, 18.5 - bob, 2.2, 3.0, "4d3630", out=None)
-    ell(34, 15.0 - bob, 3.5, 2.2, "fff8e8", out=None, hi="ffffff")
-    eye(34.5, 18.5 - bob, glint="fffdf0")
-    px(37.5, 21 - bob, "3b2824")
-    px(32.5, 21.5 - bob, "d99a91")
+    q_leg(14, 25, 14 + s, 35, 3, "5c423b", "332422", far=True, lift=(2 if frame else 0))
+    q_leg(26, 25, 26 - s, 35, 3, "5c423b", "332422", far=True, lift=(0 if frame else 2))
+    q_leg(17, 26, 17 - s, 36, 3, "6b4d45", "332422", lift=(0 if frame else 2))
+    q_leg(29, 26, 29 + s, 36, 3, "6b4d45", "332422", lift=(2 if frame else 0))
+    ell(10, 22 - bob, 2.4, 2.6, "ded0b8", out=None, hi="fff8eb")
+    _wool_coat(((12, 22, 5.3, 5.1), (17, 16.8, 5.7, 5.3), (24, 16.4, 6.1, 5.3),
+                (29, 21, 5.3, 4.9), (22, 23, 7.7, 5.6), (15, 25, 5.6, 4.7), (26, 25, 5.5, 4.6)), bob=bob)
+    sculpt(34.2, 19.5 - bob, 5.1, 4.7, face_c, hi=face_hi, sh=face_sh)
+    ell(29.5, 18.8 - bob, 2.3, 3.1, face_sh, out=None, hi=face_c)
+    px(29.8, 19.2 - bob, "b87d76")
+    sculpt(34, 14.8 - bob, 3.7, 2.4, "fff8eb", hi="ffffff", sh="ded0b8")
+    rich_eye(34.6, 18.2 - bob, iris="36241f")
+    px(38, 20.6 - bob, "2e1e1b")
+    px(37.5, 21.5 - bob, "2e1e1b")
+    px(32.5, 21.2 - bob, "e39a91")
 
 
 def draw_pig(frame):
     c = "f7a399"
-    hi = "ffc7bf"
-    sh = "d4756e"
+    hi = "ffd2cc"
+    sh = "d4726c"
+    deep = "ad5250"
     if frame == 3:
-        P.draw.arc((6, 27, 13, 34), 20, 300, fill="#" + sh, width=2)
-        ell(22, 30, 12.2, 6.8, c, out=None, hi=hi, sh=sh)
-        tucked_paw(14, 35, c, "8c5454")
-        tucked_paw(29, 35, c, "8c5454")
-        ell(33, 29.5, 5.8, 5.0, c, out=None, hi=hi, sh=sh)
-        pgon([(30, 26), (28, 22), (33, 24)], sh, out=None)
-        ell(39, 31.5, 3.2, 2.4, "ed8582", out=None, hi="ffb3b0")
-        eye(34, 28.5, closed=True)
+        P.draw.arc((5, 27, 12, 34), 20, 310, fill="#" + sh, width=2)
+        sculpt(22, 30, 12.4, 6.9, c, hi=hi, sh=sh, deep=deep)
+        crease((15, 29, 16, 33), sh)
+        tucked_paw(14, 35, c, "824949")
+        tucked_paw(29, 35, c, "824949")
+        sculpt(33.2, 29.4, 6.0, 5.2, c, hi=hi, sh=sh, deep=deep)
+        crease((28, 27, 29, 32), sh)
+        pgon([(30, 26), (27.5, 21.5), (33, 24)], sh, out=None)
+        px(29.5, 23.5, deep)
+        sculpt(39.2, 31.3, 3.3, 2.5, "eb7e7b", hi="ffbcb8", sh="b54d4d")
+        px(38.4, 31, "612629")
+        px(40.4, 31, "612629")
+        rich_eye(34, 28.4, closed=True, brow=deep)
+        px(32, 30.8, "ff7575")
         return
     if frame == 2:
-        q_leg(14, 26, 14, 35, 3, c, "8c5454", far=True)
-        q_leg(27, 26, 27, 35, 3, c, "8c5454", far=True)
-        P.draw.arc((5, 19, 12, 26), 20, 300, fill="#" + sh, width=2)
-        ell(21, 24, 11.4, 7.2, c, out=None, hi=hi, sh=sh)
-        q_leg(16, 27, 16, 36, 3, c, "8c5454")
-        q_leg(28, 27, 28, 36, 3, c, "8c5454")
-        ell(33, 28, 5.8, 5.2, c, out=None, hi=hi, sh=sh)
-        pgon([(30, 24), (28, 20), (33, 22)], sh, out=None)
-        ell(38.5, 32, 3.4, 2.4, "ed8582", out=None, hi="ffb3b0")
-        eye(34, 27.0)
+        q_leg(14, 26, 14, 35, 3, c, "824949", far=True)
+        q_leg(27, 26, 27, 35, 3, c, "824949", far=True)
+        P.draw.arc((5, 19, 12, 26), 20, 310, fill="#" + sh, width=2)
+        sculpt(21, 24, 11.6, 7.3, c, hi=hi, sh=sh, deep=deep)
+        q_leg(16, 27, 16, 36, 3, c, "824949")
+        q_leg(28, 27, 28, 36, 3, c, "824949")
+        sculpt(33.2, 28, 6.0, 5.3, c, hi=hi, sh=sh, deep=deep)
+        crease((28, 25, 29, 30), sh)
+        pgon([(30, 24), (27.5, 19.5), (33, 22)], sh, out=None)
+        px(29.5, 21.5, deep)
+        sculpt(38.8, 31.8, 3.5, 2.5, "eb7e7b", hi="ffbcb8", sh="b54d4d")
+        px(38, 31.5, "612629")
+        px(40, 31.5, "612629")
+        rich_eye(34, 26.8, iris="593234", brow=deep)
         grass_tuft(41, 34)
         return
     s = 4 if frame else -3
     bob = frame
-    q_leg(14, 26, 14 + s, 35, 3, c, "8c5454", far=True, lift=(2 if frame else 0))
-    q_leg(27, 26, 27 - s, 35, 3, c, "8c5454", far=True, lift=(0 if frame else 2))
-    P.draw.arc((5, 19 - bob, 12, 26 - bob), 20, 300, fill="#" + sh, width=2)
-    ell(21, 24 - bob, 11.5, 7.6, c, out=None, hi=hi, sh=sh)
-    q_leg(16, 27, 16 - s, 36, 3, c, "8c5454", lift=(0 if frame else 2))
-    q_leg(29, 27, 29 + s, 36, 3, c, "8c5454", lift=(2 if frame else 0))
-    ell(32, 20 - bob, 6.4, 5.8, c, out=None, hi=hi, sh=sh)
-    pgon([(29, 16 - bob), (27, 11 - bob), (32, 14 - bob)], sh, out=None)
-    pgon([(34, 15 - bob), (35, 10 - bob), (38, 15 - bob)], c, out=None)
-    ell(38.5, 21.5 - bob, 3.6, 2.8, "ed8582", out=None, hi="ffb3b0", sh="bd5959")
-    px(37.5, 21 - bob, "692f32")
-    px(40, 21 - bob, "692f32")
-    eye(33.5, 18.5 - bob)
-    px(31, 22 - bob, "f57c7c")
+    q_leg(14, 26, 14 + s, 35, 3, c, "824949", far=True, lift=(2 if frame else 0))
+    q_leg(27, 26, 27 - s, 35, 3, c, "824949", far=True, lift=(0 if frame else 2))
+    P.draw.arc((4, 18 - bob, 12, 26 - bob), 20, 315, fill="#" + sh, width=2)
+    px(6, 19 - bob, hi)
+    sculpt(21, 24 - bob, 11.7, 7.7, c, hi=hi, sh=sh, deep=deep)
+    crease((14.5, 23 - bob, 15.5, 28 - bob), sh)
+    q_leg(16, 27, 16 - s, 36, 3, c, "824949", lift=(0 if frame else 2))
+    q_leg(29, 27, 29 + s, 36, 3, c, "824949", lift=(2 if frame else 0))
+    sculpt(32.2, 19.8 - bob, 6.5, 5.9, c, hi=hi, sh=sh, deep=deep)
+    crease((26.8, 18 - bob, 27.8, 24 - bob), sh)
+    pgon([(29, 16 - bob), (26.5, 10.5 - bob), (32.5, 13.8 - bob)], sh, out=None)
+    px(29, 13 - bob, deep)
+    pgon([(34, 15 - bob), (35.5, 9.8 - bob), (38.5, 15 - bob)], c, out=None)
+    px(35.8, 12.5 - bob, sh)
+    sculpt(38.8, 21.4 - bob, 3.7, 2.9, "eb7e7b", hi="ffbcb8", sh="b54d4d")
+    px(37.6, 21 - bob, "612629")
+    px(40.2, 21 - bob, "612629")
+    crease((35.5, 23.2 - bob, 38, 23.6 - bob), deep)
+    rich_eye(33.5, 18.2 - bob, iris="593234", brow=deep)
+    ell(31.2, 21.5 - bob, 1.5, 1.0, "ff7578", out=None)
+
+
+def _goat_horns(hx, hy, h_col, wild=False):
+    h_sh = shade(h_col, 0.72)
+    h_hi = mix(h_col, "ffffff", 0.35)
+    span = 9 if wild else 7
+    P.draw.line((hx + 2, hy - 0.5, hx - 1, hy - 5.5, hx - span + 2, hy - 4.5), fill="#" + h_sh, width=2)
+    P.draw.line((hx, hy, hx - 3, hy - 5, hx - span, hy - 3.5), fill="#" + h_col, width=2)
+    px(hx - 1, hy - 2, h_hi)
+    px(hx - 3, hy - 5, h_hi)
+    px(hx - 5, hy - 4, h_sh)
 
 
 def draw_goat(frame, wild=False):
-    c = "b5957a" if wild else "f0dec2"
-    hi = "d6baa0" if wild else "fffaf0"
-    sh = "8a6d56" if wild else "ccb493"
-    leg_c = "695241" if wild else "b89e82"
-    h_col = "80654e" if wild else "dbc59c"
+    c = "b39074" if wild else "f2e1c6"
+    hi = "d9baa0" if wild else "fffcf2"
+    sh = "856750" if wild else "ccb493"
+    deep = "5e4636" if wild else "a89070"
+    leg_c = "614a3a" if wild else "baa082"
+    h_col = "785d47" if wild else "dec79e"
+    beard = "6e5443" if wild else "fff6e3"
     if frame == 3:
-        ell(22, 30, 10.6, 5.8, c, out=None, hi=hi, sh=sh)
-        tucked_paw(15, 35, leg_c, "3d2e2b")
-        tucked_paw(28, 35, c, "3d2e2b")
-        ell(33.5, 27.5, 5.0, 4.2, c, out=None, hi=hi, sh=sh)
-        P.draw.line((31, 24, 28, 20, 24, 21), fill="#" + h_col, width=2)
-        pgon([(35, 31), (37, 35), (33, 33)], "fff3dc" if not wild else "7d6352", out=None)
-        eye(34.5, 26.8, closed=True)
+        sculpt(22, 30, 10.8, 5.9, c, hi=hi, sh=sh, deep=deep)
+        if wild:
+            P.draw.line((13, 25.5, 29, 25.5), fill="#" + deep, width=2)
+        tucked_paw(15, 35, leg_c, "382926")
+        tucked_paw(28, 35, leg_c if wild else c, "382926")
+        sculpt(33.5, 27.3, 5.2, 4.4, c, hi=hi, sh=sh, deep=deep)
+        _goat_horns(31, 24, h_col, wild)
+        ell(29, 27, 2.4, 1.3, sh, out=None)
+        pgon([(35, 30.8), (37.2, 35.2), (33, 32.8)], beard, out=None)
+        rich_eye(34.5, 26.6, closed=True, brow=deep)
         return
     if frame == 2:
-        q_leg(15, 25, 15, 35, 3, leg_c, "3d2e2b", far=True)
-        q_leg(26, 25, 26, 35, 3, leg_c, "3d2e2b", far=True)
-        pgon([(11, 20), (8, 14), (14, 18)], c, out=None)
-        ell(21, 23, 9.8, 5.8, c, out=None, hi=hi, sh=sh)
-        q_leg(17, 26, 17, 36, 3, c, "3d2e2b")
-        q_leg(28, 26, 28, 36, 3, c, "3d2e2b")
-        P.draw.line((28, 23, 35, 29), fill="#" + c, width=6)
-        ell(36, 30, 4.8, 4.0, c, out=None, hi=hi, sh=sh)
-        P.draw.line((34, 26, 31, 22, 27, 23), fill="#" + h_col, width=2)
-        eye(36.5, 29.0)
+        q_leg(15, 25, 15, 35, 3, leg_c, "382926", far=True)
+        q_leg(26, 25, 26, 35, 3, leg_c, "382926", far=True)
+        pgon([(11, 20), (7.5, 13.5), (14, 18)], c, out=None)
+        px(9, 15, hi)
+        sculpt(21, 23, 10.0, 5.9, c, hi=hi, sh=sh, deep=deep)
+        if wild:
+            P.draw.line((13, 18, 28, 18.5), fill="#" + deep, width=2)
+            P.draw.line((25, 18.5, 25, 25), fill="#" + deep, width=2)
+        q_leg(17, 26, 17, 36, 3, leg_c if wild else c, "382926")
+        q_leg(28, 26, 28, 36, 3, leg_c if wild else c, "382926")
+        P.draw.line((28, 23, 35, 29), fill="#" + sh, width=7)
+        P.draw.line((28.5, 22.5, 35.5, 28.5), fill="#" + c, width=5)
+        sculpt(36, 29.8, 5.0, 4.2, c, hi=hi, sh=sh, deep=deep)
+        _goat_horns(34, 26, h_col, wild)
+        pgon([(37, 32.5), (38.5, 36), (35, 34)], beard, out=None)
+        rich_eye(36.5, 28.8, iris="d9a129", brow=deep)
         grass_tuft(41, 34)
         return
     s = 4 if frame else -3
     bob = frame
-    q_leg(15, 25, 15 + s, 35, 3, leg_c, "3d2e2b", far=True, lift=(2 if frame else 0))
-    q_leg(26, 25, 26 - s, 35, 3, leg_c, "3d2e2b", far=True, lift=(0 if frame else 2))
-    pgon([(11, 20 - bob), (8, 14 - bob), (14, 18 - bob)], c, out=None)
-    ell(21, 23 - bob, 9.8, 6.0, c, out=None, hi=hi, sh=sh)
-    q_leg(17, 26, 17 - s, 36, 3, c, "3d2e2b", lift=(0 if frame else 2))
-    q_leg(28, 26, 28 + s, 36, 3, c, "3d2e2b", lift=(2 if frame else 0))
-    P.draw.line((28, 21 - bob, 31, 14 - bob), fill="#" + c, width=7)
-    ell(33.5, 15 - bob, 5.2, 4.4, c, out=None, hi=hi, sh=sh)
-    ell(38.5, 16.5 - bob, 2.8, 2.2, c, out=None, sh=sh)
-    P.draw.line((31, 11 - bob, 28, 6 - bob, 23, 8 - bob), fill="#" + h_col, width=2)
-    P.draw.line((33, 10.5 - bob, 31, 5 - bob, 26, 6 - bob), fill="#" + shade(h_col, 0.85), width=2)
-    pgon([(35, 19 - bob), (37, 24 - bob), (33, 21 - bob)], "fff3dc" if not wild else "7d6352", out=None)
-    ell(29, 14.5 - bob, 2.6, 1.3, sh, out=None)
-    eye(34.5, 13.8 - bob)
-    px(40.5, 16.5 - bob, "382824")
+    q_leg(15, 25, 15 + s, 35, 3, leg_c, "382926", far=True, lift=(2 if frame else 0))
+    q_leg(26, 25, 26 - s, 35, 3, leg_c, "382926", far=True, lift=(0 if frame else 2))
+    pgon([(11, 20 - bob), (7.5, 13.5 - bob), (14, 18 - bob)], c, out=None)
+    px(9, 15 - bob, hi)
+    sculpt(21, 23 - bob, 10.0, 6.1, c, hi=hi, sh=sh, deep=deep)
+    if wild:
+        P.draw.line((13, 18 - bob, 28, 18.5 - bob), fill="#" + deep, width=2)
+        P.draw.line((26, 18.5 - bob, 25, 25 - bob), fill="#" + deep, width=2)
+    else:
+        ell(21, 26.5 - bob, 7.0, 2.0, "fffdf7", out=None)
+    crease((15, 22 - bob, 16, 26 - bob), deep)
+    q_leg(17, 26, 17 - s, 36, 3, leg_c if wild else c, "382926", lift=(0 if frame else 2))
+    q_leg(28, 26, 28 + s, 36, 3, leg_c if wild else c, "382926", lift=(2 if frame else 0))
+    P.draw.line((27.5, 21 - bob, 31, 14.5 - bob), fill="#" + sh, width=7)
+    P.draw.line((28.2, 20.5 - bob, 31.5, 14.5 - bob), fill="#" + c, width=5)
+    sculpt(33.6, 15 - bob, 5.3, 4.5, c, hi=hi, sh=sh, deep=deep)
+    sculpt(38.6, 16.5 - bob, 3.0, 2.3, c, hi=hi, sh=sh, deep=deep)
+    _goat_horns(31, 11 - bob, h_col, wild)
+    pgon([(35, 18.8 - bob), (37.2, 24.2 - bob), (33, 21 - bob)], beard, out=None)
+    ell(28.8, 14.5 - bob, 2.7, 1.4, sh, out=None, hi=c)
+    px(28.8, 14.5 - bob, "e3a8a1" if not wild else deep)
+    # Amber goat eye
+    rect(34, 13.5 - bob, 3, 2, "f2c64b")
+    rect(34.5, 14 - bob, 2, 1, INK)
+    px(34, 13.5 - bob, "fffef2")
+    px(40.6, 16.2 - bob, "332320")
 
 
 def draw_rabbit(frame, wild=False):
-    c = "ad8664" if wild else "fff8ea"
-    hi = "d1ad88" if wild else "ffffff"
-    sh = "7d5d44" if wild else "dfd0ba"
-    ear_in = "c98c79" if wild else "f7b5b5"
+    c = "ad8460" if wild else "fff8ec"
+    hi = "d6b28d" if wild else "ffffff"
+    sh = "7d5b3f" if wild else "ded0ba"
+    deep = "593f2b" if wild else "bfb099"
+    belly = "f5ebd8" if wild else "ffffff"
+    ear_in = "cc8a78" if wild else "f7b2b5"
     if frame == 3:
-        # 蜷成毛球兔面包睡觉，双耳向后轻垂
-        ell(13, 30, 3.4, 3.0, "f5ede0" if not wild else "ded2be", out=None, hi="ffffff")
-        ell(23, 30.5, 9.2, 5.4, c, out=None, hi=hi, sh=sh)
-        ell(30.5, 29, 5.4, 4.6, c, out=None, hi=hi, sh=sh)
-        ell(25, 25.5, 4.8, 1.8, c, out=None, hi=hi, sh=sh)
-        ell(25.5, 25.5, 3.0, 0.9, ear_in, out=None)
-        eye(31.5, 28.5, closed=True)
+        sculpt(12.8, 30, 3.5, 3.1, belly, hi="ffffff", sh=sh)
+        sculpt(23, 30.5, 9.4, 5.5, c, hi=hi, sh=sh, deep=deep)
+        ell(23, 33.5, 6.8, 1.8, belly, out=None)
+        crease((18, 29.5, 21, 33.5), sh)
+        sculpt(30.6, 28.8, 5.6, 4.7, c, hi=hi, sh=sh, deep=deep)
+        sculpt(24.5, 25.3, 5.2, 2.0, c, hi=hi, sh=sh, deep=deep)
+        ell(25.0, 25.4, 3.2, 1.0, ear_in, out=None)
+        if wild:
+            rect(19.5, 24.8, 2, 2, deep)
+        rich_eye(31.5, 28.3, closed=True, brow=deep)
+        px(35.2, 29.5, "f28a8a")
         return
     if frame == 2:
-        ell(13, 27, 3.4, 3.2, "f5ede0" if not wild else "ded2be", out=None, hi="ffffff")
-        ell(21, 27, 8.2, 5.8, c, out=None, hi=hi, sh=sh)
-        ell(18, 32, 4.6, 2.2, sh, out=None, hi=c)
-        ell(30, 27.5, 5.4, 4.8, c, out=None, hi=hi, sh=sh)
-        for ex in (26.5, 29.5):
-            ell(ex, 19.5, 2.0, 5.0, c, out=None, hi=hi, sh=sh)
-            ell(ex, 20.0, 1.0, 3.2, ear_in, out=None)
-        eye(31.5, 26.5)
+        sculpt(12.8, 27, 3.5, 3.3, belly, hi="ffffff", sh=sh)
+        sculpt(21, 27, 8.4, 5.9, c, hi=hi, sh=sh, deep=deep)
+        ell(21.5, 30.5, 5.8, 1.8, belly, out=None)
+        sculpt(18, 32, 4.8, 2.4, sh, hi=c, sh=deep)
+        crease((16, 28.5, 20.5, 31), deep)
+        sculpt(30.2, 27.5, 5.6, 4.9, c, hi=hi, sh=sh, deep=deep)
+        ell(32.5, 29.2, 3.0, 2.2, belly, out=None)
+        for ex, dx in ((26.2, -0.5), (29.6, 0.5)):
+            sculpt(ex, 19.2, 2.2, 5.2, c, hi=hi, sh=sh, deep=deep)
+            ell(ex + 0.2, 19.8, 1.1, 3.3, ear_in, out=None)
+            if wild:
+                rect(ex - 1, 14.2, 2, 2, deep)
+        rich_eye(31.5, 26.3, iris="52292d")
+        px(35, 28.5, "f28a8a")
         grass_tuft(37, 33)
         return
     hop = -3 if frame else 0
-    ell(13, 26 + hop, 3.6, 3.4, "f5ede0" if not wild else "ded2be", out=None, hi="ffffff")
-    ell(21, 26 + hop, 8.2, 6.2, c, out=None, hi=hi, sh=sh)
+    sculpt(12.8, 26 + hop, 3.7, 3.5, belly, hi="ffffff", sh=sh)
+    sculpt(21, 26 + hop, 8.4, 6.3, c, hi=hi, sh=sh, deep=deep)
+    ell(22, 29.5 + hop, 5.8, 2.0, belly, out=None)
+    crease((16.5, 25 + hop, 19.5, 29.5 + hop), deep)
     if not _BODY_ONLY:
-        ell(17 - (2 if frame else 0), 32 + (hop if frame else 0), 4.8, 2.4, sh, out=None, hi=c)
-        ell(28 + (3 if frame else 0), 32 + (hop if frame else 0), 2.8, 1.8, c, out=None)
-    ell(28.5, 21 + hop, 5.8, 5.2, c, out=None, hi=hi, sh=sh)
-    for ex, tilt in ((25.5, -2), (29.5, 1)):
-        ell(ex + tilt * 0.5, 11.5 + hop, 2.2, 5.8, c, out=None, hi=hi, sh=sh)
-        ell(ex + tilt * 0.5, 12.2 + hop, 1.1, 3.8, ear_in, out=None)
-    eye(30.5, 19.5 + hop)
-    px(33.5, 21.8 + hop, "f28a8a")
-    px(28.5, 23 + hop, "f7b2a6")
+        sculpt(17 - (2 if frame else 0), 32 + (hop if frame else 0), 4.9, 2.5, sh, hi=c, sh=deep)
+        sculpt(28 + (3 if frame else 0), 32 + (hop if frame else 0), 2.9, 1.9, belly if wild else c, hi="ffffff", sh=sh)
+    for ex, tilt in ((25.2, -2), (29.6, 1)):
+        ecx = ex + tilt * 0.5
+        sculpt(ecx, 11.2 + hop, 2.3, 6.0, c, hi=hi, sh=sh, deep=deep)
+        ell(ecx + 0.2, 12.0 + hop, 1.1, 3.9, ear_in, out=None)
+        if wild:
+            rect(ecx - 1, 5.5 + hop, 2, 2, deep)
+    sculpt(28.8, 20.8 + hop, 6.0, 5.3, c, hi=hi, sh=sh, deep=deep)
+    ell(31.5, 22.5 + hop, 3.2, 2.4, belly, out=None, hi="ffffff")
+    if wild:
+        ell(30.5, 19.5 + hop, 2.2, 2.0, belly, out=None)
+    rich_eye(30.5, 19.2 + hop, iris="592830")
+    px(34.2, 21.5 + hop, "f28588")
+    px(31, 22.8 + hop, "cfa893" if wild else "e6bdb8")
+    px(29, 22.8 + hop, "f7b2a6")
 
 
 # ==================== 4. 伙伴 (dog, cat, badger) ====================
 
 def draw_dog(frame):
     c = "cc7a38"
-    hi = "eb9f5b"
-    sh = "965122"
-    chest = "fae4c0"
+    hi = "f2a963"
+    sh = "965020"
+    deep = "6b3615"
+    chest = "fae6c3"
     if frame == 3:
-        # 趴下把下巴枕在前爪上睡觉
-        ell(12, 31, 4.2, 2.4, c, out=None, hi=chest)
-        ell(22, 30, 10.6, 5.6, c, out=None, hi=hi, sh=sh)
-        ell(35, 34, 4.4, 2.0, chest, out=None)
-        ell(33, 29, 5.6, 4.8, c, out=None, hi=hi, sh=sh)
-        ell(29.5, 30, 2.4, 3.8, "6b3b22", out=None)
-        ell(37.5, 30.5, 3.0, 2.0, chest, out=None)
-        rect(39, 29.5, 2, 2, INK)
-        eye(33.5, 28.0, closed=True)
-        rect(28, 32, 5, 2, "db3e35")
+        sculpt(11.8, 31, 4.4, 2.5, c, hi=chest, sh=sh)
+        sculpt(22, 30, 10.8, 5.7, c, hi=hi, sh=sh, deep=deep)
+        ell(22, 33.2, 7.5, 2.0, chest, out=None)
+        sculpt(35.2, 34, 4.5, 2.1, chest, hi="fffaf0", sh="d6be98")
+        rect(28, 31.5, 5, 2, "db3830")
+        px(31, 33.2, "ffd95e")
+        sculpt(33.2, 28.8, 5.8, 4.9, c, hi=hi, sh=sh, deep=deep)
+        sculpt(29.5, 29.8, 2.5, 3.9, "66371e", hi="8c5030", sh="452312")
+        sculpt(37.6, 30.4, 3.2, 2.1, chest, hi="fffaf0", sh="d6be98")
+        rect(39.2, 29.3, 2, 2, INK)
+        px(39.2, 29.3, "736875")
+        rich_eye(33.5, 27.8, closed=True, brow=chest)
         return
     if frame == 2:
-        # 低头嗅草丛
-        q_leg(14, 25, 14, 35, 3, c, "fae4c0", far=True)
-        q_leg(27, 25, 27, 35, 3, c, "fae4c0", far=True)
-        seg(11, 21, 6, 15, 3, c, out=None)
-        ell(21, 23.5, 10.0, 5.6, c, out=None, hi=hi, sh=sh)
-        q_leg(16, 26, 16, 36, 3, c, "fae4c0")
-        q_leg(28, 26, 28, 36, 3, c, "fae4c0")
-        ell(34, 27, 5.2, 4.6, c, out=None, hi=hi, sh=sh)
-        ell(31, 27.5, 2.2, 3.8, "6b3b22", out=None)
-        ell(38.5, 30, 3.0, 2.2, chest, out=None)
-        rect(40, 29, 2, 2, INK)
-        eye(34.5, 26.0)
+        q_leg(14, 25, 14, 35, 3, c, chest, far=True)
+        q_leg(27, 25, 27, 35, 3, c, chest, far=True)
+        P.draw.line((11, 21, 7, 16, 8, 13), fill="#" + c, width=3)
+        P.draw.line((10, 19, 8, 15), fill="#" + chest, width=1)
+        sculpt(21, 23.5, 10.2, 5.7, c, hi=hi, sh=sh, deep=deep)
+        ell(21.5, 26.8, 7.2, 2.0, chest, out=None)
+        q_leg(16, 26, 16, 36, 3, c, chest)
+        q_leg(28, 26, 28, 36, 3, c, chest)
+        rect(28.5, 24, 4, 4, "db3830")
+        px(30.5, 28, "ffd95e")
+        sculpt(34.2, 27, 5.4, 4.7, c, hi=hi, sh=sh, deep=deep)
+        sculpt(30.8, 27.5, 2.3, 3.9, "66371e", hi="8c5030", sh="452312")
+        sculpt(38.6, 30, 3.2, 2.3, chest, hi="fffaf0", sh="d6be98")
+        rect(40.2, 28.8, 2, 2, INK)
+        rich_eye(34.5, 25.8, iris="59331e", brow=chest)
         grass_tuft(42, 34)
         return
     s = 4 if frame else -3
     bob = frame
-    q_leg(14, 25, 14 + s, 35, 3, c, "fae4c0", far=True, lift=(2 if frame else 0))
-    q_leg(27, 25, 27 - s, 35, 3, c, "fae4c0", far=True, lift=(0 if frame else 2))
-    tw = -3 if frame else 0
-    seg(11, 21 - bob, 5, 13 + tw, 3, c, out=None)
-    seg(9, 19 - bob, 6, 13 + tw, 1, chest, out=None)
-    ell(21, 23 - bob, 10.2, 5.8, c, out=None, hi=hi, sh=sh)
-    ell(28, 23 - bob, 4.4, 4.4, chest, out=None, hi="fff8eb")
-    q_leg(16, 26, 16 - s, 36, 3, c, "fae4c0", lift=(0 if frame else 2))
-    q_leg(29, 26, 29 + s, 36, 3, c, "fae4c0", lift=(2 if frame else 0))
-    rect(28, 19 - bob, 6, 2, "db3e35")
-    px(31, 21 - bob, "ffd75e")
-    ell(32.5, 16 - bob, 5.8, 5.2, c, out=None, hi=hi, sh=sh)
-    ell(29, 17 - bob, 2.5, 4.2, "6b3b22", out=None)
-    ell(37.5, 17.8 - bob, 3.2, 2.4, chest, out=None, hi="fffaf0")
-    rect(39, 16.5 - bob, 2, 2, INK)
-    eye(33.5, 14.5 - bob)
+    q_leg(14, 25, 14 + s, 35, 3, c, chest, far=True, lift=(2 if frame else 0))
+    q_leg(27, 25, 27 - s, 35, 3, c, chest, far=True, lift=(0 if frame else 2))
+    tw = -2 if frame else 0
+    # Fluffy curled Shiba/shepherd bicolor tail
+    P.draw.line((11, 21 - bob, 6, 15 + tw, 8, 11 + tw), fill="#" + c, width=4)
+    P.draw.line((9.5, 19 - bob, 6.8, 14.5 + tw, 8.5, 11.5 + tw), fill="#" + chest, width=2)
+    sculpt(21, 23 - bob, 10.4, 5.9, c, hi=hi, sh=sh, deep=deep)
+    ell(20.5, 26.5 - bob, 7.2, 2.0, chest, out=None)
+    sculpt(28.2, 23 - bob, 4.6, 4.6, chest, hi="fffaf0", sh="d9c19c")
+    crease((15.5, 22 - bob, 16.5, 26 - bob), deep)
+    q_leg(16, 26, 16 - s, 36, 3, c, chest, lift=(0 if frame else 2))
+    q_leg(29, 26, 29 + s, 36, 3, c, chest, lift=(2 if frame else 0))
+    rect(27.5, 19 - bob, 6, 2, "db3830")
+    px(28.5, 19 - bob, "ff756b")
+    sculpt(31.2, 21.2 - bob, 1.5, 1.5, "ffd95e", hi="fff8b8", sh="b8841c")
+    sculpt(32.6, 15.8 - bob, 6.0, 5.3, c, hi=hi, sh=sh, deep=deep)
+    # Cute Shiba cream cheek & eyebrow pips + dark folded ear
+    ell(34.5, 18.2 - bob, 3.6, 2.4, chest, out=None, hi="fffaf0")
+    sculpt(28.8, 16.8 - bob, 2.5, 4.2, "66371e", hi="8c5030", sh="422211")
+    sculpt(37.6, 17.6 - bob, 3.3, 2.5, chest, hi="fffaf0", sh="d6be98")
+    rect(39.2, 16.3 - bob, 2, 2, INK)
+    px(39.2, 16.3 - bob, "786e7a")
+    crease((36.5, 19 - bob, 38.8, 18.8 - bob), "7a4834")
+    rich_eye(33.5, 14.4 - bob, iris="59331e", brow=chest)
 
 
 def draw_cat(frame):
     c = "ed9d42"
-    hi = "ffc670"
-    sh = "bf7327"
-    st = "8f4919"
+    hi = "ffcb78"
+    sh = "bd6f24"
+    st = "8a4316"
+    cream = "fff3dc"
     if frame == 3:
-        # 蜷缩成圆圆的橘猫甜甜圈睡觉，尾巴环抱身侧
-        ell(23, 30.5, 10.2, 5.6, c, out=None, hi=hi, sh=sh)
-        for sx in (17, 21, 25):
-            rect(sx, 26, 2, 3, st)
-        P.draw.arc((15, 29, 34, 37), 0, 170, fill="#" + c, width=3)
-        ell(30.5, 29.5, 5.2, 4.4, c, out=None, hi=hi, sh=sh)
-        for ex in (26.5, 32):
-            pgon([(ex, 27), (ex + 1.5, 23), (ex + 3.5, 26.5)], c, out=None)
-        eye(29.5, 29.0, closed=True)
-        eye(32.5, 29.0, closed=True)
+        sculpt(23, 30.5, 10.4, 5.7, c, hi=hi, sh=sh, deep=st)
+        for sx in (16, 20, 24):
+            rect(sx, 26, 2, 4, st)
+        P.draw.arc((14, 29, 34, 37), 0, 175, fill="#" + c, width=3)
+        px(17, 34, st)
+        px(21, 35, st)
+        px(32, 33, cream)
+        sculpt(30.5, 29.4, 5.4, 4.5, c, hi=hi, sh=sh, deep=st)
+        ell(31, 31.5, 3.4, 1.8, cream, out=None)
+        for ex in (26.2, 32.0):
+            pgon([(ex, 27), (ex + 1.6, 22.5), (ex + 3.8, 26.5)], c, out=None)
+            px(ex + 1.6, 24.8, "f7b0ab")
+        px(30.5, 26.5, st)
+        rich_eye(29.2, 28.8, closed=True)
+        rich_eye(32.5, 28.8, closed=True)
+        px(31.2, 30.5, "eb7f83")
         return
     if frame == 2:
-        # 端坐舔爪/低头嗅闻
-        P.draw.line((15, 32, 10, 34, 9, 28), fill="#" + c, width=3)
-        ell(22, 29, 6.8, 6.2, c, out=None, hi=hi, sh=sh)
-        ell(24, 31, 4.0, 3.6, "fff1d6", out=None)
-        for sx in (18, 22):
-            rect(sx, 25, 2, 3, st)
-        ell(28, 34, 3.2, 1.8, "fff0d9", out=None)
-        ell(27.5, 22.5, 5.4, 4.8, c, out=None, hi=hi, sh=sh)
-        for ex in (23.5, 29.5):
-            pgon([(ex, 19.5), (ex + 1.5, 14.5), (ex + 3.8, 19)], c, out=None)
-            px(ex + 1.5, 17, "f5aba6")
-        rect(26.5, 22, 2, 2, "4ea854")
-        px(27.5, 22, INK)
-        rect(30, 22, 2, 2, "4ea854")
-        px(31, 22, INK)
-        px(29.5, 24, "eb8181")
+        P.draw.line((15, 32, 10, 34, 8.5, 28, 10, 25), fill="#" + c, width=3)
+        px(9, 29, st)
+        px(10, 25, cream)
+        sculpt(22, 29, 7.0, 6.3, c, hi=hi, sh=sh, deep=st)
+        sculpt(24.2, 30.8, 4.2, 3.8, cream, hi="ffffff", sh="ded0b6")
+        for sx in (17.5, 20.5):
+            rect(sx, 25, 2, 4, st)
+        sculpt(28.2, 34, 3.3, 1.9, cream, hi="ffffff", sh="ded0b6")
+        sculpt(27.6, 22.4, 5.6, 4.9, c, hi=hi, sh=sh, deep=st)
+        ell(29.2, 24.5, 3.5, 2.0, cream, out=None, hi="ffffff")
+        for ex in (23.2, 29.6):
+            pgon([(ex, 19.5), (ex + 1.6, 14.0), (ex + 4.0, 19)], c, out=None)
+            pgon([(ex + 1, 18.8), (ex + 1.7, 15.6), (ex + 3.0, 18.6)], "f7b0ab", out=None)
+        for mx in (27, 29, 31):
+            px(mx, 19, st)
+        for ex in (26.2, 30.2):
+            rect(ex, 21.8, 2, 2, "42ad52")
+            px(ex + 1, 21.8, INK)
+            px(ex, 21.8, "f2fff0")
+        px(29.2, 23.8, "eb7f83")
         return
     s = 4 if frame else -3
     bob = frame
     sw = 2 if frame else -1
     P.draw.line((13, 24 - bob, 8, 19 - bob, 9 + sw, 11 - bob, 12 + sw, 9 - bob), fill="#" + c, width=3)
-    px(9 + sw, 12 - bob, st)
-    px(8, 17 - bob, st)
-    q_leg(15, 27, 15 + s, 35, 2, c, "fff0d9", far=True, lift=(2 if frame else 0))
-    q_leg(26, 27, 26 - s, 35, 2, c, "fff0d9", far=True, lift=(0 if frame else 2))
-    ell(21, 25.5 - bob, 8.8, 5.2, c, out=None, hi=hi, sh=sh)
-    ell(21, 28.5 - bob, 6.2, 2.0, "fff1d6", out=None)
-    for sx in (16, 20, 24):
+    px(8.5, 17 - bob, st)
+    px(9 + sw, 13 - bob, st)
+    px(12 + sw, 9 - bob, cream)
+    q_leg(15, 27, 15 + s, 35, 2, c, cream, far=True, lift=(2 if frame else 0))
+    q_leg(26, 27, 26 - s, 35, 2, c, cream, far=True, lift=(0 if frame else 2))
+    sculpt(21, 25.5 - bob, 9.0, 5.3, c, hi=hi, sh=sh, deep=st)
+    ell(21.5, 28.5 - bob, 6.4, 2.1, cream, out=None, hi="ffffff")
+    for sx in (15.5, 19.5, 23.5):
         rect(sx, 21 - bob, 2, 4, st)
-    q_leg(17, 28, 17 - s, 36, 2, c, "fff0d9", lift=(0 if frame else 2))
-    q_leg(28, 28, 28 + s, 36, 2, c, "fff0d9", lift=(2 if frame else 0))
-    ell(30.5, 19 - bob, 5.8, 5.0, c, out=None, hi=hi, sh=sh)
-    for ex in (26, 32.5):
-        pgon([(ex, 16 - bob), (ex + 1.5, 10.5 - bob), (ex + 4, 15.5 - bob)], c, out=None)
-        px(ex + 1.5, 13 - bob, "f5aba6")
-    px(29, 15.5 - bob, st)
-    px(31, 15 - bob, st)
-    px(33, 15.5 - bob, st)
-    rect(29, 18.5 - bob, 2, 2, "4ea854")
-    px(30, 18.5 - bob, INK)
-    px(29, 18.5 - bob, "f7fff0")
-    rect(33, 18.5 - bob, 2, 2, "4ea854")
-    px(34, 18.5 - bob, INK)
-    px(32.5, 20.8 - bob, "eb8181")
+    crease((16, 25 - bob, 17, 28 - bob), st)
+    q_leg(17, 28, 17 - s, 36, 2, c, cream, lift=(0 if frame else 2))
+    q_leg(28, 28, 28 + s, 36, 2, c, cream, lift=(2 if frame else 0))
+    sculpt(30.6, 18.8 - bob, 6.0, 5.1, c, hi=hi, sh=sh, deep=st)
+    ell(32, 21.2 - bob, 4.0, 2.2, cream, out=None, hi="ffffff")
+    for ex in (25.8, 32.5):
+        pgon([(ex, 16 - bob), (ex + 1.6, 10.0 - bob), (ex + 4.2, 15.5 - bob)], c, out=None)
+        pgon([(ex + 1, 15.2 - bob), (ex + 1.7, 11.8 - bob), (ex + 3.1, 15.0 - bob)], "f7b0ab", out=None)
+    # Classic tabby M forehead mark & cheek whisker bars
+    for mx, my in ((29, 15), (30, 16), (31, 15), (32, 16), (33, 15), (27, 19.5), (27, 20.8)):
+        px(mx, my - bob, st)
+    for ex in (29, 33):
+        rect(ex, 18.2 - bob, 2, 2, "42ad52")
+        px(ex + 1, 18.5 - bob, INK)
+        px(ex, 18.2 - bob, "f2fff0")
+    px(32.2, 20.5 - bob, "eb7f83")
 
 
 def draw_badger(frame):
-    body = "666163"
-    hi = "8f8a8c"
-    dark = "3b3438"
+    body = "6e686b"
+    hi = "a69fa2"
+    dark = "383035"
+    deep = "241d21"
+    cream = "faf5ed"
     if frame == 3:
-        ell(22, 31, 10.6, 5.4, body, out=None, hi=hi, sh=dark)
-        ell(32, 30, 5.4, 4.2, "f7f2eb", out=None, hi="ffffff")
-        rect(28, 28, 8, 2, dark)
-        eye(33, 29.5, closed=True)
+        sculpt(22, 31, 10.8, 5.5, body, hi=hi, sh=dark, deep=deep)
+        for gx, gy in ((16, 28), (19, 27), (22, 28), (25, 27)):
+            px(gx, gy, "cfc8cb")
+        sculpt(32.2, 30, 5.6, 4.3, cream, hi="ffffff", sh="d6cdc0")
+        P.draw.line((27.5, 28, 36.5, 29.8), fill="#" + dark, width=2)
+        ell(29, 27, 1.8, 1.4, dark, out=None)
+        px(29, 26.2, cream)
+        rich_eye(33, 29.2, closed=True)
+        rect(37, 30.2, 2, 2, INK)
         return
     if frame == 2:
-        q_leg(14, 28, 14, 35, 3, dark, "292226", far=True)
-        q_leg(26, 28, 26, 35, 3, dark, "292226", far=True)
-        ell(21, 26.5, 10.2, 5.6, body, out=None, hi=hi, sh=dark)
-        q_leg(16, 28, 16, 36, 3, dark, "292226")
-        q_leg(28, 28, 28, 36, 3, dark, "292226")
-        ell(33, 29, 5.4, 4.2, "f7f2eb", out=None, hi="ffffff")
-        rect(30, 27, 7, 2, dark)
-        px(39, 31, INK)
-        eye(34, 28.5, glint="fffdf0")
+        q_leg(14, 28, 14, 35, 3, dark, "1f191c", far=True)
+        q_leg(26, 28, 26, 35, 3, dark, "1f191c", far=True)
+        sculpt(21, 26.5, 10.4, 5.7, body, hi=hi, sh=dark, deep=deep)
+        ell(21, 29.8, 8.8, 2.5, dark, out=None)
+        for gx, gy in ((15, 24), (18, 23), (21, 24), (24, 23), (26, 24)):
+            px(gx, gy, "cfc8cb")
+        q_leg(16, 28, 16, 36, 3, dark, "1f191c")
+        q_leg(28, 28, 28, 36, 3, dark, "1f191c")
+        sculpt(33.2, 29, 5.6, 4.4, cream, hi="ffffff", sh="d6cdc0")
+        P.draw.line((29, 26.5, 37.5, 29.2), fill="#" + dark, width=3)
+        ell(29.8, 25.5, 1.8, 1.4, dark, out=None)
+        px(29.8, 24.6, cream)
+        rect(38.2, 30.5, 2, 2, INK)
+        rich_eye(34, 28.2, glint="fffef5")
         grass_tuft(40, 34)
         return
     s = 4 if frame else -3
     bob = frame
-    q_leg(14, 28, 14 + s, 35, 3, dark, "292226", far=True, lift=(1 if frame else 0))
-    q_leg(26, 28, 26 - s, 35, 3, dark, "292226", far=True, lift=(0 if frame else 1))
-    ell(21, 26 - bob, 10.2, 5.8, body, out=None, hi=hi, sh=dark)
-    ell(21, 29 - bob, 8.8, 2.8, dark, out=None)
-    q_leg(16, 28, 16 - s, 36, 3, dark, "292226", lift=(0 if frame else 1))
-    q_leg(28, 28, 28 + s, 36, 3, dark, "292226", lift=(1 if frame else 0))
-    ell(31, 23 - bob, 5.8, 4.6, "f7f2eb", out=None, hi="ffffff", sh="d6cec3")
-    rect(27, 20 - bob, 9, 2, dark)
-    rect(28, 22 - bob, 6, 3, dark)
-    ell(28.5, 19 - bob, 1.8, 1.5, dark, out=None)
-    ell(35, 19 - bob, 1.8, 1.5, dark, out=None)
-    ell(36.5, 24.5 - bob, 2.4, 1.8, "f7f2eb", out=None)
-    px(38.5, 24.5 - bob, INK)
-    eye(32.5, 22.5 - bob, glint="fffdf0")
+    q_leg(14, 28, 14 + s, 35, 3, dark, "1f191c", far=True, lift=(1 if frame else 0))
+    q_leg(26, 28, 26 - s, 35, 3, dark, "1f191c", far=True, lift=(0 if frame else 1))
+    ell(10, 26 - bob, 2.6, 1.8, body, out=None, hi=hi, sh=dark)
+    sculpt(21, 26 - bob, 10.4, 5.9, body, hi=hi, sh=dark, deep=deep)
+    ell(21, 29.2 - bob, 8.8, 2.8, dark, out=None)
+    # Grizzled silver-grey fur texture ticks
+    for gx, gy in ((14, 24), (17, 22), (20, 23), (23, 22), (25, 24), (18, 25), (22, 25)):
+        px(gx, gy - bob, "dbd4d7")
+    q_leg(16, 28, 16 - s, 36, 3, dark, "1f191c", lift=(0 if frame else 1))
+    q_leg(28, 28, 28 + s, 36, 3, dark, "1f191c", lift=(1 if frame else 0))
+    sculpt(31.4, 22.8 - bob, 6.0, 4.7, cream, hi="ffffff", sh="d6cdc0")
+    # Iconic bold black badger eye-mask stripes & white crown blaze
+    P.draw.line((27, 20.5 - bob, 36, 23.2 - bob), fill="#" + dark, width=3)
+    P.draw.line((28, 18.8 - bob, 35, 20.0 - bob), fill="#ffffff", width=2)
+    ell(28.5, 18.8 - bob, 1.9, 1.6, dark, out=None)
+    px(28.5, 17.8 - bob, "ffffff")
+    sculpt(36.8, 24.4 - bob, 2.6, 1.9, cream, hi="ffffff", sh="cfc5b8")
+    rect(38.2, 23.8 - bob, 2, 2, INK)
+    px(38.2, 23.8 - bob, "827882")
+    rich_eye(32.5, 21.8 - bob, glint="fffef5")
 
 
 # ==================== 5. 坐骑与大型野兽 ====================
 
 def draw_ox(frame):
     c = "ad6438"
-    hi = "cf8656"
-    sh = "7d4324"
+    hi = "d98f5b"
+    sh = "7d4222"
+    deep = "572b15"
     if frame == 3:
-        ell(21, 29, 13.0, 7.6, c, out=None, hi=hi, sh=sh)
-        tucked_paw(13, 35, c, "382824")
-        tucked_paw(28, 35, c, "382824")
-        ell(34, 28, 6.0, 5.2, c, out=None, hi=hi, sh=sh)
-        P.draw.line((31, 23, 29, 19, 32, 17), fill="#f5d58c", width=2)
-        P.draw.line((36, 23, 39, 19, 37, 17), fill="#f5d58c", width=2)
-        ell(38.5, 30.8, 3.6, 2.4, "c99272", out=None, hi="e0ad8d")
-        eye(34, 27.0, closed=True)
+        sculpt(21, 29, 13.2, 7.7, c, hi=hi, sh=sh, deep=deep)
+        sculpt(27.5, 25.5, 5.8, 4.6, c, hi=hi, sh=sh, deep=deep)
+        tucked_paw(13, 35, c, "362521")
+        tucked_paw(28, 35, c, "362521")
+        sculpt(34.2, 27.8, 6.2, 5.4, c, hi=hi, sh=sh, deep=deep)
+        crease((28.5, 25, 29.5, 31), deep)
+        P.draw.line((31, 23, 28.5, 18.5, 31.5, 16.5), fill="#f5d893", width=2)
+        P.draw.line((36.5, 23, 39.5, 18.5, 37.5, 16.5), fill="#f5d893", width=2)
+        px(31.5, 16.5, "4a3228")
+        px(37.5, 16.5, "4a3228")
+        sculpt(38.6, 30.8, 3.8, 2.5, "cfa082", hi="e8bfa3", sh="9e6e52")
+        P.draw.arc((38, 31, 42, 35), 0, 360, fill="#ffd559", width=1)
+        rich_eye(34, 26.8, closed=True, brow=deep)
         return
     if frame == 2:
-        q_leg(13, 25, 13, 35, 4, c, "382824", far=True)
-        q_leg(27, 25, 27, 35, 4, c, "382824", far=True)
+        q_leg(13, 25, 13, 35, 4, c, "362521", far=True)
+        q_leg(27, 25, 27, 35, 4, c, "362521", far=True)
         seg(9, 21, 5, 28, 2, "59321c", out=None)
-        ell(20, 22, 12.6, 8.0, c, out=None, hi=hi, sh=sh)
-        q_leg(15, 26, 15, 36, 4, c, "382824")
-        q_leg(28, 26, 28, 36, 4, c, "382824")
-        ell(35, 28.5, 5.8, 5.0, c, out=None, hi=hi, sh=sh)
-        P.draw.line((32, 24, 30, 19, 33, 18), fill="#f5d58c", width=2)
-        P.draw.line((37, 24, 40, 19, 38, 18), fill="#f5d58c", width=2)
-        ell(39, 31.8, 3.6, 2.4, "c99272", out=None)
-        eye(35.5, 27.5)
+        ell(4.5, 29, 2.0, 2.4, "422314", out=None)
+        sculpt(20, 22, 12.8, 8.1, c, hi=hi, sh=sh, deep=deep)
+        sculpt(27.5, 19, 6.5, 5.8, c, hi=hi, sh=sh, deep=deep)
+        q_leg(15, 26, 15, 36, 4, c, "362521")
+        q_leg(28, 26, 28, 36, 4, c, "362521")
+        sculpt(35, 28.5, 6.0, 5.2, c, hi=hi, sh=sh, deep=deep)
+        P.draw.line((32, 24, 29.5, 18.5, 32.5, 17), fill="#f5d893", width=2)
+        P.draw.line((37, 24, 40.5, 18.5, 38.5, 17), fill="#f5d893", width=2)
+        sculpt(39.2, 31.8, 3.8, 2.5, "cfa082", hi="e8bfa3", sh="9e6e52")
+        rich_eye(35.5, 27.3, iris="452618", brow=deep)
         grass_tuft(42, 34)
         return
     s = 4 if frame else -3
     bob = frame
-    q_leg(13, 25, 13 + s, 35, 4, c, "382824", far=True, lift=(2 if frame else 0))
-    q_leg(27, 25, 27 - s, 35, 4, c, "382824", far=True, lift=(0 if frame else 2))
+    q_leg(13, 25, 13 + s, 35, 4, c, "362521", far=True, lift=(2 if frame else 0))
+    q_leg(27, 25, 27 - s, 35, 4, c, "362521", far=True, lift=(0 if frame else 2))
     seg(9, 21 - bob, 5, 28 + frame, 2, "59321c", out=None)
-    ell(4.5, 29 + frame, 2, 2.5, "4a2818", out=None)
-    ell(20, 22 - bob, 12.6, 8.2, c, out=None, hi=hi, sh=sh)
-    ell(28, 18 - bob, 6.6, 6.2, c, out=None, hi=hi, sh=sh)
-    q_leg(15, 26, 15 - s, 36, 4, c, "382824", lift=(0 if frame else 2))
-    q_leg(29, 26, 29 + s, 36, 4, c, "382824", lift=(2 if frame else 0))
-    ell(34, 19 - bob, 6.2, 5.6, c, out=None, hi=hi, sh=sh)
-    P.draw.line((31, 14 - bob, 29, 8 - bob, 32, 6 - bob), fill="#f5d58c", width=2)
-    P.draw.line((36, 14 - bob, 39, 8 - bob, 37, 6 - bob), fill="#f5d58c", width=2)
-    ell(38.5, 21.8 - bob, 3.8, 2.6, "c99272", out=None, hi="e0ad8d")
-    P.draw.arc((38, 22 - bob, 43, 27 - bob), 0, 360, fill="#f2ca52", width=1)
-    eye(33.5, 17.5 - bob)
+    ell(4.5, 29.2 + frame, 2.1, 2.6, "422314", out=None, hi=sh)
+    sculpt(20, 22 - bob, 12.8, 8.3, c, hi=hi, sh=sh, deep=deep)
+    # Powerful shoulder hump & hanging dewlap fold
+    sculpt(28, 17.5 - bob, 6.8, 6.3, c, hi=hi, sh=sh, deep=deep)
+    pgon([(29, 23 - bob), (34, 25 - bob), (31, 28 - bob), (27, 26 - bob)], sh, out=None)
+    crease((14, 21 - bob, 15, 27 - bob), deep)
+    crease((24, 18 - bob, 25, 25 - bob), deep)
+    q_leg(15, 26, 15 - s, 36, 4, c, "362521", lift=(0 if frame else 2))
+    q_leg(29, 26, 29 + s, 36, 4, c, "362521", lift=(2 if frame else 0))
+    sculpt(34.2, 18.8 - bob, 6.3, 5.7, c, hi=hi, sh=sh, deep=deep)
+    crease((28.8, 17 - bob, 29.8, 23 - bob), deep)
+    ell(29.5, 17 - bob, 2.4, 1.4, sh, out=None)
+    P.draw.line((31, 14 - bob, 28.5, 8 - bob, 31.5, 5.5 - bob), fill="#d4b06a", width=3)
+    P.draw.line((31, 13.5 - bob, 29, 8 - bob, 31.5, 5.5 - bob), fill="#fff0ba", width=1)
+    P.draw.line((36.5, 14 - bob, 39.5, 8 - bob, 37.5, 5.5 - bob), fill="#f5d893", width=2)
+    px(31.5, 5.5 - bob, "4a3228")
+    px(37.5, 5.5 - bob, "4a3228")
+    sculpt(38.8, 21.6 - bob, 4.0, 2.7, "cfa082", hi="ebd6bd", sh="9e6e52")
+    px(37.8, 21.2 - bob, "4a2820")
+    px(40.5, 21.2 - bob, "4a2820")
+    P.draw.arc((38.2, 22 - bob, 43.2, 27 - bob), 0, 360, fill="#ffd559", width=1)
+    rich_eye(33.5, 17.2 - bob, iris="452618", brow=deep)
 
 
 def draw_horse(frame):
     c = "c26f3c"
-    hi = "e3925c"
-    sh = "8f4b26"
-    mane = "4d2b1f"
+    hi = "eb9b63"
+    sh = "8f4b24"
+    deep = "633015"
+    mane = "47261b"
+    mane_hi = "6e3d2c"
+    sock = "f7ead9"
     if frame == 3:
-        pgon([(11, 29), (4, 31), (4, 35), (10, 33)], mane, out=None)
-        ell(21, 30, 12.0, 6.2, c, out=None, hi=hi, sh=sh)
-        tucked_paw(14, 35, c, "362622")
-        tucked_paw(28, 35, c, "362622")
-        pgon([(27, 29), (31, 22), (35, 24), (32, 31)], c, out=None)
-        pgon([(26, 27), (29, 21), (31, 24)], mane, out=None)
-        ell(35, 25, 4.8, 3.8, c, out=None, hi=hi, sh=sh)
-        ell(39, 26.8, 3.0, 2.2, shade(c, 0.92), out=None)
-        eye(35, 24.5, closed=True)
+        pgon([(11, 29), (3.5, 31), (4, 35), (10, 33)], mane, out=None)
+        px(6, 32, mane_hi)
+        sculpt(21, 30, 12.2, 6.3, c, hi=hi, sh=sh, deep=deep)
+        tucked_paw(14, 35, sock, "332320")
+        tucked_paw(28, 35, sock, "332320")
+        pgon([(27, 29), (31, 21.5), (35.5, 23.8), (32, 31)], c, out=None)
+        pgon([(26, 27.5), (28.5, 20.5), (31.5, 23)], mane, out=None)
+        sculpt(35.2, 24.8, 5.0, 3.9, c, hi=hi, sh=sh, deep=deep)
+        sculpt(39.2, 26.8, 3.1, 2.3, shade(c, 0.90), hi=c, sh=sh)
+        P.draw.line((36.5, 23, 40.5, 25.5), fill="#" + sock, width=2)
+        pgon([(32, 22), (33, 17.5), (35, 21.5)], c, out=None)
+        rich_eye(35, 24.2, closed=True)
         return
     if frame == 2:
-        q_leg(13, 24, 13, 35, 3, c, "362622", far=True)
-        q_leg(26, 24, 26, 35, 3, c, "362622", far=True)
-        pgon([(11, 20), (4, 22), (3, 30), (7, 28), (10, 22)], mane, out=None)
-        ell(20, 21.5, 11.4, 6.2, c, out=None, hi=hi, sh=sh)
-        q_leg(15, 25, 15, 36, 3, c, "362622")
-        q_leg(27, 25, 27, 36, 3, c, "362622")
-        pgon([(27, 20), (36, 27), (34, 31), (26, 24)], c, out=None)
-        pgon([(28, 19), (35, 25), (33, 27), (27, 22)], mane, out=None)
-        ell(37, 29.5, 4.8, 3.6, c, out=None, hi=hi, sh=sh)
-        ell(40, 32.5, 2.8, 2.2, shade(c, 0.92), out=None)
-        eye(37, 28.5)
+        q_leg(13, 24, 13, 35, 3, c, "332320", far=True, sock_c=sock)
+        q_leg(26, 24, 26, 35, 3, c, "332320", far=True, sock_c=sock)
+        pgon([(11, 19.5), (4, 21.5), (2.5, 30.5), (7, 28.5), (10, 22)], mane, out=None)
+        P.draw.line((8, 21, 4.5, 27), fill="#" + mane_hi, width=1)
+        sculpt(20, 21.5, 11.6, 6.3, c, hi=hi, sh=sh, deep=deep)
+        crease((14.5, 20, 15.5, 25), deep)
+        q_leg(15, 25, 15, 36, 3, c, "332320", sock_c=sock)
+        q_leg(27, 25, 27, 36, 3, c, "332320", sock_c=sock)
+        pgon([(27, 19.5), (36.5, 27), (34, 31), (26, 24)], c, out=None)
+        pgon([(28, 18.5), (35.5, 24.8), (33.5, 27), (27, 21.5)], mane, out=None)
+        sculpt(37, 29.5, 5.0, 3.7, c, hi=hi, sh=sh, deep=deep)
+        sculpt(40.2, 32.5, 2.9, 2.2, shade(c, 0.90), hi=c, sh=sh)
+        P.draw.line((38, 27.5, 41.5, 31.2), fill="#" + sock, width=2)
+        rich_eye(37, 28.3, iris="422318")
         grass_tuft(42, 34)
         return
     s = 5 if frame else -4
     bob = frame
-    q_leg(13, 24, 13 + s, 35, 3, c, "362622", far=True, lift=(3 if frame else 0))
-    q_leg(26, 24, 26 - s, 35, 3, c, "362622", far=True, lift=(0 if frame else 3))
-    pgon([(11, 20 - bob), (4, 22 - bob), (2, 30 + frame), (6, 28 + frame), (10, 22 - bob)], mane, out=None)
-    ell(20, 21.5 - bob, 11.4, 6.4, c, out=None, hi=hi, sh=sh)
-    ell(27, 20 - bob, 5.6, 5.6, c, out=None, hi=hi, sh=sh)
-    q_leg(15, 25, 15 - s, 36, 3, c, "362622", lift=(0 if frame else 3))
-    q_leg(28, 25, 28 + s, 36, 3, c, "362622", lift=(3 if frame else 0))
-    pgon([(26, 21 - bob), (30, 8 - bob), (35, 10 - bob), (32, 22 - bob)], c, out=None)
-    pgon([(25, 19 - bob), (27, 10 - bob), (30, 7 - bob), (31, 13 - bob), (28, 20 - bob)], mane, out=None)
-    ell(35, 11 - bob, 5.2, 4.0, c, out=None, hi=hi, sh=sh)
-    ell(39.5, 13 - bob, 3.4, 2.5, shade(c, 0.92), out=None, sh=sh)
-    rect(37.5, 10.5 - bob, 3, 1, "f7ecdc")
-    pgon([(32, 8 - bob), (33, 2.5 - bob), (35.5, 7.5 - bob)], c, out=None)
-    eye(34.5, 9.5 - bob)
+    q_leg(13, 24, 13 + s, 35, 3, c, "332320", far=True, lift=(3 if frame else 0), sock_c=sock)
+    q_leg(26, 24, 26 - s, 35, 3, c, "332320", far=True, lift=(0 if frame else 3), sock_c=sock)
+    # Full flowing layered tail
+    pgon([(11, 19.5 - bob), (3.5, 21.5 - bob), (1.5, 30.5 + frame), (6.5, 28.5 + frame), (10, 22 - bob)], mane, out=None)
+    P.draw.line((8.5, 20.5 - bob, 4, 27 + frame), fill="#" + mane_hi, width=1)
+    sculpt(20, 21.5 - bob, 11.6, 6.5, c, hi=hi, sh=sh, deep=deep)
+    sculpt(27.2, 19.8 - bob, 5.8, 5.7, c, hi=hi, sh=sh, deep=deep)
+    crease((14.5, 20 - bob, 15.5, 25 - bob), deep)
+    crease((25.5, 19 - bob, 26.8, 24 - bob), deep)
+    q_leg(15, 25, 15 - s, 36, 3, c, "332320", lift=(0 if frame else 3), sock_c=sock)
+    q_leg(28, 25, 28 + s, 36, 3, c, "332320", lift=(3 if frame else 0), sock_c=sock)
+    # Sculpted arched neck + multi-lock dark mane
+    pgon([(26, 21 - bob), (30, 7.8 - bob), (35.2, 10 - bob), (32.2, 22 - bob)], c, out=None)
+    P.draw.line((29.5, 19 - bob, 32, 10 - bob), fill="#" + hi, width=2)
+    pgon([(24.5, 19.5 - bob), (26.5, 10 - bob), (30, 6.8 - bob), (31.2, 13 - bob), (28, 20.5 - bob)], mane, out=None)
+    P.draw.line((26.5, 17 - bob, 28.5, 10 - bob), fill="#" + mane_hi, width=1)
+    sculpt(35, 10.8 - bob, 5.3, 4.1, c, hi=hi, sh=sh, deep=deep)
+    sculpt(39.6, 13 - bob, 3.5, 2.6, shade(c, 0.88), hi=c, sh=deep)
+    crease((32.5, 12.5 - bob, 35.5, 13.8 - bob), deep)
+    # Crisp white forehead-to-muzzle blaze
+    P.draw.line((36.5, 8.8 - bob, 41.2, 11.8 - bob), fill="#" + sock, width=2)
+    px(41.2, 13.2 - bob, "331d17")
+    pgon([(31.8, 8 - bob), (33, 2.2 - bob), (35.5, 7.5 - bob)], c, out=None)
+    px(33.2, 5.2 - bob, "eba89e")
+    pgon([(34.5, 7.2 - bob), (36.5, 5.5 - bob), (36.8, 8.5 - bob)], mane, out=None)
+    rich_eye(34.5, 9.5 - bob, iris="3d2016")
 
 
 def draw_bison(frame):
-    c = "693c32"
-    hi = "8f5948"
-    sh = "452520"
-    mane = "3d231f"
+    c = "734236"
+    hi = "9c6250"
+    sh = "4a2721"
+    mane = "3b211d"
+    mane_hi = "5e3730"
+    mane_sh = "241311"
     if frame == 3:
-        ell(19, 30, 10.6, 6.4, c, out=None, hi=hi, sh=sh)
-        ell(27, 27.5, 8.8, 7.4, mane, out=None, hi="59352f")
-        ell(35, 29.5, 5.4, 4.8, mane, out=None, hi="5c362e")
-        P.draw.line((32, 25, 31, 21, 34, 20), fill="#e8cfa0", width=2)
-        eye(35.5, 29.0, closed=True)
+        sculpt(19, 30, 10.8, 6.5, c, hi=hi, sh=sh)
+        sculpt(27.2, 27.2, 9.0, 7.6, mane, hi=mane_hi, sh=mane_sh)
+        for tx, ty in ((23, 24), (26, 23), (29, 25), (25, 27)):
+            px(tx, ty, mane_hi)
+        sculpt(35.2, 29.5, 5.6, 5.0, mane, hi=mane_hi, sh=mane_sh)
+        P.draw.line((32, 25, 30.5, 20.5, 33.5, 19.2), fill="#edd5a6", width=2)
+        rich_eye(35.5, 28.8, closed=True)
         return
     if frame == 2:
-        q_leg(13, 25, 13, 35, 4, sh, "291b18", far=True)
-        q_leg(27, 25, 27, 35, 4, sh, "291b18", far=True)
-        ell(18, 23, 10.0, 6.8, c, out=None, hi=hi, sh=sh)
-        ell(26, 20, 8.8, 8.2, mane, out=None, hi="59352f")
-        q_leg(15, 26, 15, 36, 4, sh, "291b18")
-        q_leg(28, 26, 28, 36, 4, mane, "291b18")
-        ell(35.5, 29.5, 5.4, 4.8, mane, out=None, hi="5c362e")
-        P.draw.line((33, 25, 32, 21), fill="#e8cfa0", width=2)
-        eye(36, 28.5, col="ffcc66", glint="fff7d6")
+        q_leg(13, 25, 13, 35, 4, sh, "241614", far=True)
+        q_leg(27, 25, 27, 35, 4, mane_sh, "241614", far=True)
+        sculpt(18, 23, 10.2, 6.9, c, hi=hi, sh=sh)
+        sculpt(26.2, 19.8, 9.0, 8.4, mane, hi=mane_hi, sh=mane_sh)
+        for tx, ty in ((22, 16), (25, 15), (28, 17), (24, 20), (27, 21)):
+            px(tx, ty, mane_hi)
+        q_leg(15, 26, 15, 36, 4, sh, "241614")
+        q_leg(28, 26, 28, 36, 4, mane, "241614")
+        sculpt(35.5, 29.5, 5.6, 5.0, mane, hi=mane_hi, sh=mane_sh)
+        pgon([(33, 33), (35, 36.5), (37, 33.5)], mane_sh, out=None)
+        P.draw.line((33, 25, 31.5, 20.5, 34, 19.5), fill="#edd5a6", width=2)
+        rect(35.5, 28, 2, 2, "ffca52")
+        px(35.5, 28, "fff8dc")
         grass_tuft(41, 34)
         return
     s = 4 if frame else -3
     bob = frame
-    q_leg(13, 25, 13 + s, 35, 4, sh, "291b18", far=True, lift=(2 if frame else 0))
-    q_leg(27, 25, 27 - s, 35, 4, sh, "291b18", far=True, lift=(0 if frame else 2))
+    q_leg(13, 25, 13 + s, 35, 4, sh, "241614", far=True, lift=(2 if frame else 0))
+    q_leg(27, 25, 27 - s, 35, 4, mane_sh, "241614", far=True, lift=(0 if frame else 2))
     seg(9, 22 - bob, 5, 28 + frame, 2, mane, out=None)
-    ell(18, 23 - bob, 10.0, 6.8, c, out=None, hi=hi, sh=sh)
-    ell(26, 18.5 - bob, 9.0, 8.6, mane, out=None, hi="59352f", sh="291714")
-    q_leg(15, 26, 15 - s, 36, 4, sh, "291b18", lift=(0 if frame else 2))
-    q_leg(29, 26, 29 + s, 36, 4, mane, "291b18", lift=(2 if frame else 0))
-    ell(34.5, 21.5 - bob, 5.8, 5.6, mane, out=None, hi="5c362e")
-    P.draw.line((32, 16 - bob, 30, 11 - bob, 33, 9 - bob), fill="#e8cfa0", width=2)
-    P.draw.line((37, 16 - bob, 39, 11 - bob, 36, 9 - bob), fill="#e8cfa0", width=2)
-    ell(39, 23.5 - bob, 2.8, 2.2, "785249", out=None)
-    eye(35.5, 20 - bob, col="ffcc66", glint="fff7d6")
+    ell(4.5, 28.5 + frame, 1.8, 2.2, mane_sh, out=None)
+    sculpt(18, 23 - bob, 10.2, 6.9, c, hi=hi, sh=sh)
+    sculpt(26.2, 18.2 - bob, 9.2, 8.8, mane, hi=mane_hi, sh=mane_sh)
+    # Shaggy woolly mane curls
+    for tx, ty in ((21, 14), (24, 13), (27, 14), (23, 17), (26, 18), (29, 17), (24, 21)):
+        px(tx, ty - bob, mane_hi)
+        px(tx, ty + 1 - bob, mane_sh)
+    q_leg(15, 26, 15 - s, 36, 4, sh, "241614", lift=(0 if frame else 2))
+    q_leg(29, 26, 29 + s, 36, 4, mane, "241614", lift=(2 if frame else 0))
+    sculpt(34.8, 21.2 - bob, 6.0, 5.8, mane, hi=mane_hi, sh=mane_sh)
+    sculpt(34.5, 16.8 - bob, 4.2, 2.6, mane_hi, hi="784940", sh=mane)
+    pgon([(33, 25.5 - bob), (35, 30.5 - bob), (37.2, 26 - bob)], mane_sh, out=None)
+    P.draw.line((32, 16 - bob, 29.8, 10.8 - bob, 32.8, 8.8 - bob), fill="#edd5a6", width=2)
+    P.draw.line((37, 16 - bob, 39.2, 10.8 - bob, 36.2, 8.8 - bob), fill="#edd5a6", width=2)
+    px(32.8, 8.8 - bob, "fff8e3")
+    sculpt(39.2, 23.4 - bob, 3.0, 2.3, "7d554c", hi="a37468", sh="4f322c")
+    px(40.5, 23.2 - bob, "261513")
+    rect(35.2, 19.8 - bob, 2, 2, "ffca52")
+    px(36.2, 20.2 - bob, INK)
+    px(35.2, 19.8 - bob, "fff9de")
 
 
 def draw_wolf(frame):
-    c = "717a8f"
-    hi = "9aa4ba"
-    sh = "495061"
-    belly = "cbd2e0"
+    c = "6e778c"
+    hi = "9ea9bf"
+    sh = "474e61"
+    deep = "303545"
+    belly = "d8e0ed"
     if frame == 3:
-        ell(22, 30.5, 10.8, 5.6, c, out=None, hi=hi, sh=sh)
-        ell(13, 32, 4.6, 2.6, belly, out=None)
-        ell(33, 29, 5.2, 4.4, c, out=None, hi=hi, sh=sh)
-        pgon([(30, 26), (30, 21), (33, 25)], c, out=None)
-        ell(38, 30.5, 3.2, 2.0, belly, out=None)
-        eye(34, 28.5, closed=True)
+        sculpt(22, 30.5, 11.0, 5.7, c, hi=hi, sh=sh, deep=deep)
+        sculpt(12.8, 32, 5.0, 2.8, sh, hi=belly, sh=deep)
+        sculpt(33.2, 28.8, 5.4, 4.5, c, hi=hi, sh=sh, deep=deep)
+        pgon([(30, 26), (29.8, 20.5), (33.5, 25)], c, out=None)
+        px(31, 23.5, belly)
+        sculpt(38.2, 30.4, 3.4, 2.1, belly, hi="f5f8fc", sh="a5b0c4")
+        rect(40.2, 29.3, 2, 2, INK)
+        rich_eye(34, 28.3, closed=True)
         return
     if frame == 2:
-        q_leg(14, 24, 14, 35, 3, c, "3c414f", far=True)
-        q_leg(27, 24, 27, 35, 3, c, "3c414f", far=True)
-        pgon([(13, 21), (5, 19), (4, 26), (9, 26)], sh, out=None)
-        ell(21, 22.5, 10.4, 5.6, c, out=None, hi=hi, sh=sh)
-        q_leg(16, 25, 16, 36, 3, c, "3c414f")
-        q_leg(28, 25, 28, 36, 3, c, "3c414f")
-        ell(34, 27, 5.0, 4.2, c, out=None, hi=hi, sh=sh)
-        pgon([(31, 24), (31, 19), (34, 23)], c, out=None)
-        ell(39, 29, 3.2, 2.0, belly, out=None)
-        rect(41, 28, 2, 2, INK)
-        rect(35, 26, 2, 2, "ffd152")
+        q_leg(14, 24, 14, 35, 3, c, "363b4a", far=True)
+        q_leg(27, 24, 27, 35, 3, c, "363b4a", far=True)
+        pgon([(13, 21), (4.5, 19), (3.5, 26), (9, 26)], sh, out=None)
+        pgon([(11.5, 22), (5.5, 21.5), (5, 25)], belly, out=None)
+        sculpt(21, 22.5, 10.6, 5.7, c, hi=hi, sh=sh, deep=deep)
+        ell(20.5, 19, 7.2, 2.2, sh, out=None)
+        ell(21.5, 25.8, 7.5, 2.0, belly, out=None)
+        q_leg(16, 25, 16, 36, 3, c, "363b4a")
+        q_leg(28, 25, 28, 36, 3, c, "363b4a")
+        sculpt(34, 27, 5.2, 4.4, c, hi=hi, sh=sh, deep=deep)
+        pgon([(31, 24), (30.8, 18.5), (34.2, 23)], c, out=None)
+        sculpt(39, 29, 3.4, 2.1, belly, hi="f5f8fc", sh="a5b0c4")
+        P.draw.line((36, 27.5, 40.5, 28), fill="#" + c, width=2)
+        rect(41, 27.8, 2, 2, INK)
+        rect(35, 25.8, 2, 2, "ffd147")
+        px(36, 26, INK)
         return
     s = 5 if frame else -4
     bob = frame
-    q_leg(14, 24, 14 + s, 35, 3, c, "3c414f", far=True, lift=(3 if frame else 0))
-    q_leg(27, 24, 27 - s, 35, 3, c, "3c414f", far=True, lift=(0 if frame else 3))
-    pgon([(13, 21 - bob), (5, 19 - bob), (3, 25 + frame), (8, 26 + frame), (14, 23 - bob)], sh, out=None)
-    pgon([(12, 22 - bob), (6, 21 - bob), (5, 24 + frame)], belly, out=None)
-    ell(21, 22 - bob, 10.6, 5.8, c, out=None, hi=hi, sh=sh)
-    ell(28, 20 - bob, 5.4, 5.2, belly, out=None, hi="eef2fa", sh=c)
-    q_leg(16, 25, 16 - s, 36, 3, c, "3c414f", lift=(0 if frame else 3))
-    q_leg(29, 25, 29 + s, 36, 3, c, "3c414f", lift=(3 if frame else 0))
-    ell(33, 15.5 - bob, 5.4, 4.6, c, out=None, hi=hi, sh=sh)
-    pgon([(29, 13 - bob), (29, 6.5 - bob), (33, 11.5 - bob)], c, out=None)
-    pgon([(34, 12 - bob), (35.5, 6 - bob), (38, 12 - bob)], c, out=None)
-    ell(38.5, 16.5 - bob, 3.6, 2.2, belly, out=None, hi="f0f4fc")
-    rect(40.5, 15 - bob, 2, 2, INK)
-    rect(34.5, 14 - bob, 2, 2, "ffd152")
-    px(35.5, 14 - bob, INK)
+    q_leg(14, 24, 14 + s, 35, 3, c, "363b4a", far=True, lift=(3 if frame else 0))
+    q_leg(27, 24, 27 - s, 35, 3, c, "363b4a", far=True, lift=(0 if frame else 3))
+    # Bushy two-tone wolf tail
+    pgon([(13, 21 - bob), (4.5, 18.8 - bob), (2.5, 25.2 + frame), (8, 26.5 + frame), (14, 23 - bob)], sh, out=None)
+    pgon([(12, 22 - bob), (5.5, 21 - bob), (4.5, 24.5 + frame), (8.5, 25 + frame)], belly, out=None)
+    sculpt(21, 22 - bob, 10.8, 5.9, c, hi=hi, sh=sh, deep=deep)
+    # Dark dorsal saddle & jagged silver-frost chest ruff
+    ell(20.5, 18.4 - bob, 7.6, 2.4, sh, out=None, sh=deep)
+    ell(21, 25.6 - bob, 7.8, 2.0, belly, out=None)
+    sculpt(28.2, 20 - bob, 5.6, 5.4, belly, hi="f5f8fc", sh="aab5c9")
+    pgon([(25, 16 - bob), (28, 14 - bob), (29, 23 - bob), (24, 21 - bob)], c, out=None)
+    q_leg(16, 25, 16 - s, 36, 3, c, "363b4a", lift=(0 if frame else 3))
+    q_leg(29, 25, 29 + s, 36, 3, c, "363b4a", lift=(3 if frame else 0))
+    sculpt(33.2, 15.4 - bob, 5.6, 4.7, c, hi=hi, sh=sh, deep=deep)
+    # Cheek fur ruff spikes
+    pgon([(28.5, 16 - bob), (26, 17.5 - bob), (30, 19 - bob)], belly, out=None)
+    pgon([(29, 13 - bob), (28.8, 6.2 - bob), (33, 11.5 - bob)], sh, out=None)
+    px(30.2, 9.5 - bob, belly)
+    pgon([(33.8, 12 - bob), (35.6, 5.8 - bob), (38.2, 12 - bob)], c, out=None)
+    px(35.6, 9.2 - bob, belly)
+    sculpt(38.6, 16.5 - bob, 3.8, 2.3, belly, hi="f5f8fc", sh="a5b0c4")
+    P.draw.line((35.5, 14.8 - bob, 40.5, 15.2 - bob), fill="#" + c, width=2)
+    rect(40.6, 14.8 - bob, 2, 2, INK)
+    rect(34.5, 13.8 - bob, 2, 2, "ffd147")
+    px(35.5, 14.2 - bob, INK)
+    px(34.5, 13.8 - bob, "fffce6")
+    crease((33.5, 12.8 - bob, 36.8, 13.5 - bob), deep)
+
+
+def _deer_antlers(ax, ay, ant):
+    ant_sh = shade(ant, 0.76)
+    for ox, ds in ((ax - 2, -1), (ax + 1.5, 1)):
+        P.draw.line((ox, ay, ox + ds * 3, ay - 5, ox + ds * 6, ay - 7.5), fill="#" + ant, width=2)
+        P.draw.line((ox + ds * 2, ay - 3.5, ox + ds * 0.8, ay - 7.2), fill="#" + ant, width=1)
+        P.draw.line((ox + ds * 4, ay - 5.5, ox + ds * 4.5, ay - 8.5), fill="#" + ant_sh, width=1)
+        px(ox + ds * 6, ay - 7.5, "fffaf0")
 
 
 def draw_deer(frame):
     c = "d98041"
-    hi = "f2a463"
-    sh = "9e5224"
-    belly = "f7e4c6"
+    hi = "f7ab68"
+    sh = "9e5022"
+    deep = "6e3414"
+    belly = "fff3de"
     ant = "edd4a1"
     if frame == 3:
-        ell(11, 29, 2.4, 2.0, "fff6e6", out=None)
-        ell(21, 30.5, 10.6, 5.4, c, out=None, hi=hi, sh=sh)
-        for fx, fy in ((16, 29), (20, 29.5), (24, 28.5)):
-            rect(fx, fy, 2, 2, "fff2d6")
-        tucked_paw(15, 35, c, "3d2820")
-        tucked_paw(27, 35, c, "3d2820")
-        ell(33, 27, 4.4, 3.6, c, out=None, hi=hi, sh=sh)
-        for ax, ds in ((30.5, -1), (33.5, 1)):
-            P.draw.line((ax, 24, ax + ds * 3, 19), fill="#" + ant, width=2)
-        eye(34, 26.5, closed=True)
+        sculpt(11, 29, 2.5, 2.1, "fff8eb", hi="ffffff", sh="ded0b8")
+        sculpt(21, 30.5, 10.8, 5.5, c, hi=hi, sh=sh, deep=deep)
+        ell(21.5, 33.5, 7.2, 1.8, belly, out=None)
+        for fx, fy in ((15.5, 28.5), (19.5, 29.2), (23.5, 28.2), (17.5, 31)):
+            rect(fx, fy, 2, 2, "fff4db")
+        tucked_paw(15, 35, c, "38241d")
+        tucked_paw(27, 35, c, "38241d")
+        pgon([(27, 29.5), (30.5, 24), (34, 25.5), (31, 31)], c, out=None)
+        sculpt(33.2, 26.8, 4.6, 3.8, c, hi=hi, sh=sh, deep=deep)
+        ell(29.5, 25.5, 2.4, 1.3, sh, out=None)
+        _deer_antlers(32.5, 24, ant)
+        rich_eye(34, 26.3, closed=True)
+        px(37.5, 27.2, INK)
         return
     if frame == 2:
-        q_leg(15, 24, 15, 35, 2, c, "3d2820", far=True)
-        q_leg(26, 24, 26, 35, 2, c, "3d2820", far=True)
-        ell(11, 20, 2.6, 2.2, "fff6e6", out=None)
-        ell(21, 21.5, 10.0, 5.4, c, out=None, hi=hi, sh=sh)
-        ell(21, 24.5, 7.2, 2.2, belly, out=None)
-        for fx, fy in ((15, 19), (19, 20), (22, 18.5), (24.5, 21)):
-            rect(fx, fy, 2, 2, "fff2d6")
-        q_leg(17, 25, 17, 36, 2, c, "3d2820")
-        q_leg(27, 25, 27, 36, 2, c, "3d2820")
-        pgon([(27, 20), (36, 27), (34, 30), (26, 23)], c, out=None)
-        ell(36.5, 29.5, 4.2, 3.4, c, out=None, hi=hi, sh=sh)
+        q_leg(15, 24, 15, 35, 2, c, "38241d", far=True)
+        q_leg(26, 24, 26, 35, 2, c, "38241d", far=True)
+        sculpt(11, 19.8, 2.7, 2.3, "fff8eb", hi="ffffff", sh="ded0b8")
+        sculpt(21, 21.5, 10.2, 5.5, c, hi=hi, sh=sh, deep=deep)
+        ell(21, 24.6, 7.4, 2.2, belly, out=None)
+        for fx, fy in ((15, 19), (19, 20), (22.5, 18.5), (25, 21), (17, 21.5)):
+            rect(fx, fy, 2, 2, "fff4db")
+        q_leg(17, 25, 17, 36, 2, c, "38241d")
+        q_leg(27, 25, 27, 36, 2, c, "38241d")
+        pgon([(27, 19.5), (36.2, 27), (34, 30.2), (26, 23)], c, out=None)
+        P.draw.line((27, 22.5, 33.5, 29.5), fill="#" + belly, width=2)
+        sculpt(36.5, 29.5, 4.4, 3.5, c, hi=hi, sh=sh, deep=deep)
         for ax, ds in ((34, -1), (36, 1)):
-            P.draw.line((ax, 26, ax + ds * 2, 21, ax + ds * 4, 19), fill="#" + ant, width=1)
-        eye(37, 28.8)
+            P.draw.line((ax, 26, ax + ds * 2, 21, ax + ds * 4.5, 19), fill="#" + ant, width=2)
+            P.draw.line((ax + ds * 1.5, 23, ax + ds * 0.5, 19.5), fill="#" + ant, width=1)
+        rich_eye(37, 28.6, iris="47261a")
+        px(40.5, 30.2, INK)
         grass_tuft(41, 34)
         return
     s = 5 if frame else -4
     bob = frame
-    q_leg(15, 24, 15 + s, 35, 2, c, "3d2820", far=True, lift=(3 if frame else 0))
-    q_leg(26, 24, 26 - s, 35, 2, c, "3d2820", far=True, lift=(0 if frame else 3))
-    ell(11, 20 - bob, 2.6, 2.2, "fff6e6", out=None)
-    ell(21, 21.5 - bob, 10.0, 5.4, c, out=None, hi=hi, sh=sh)
-    ell(21, 24.5 - bob, 7.2, 2.2, belly, out=None)
-    for fx, fy in ((15, 19), (19, 20), (22, 18.5), (17.5, 22), (24.5, 21)):
-        rect(fx, fy - bob, 2, 2, "fff2d6")
-    q_leg(17, 25, 17 - s, 36, 2, c, "3d2820", lift=(0 if frame else 3))
-    q_leg(27, 25, 27 + s, 36, 2, c, "3d2820", lift=(3 if frame else 0))
-    pgon([(27, 20 - bob), (30, 11 - bob), (34, 12 - bob), (31, 21 - bob)], c, out=None)
-    ell(34.5, 12 - bob, 4.6, 3.8, c, out=None, hi=hi, sh=sh)
-    ell(38.5, 13.5 - bob, 2.6, 1.8, belly, out=None)
-    px(40.5, 12.8 - bob, INK)
-    for ax, dir_s in ((31, -1), (34.5, 1)):
-        P.draw.line((ax, 9 - bob, ax + dir_s * 3, 4 - bob, ax + dir_s * 6, 2 - bob), fill="#" + ant, width=2)
-        P.draw.line((ax + dir_s * 2, 6 - bob, ax + dir_s * 1, 2 - bob), fill="#" + ant, width=1)
-    eye(35, 11 - bob)
+    q_leg(15, 24, 15 + s, 35, 2, c, "38241d", far=True, lift=(3 if frame else 0))
+    q_leg(26, 24, 26 - s, 35, 2, c, "38241d", far=True, lift=(0 if frame else 3))
+    sculpt(11, 19.8 - bob, 2.7, 2.3, "fff8eb", hi="ffffff", sh="ded0b8")
+    sculpt(21, 21.5 - bob, 10.2, 5.6, c, hi=hi, sh=sh, deep=deep)
+    P.draw.line((13, 16.6 - bob, 27, 17 - bob), fill="#" + sh, width=1)
+    ell(21, 24.6 - bob, 7.4, 2.2, belly, out=None, hi="ffffff")
+    for fx, fy in ((15, 18.8), (19, 19.8), (22.5, 18.2), (17.2, 21.6), (24.8, 20.8)):
+        rect(fx, fy - bob, 2, 2, "fff4db")
+    crease((15.5, 21 - bob, 16.5, 24.5 - bob), deep)
+    q_leg(17, 25, 17 - s, 36, 2, c, "38241d", lift=(0 if frame else 3))
+    q_leg(27, 25, 27 + s, 36, 2, c, "38241d", lift=(3 if frame else 0))
+    pgon([(26.8, 20 - bob), (30.2, 10.8 - bob), (34.2, 12 - bob), (31.2, 21.2 - bob)], c, out=None)
+    P.draw.line((30.5, 20 - bob, 33.2, 13 - bob), fill="#" + belly, width=2)
+    sculpt(34.6, 12 - bob, 4.8, 3.9, c, hi=hi, sh=sh, deep=deep)
+    pgon([(29.5, 12 - bob), (26.2, 9.5 - bob), (31, 10.2 - bob)], sh, out=None)
+    px(28.5, 10.8 - bob, "f5b2ad")
+    sculpt(38.6, 13.5 - bob, 2.8, 1.9, belly, hi="ffffff", sh="d6c3a8")
+    P.draw.line((36, 12.2 - bob, 40.2, 12.6 - bob), fill="#" + c, width=2)
+    px(40.6, 12.6 - bob, INK)
+    _deer_antlers(33, 9 - bob, ant)
+    rich_eye(34.8, 10.8 - bob, iris="47261a")
 
 
 def draw_boar(frame):
     c = "7a4235"
-    hi = "a3614d"
-    sh = "4d2720"
-    bristle = "3b1f1c"
+    hi = "ab6650"
+    sh = "4d261f"
+    deep = "331714"
+    bristle = "2e1614"
     if frame == 3:
-        ell(22, 30, 11.8, 6.8, c, out=None, hi=hi, sh=sh)
-        ell(34, 29.5, 5.6, 4.8, c, out=None, hi=hi, sh=sh)
-        pgon([(36, 32), (41, 29), (39, 33)], "fff5e0", out=None)
-        eye(34.5, 28.5, closed=True)
+        sculpt(22, 30, 12.0, 6.9, c, hi=hi, sh=sh, deep=deep)
+        for k in range(5):
+            pgon([(14 + k * 3.8, 24), (15.8 + k * 3.8, 20.5), (17.5 + k * 3.8, 24)], bristle, out=None)
+        tucked_paw(15, 35, sh, "241514")
+        tucked_paw(28, 35, sh, "241514")
+        sculpt(34, 29.5, 5.8, 4.9, c, hi=hi, sh=sh, deep=deep)
+        sculpt(39, 31, 3.0, 2.2, "ad6c60", hi="cf8c80", sh="78423a")
+        pgon([(36, 32.2), (41.5, 28.5), (39.2, 33.2)], "fff6e3", out=None)
+        rich_eye(34.5, 28.5, closed=True)
         return
     if frame == 2:
-        q_leg(14, 25, 14, 35, 3, sh, "291918", far=True)
-        q_leg(27, 25, 27, 35, 3, sh, "291918", far=True)
-        ell(21, 23.5, 11.2, 7.2, c, out=None, hi=hi, sh=sh)
-        q_leg(16, 26, 16, 36, 3, c, "291918")
-        q_leg(28, 26, 28, 36, 3, c, "291918")
-        ell(34, 28.5, 5.6, 4.8, c, out=None, hi=hi, sh=sh)
-        ell(39, 31, 3.0, 2.2, "a8695e", out=None)
-        pgon([(37, 33), (42, 30), (39, 34)], "fff5e0", out=None)
-        rect(35, 27, 2, 2, "ff8052")
+        q_leg(14, 25, 14, 35, 3, sh, "241514", far=True)
+        q_leg(27, 25, 27, 35, 3, sh, "241514", far=True)
+        sculpt(21, 23.5, 11.4, 7.3, c, hi=hi, sh=sh, deep=deep)
+        for k in range(5):
+            pgon([(13 + k * 3.8, 17), (15 + k * 3.8, 13.2), (17 + k * 3.8, 17)], bristle, out=None)
+        q_leg(16, 26, 16, 36, 3, c, "241514")
+        q_leg(28, 26, 28, 36, 3, c, "241514")
+        sculpt(34.2, 28.5, 5.8, 4.9, c, hi=hi, sh=sh, deep=deep)
+        sculpt(39.2, 31, 3.1, 2.3, "ad6c60", hi="cf8c80", sh="78423a")
+        pgon([(37, 33), (42.5, 29.5), (39.5, 34)], "fff6e3", out=None)
+        rect(35, 27, 2, 2, "ff7b47")
+        px(35, 27, "fff5d6")
         grass_tuft(42, 34)
         return
     s = 4 if frame else -3
     bob = frame
-    q_leg(14, 25, 14 + s, 35, 3, sh, "291918", far=True, lift=(2 if frame else 0))
-    q_leg(27, 25, 27 - s, 35, 3, sh, "291918", far=True, lift=(0 if frame else 2))
-    seg(10, 22 - bob, 6, 26 + frame, 2, bristle, out=None)
-    ell(21, 23 - bob, 11.4, 7.6, c, out=None, hi=hi, sh=sh)
-    for k in range(5):
-        pgon([(14 + k * 4, 16 - bob), (16 + k * 4, 12 - bob), (18 + k * 4, 16 - bob)], bristle, out=None)
-    q_leg(16, 26, 16 - s, 36, 3, c, "291918", lift=(0 if frame else 2))
-    q_leg(29, 26, 29 + s, 36, 3, c, "291918", lift=(2 if frame else 0))
-    ell(33, 21 - bob, 6.2, 5.4, c, out=None, hi=hi, sh=sh)
-    ell(39, 22.5 - bob, 3.2, 2.4, "a8695e", out=None, hi="c9877b")
-    pgon([(36, 24 - bob), (42, 20 - bob), (39, 25 - bob)], "fff5e0", out=None)
-    px(41, 20 - bob, "ffffff")
-    rect(34, 18.5 - bob, 2, 2, "ff8052")
-    px(34, 18.5 - bob, "fff3cf")
+    q_leg(14, 25, 14 + s, 35, 3, sh, "241514", far=True, lift=(2 if frame else 0))
+    q_leg(27, 25, 27 - s, 35, 3, sh, "241514", far=True, lift=(0 if frame else 2))
+    seg(10, 22 - bob, 5.5, 26.5 + frame, 2, bristle, out=None)
+    ell(5, 27 + frame, 1.6, 1.8, bristle, out=None)
+    sculpt(21, 23 - bob, 11.6, 7.7, c, hi=hi, sh=sh, deep=deep)
+    sculpt(27.5, 21 - bob, 6.6, 6.6, c, hi=hi, sh=sh, deep=deep)
+    # Coarse fur streaks & jagged razorback dorsal bristle mane
+    for fx, fy in ((16, 22), (20, 21), (23, 24), (26, 20)):
+        P.draw.line((fx, fy - bob, fx + 2, fy + 1 - bob), fill="#" + sh, width=1)
+    for k in range(6):
+        pgon([(13 + k * 3.6, 16.2 - bob), (14.8 + k * 3.6, 11.2 - bob + (k % 2)), (16.8 + k * 3.6, 16.2 - bob)], bristle, out=None)
+        px(14.8 + k * 3.6, 13 - bob, sh)
+    q_leg(16, 26, 16 - s, 36, 3, c, "241514", lift=(0 if frame else 2))
+    q_leg(29, 26, 29 + s, 36, 3, c, "241514", lift=(2 if frame else 0))
+    sculpt(33.2, 20.8 - bob, 6.4, 5.6, c, hi=hi, sh=sh, deep=deep)
+    pgon([(29.5, 16.5 - bob), (28, 12.5 - bob), (32.5, 15.2 - bob)], sh, out=None)
+    sculpt(39.2, 22.5 - bob, 3.3, 2.5, "ad6c60", hi="d49487", sh="78423a")
+    px(39.5, 22.2 - bob, "3b1a17")
+    px(41.2, 22.2 - bob, "3b1a17")
+    # Twin curved gleaming ivory tusks
+    pgon([(35.5, 23.5 - bob), (40.2, 19.5 - bob), (38, 24 - bob)], "d9c49c", out=None)
+    pgon([(36.2, 24.2 - bob), (42.5, 19.5 - bob), (39.5, 25.2 - bob)], "fff8e6", out=None)
+    px(41.5, 19.8 - bob, "ffffff")
+    rect(34, 18.5 - bob, 2, 2, "ff7b47")
+    px(34, 18.5 - bob, "fff5d6")
+    crease((32.8, 17.5 - bob, 36.5, 18.2 - bob), bristle)
 
 
 # ==================== 6. 昆虫、节肢与幽影蝠 ====================
 
 def draw_bee(frame):
     bob = (3 if frame == 3 else (1 if frame == 2 else (-2 if frame else 0)))
-    wy = 19 if frame == 3 else (14 if frame == 2 else (12 if frame else 16))
+    wy = 19 if frame == 3 else (14 if frame == 2 else (11.5 if frame else 16))
     if not _BODY_ONLY:
         for side in (-1, 1):
-            ell(24 + side * (5 if frame == 3 else 7), wy + bob, 6.0 if frame == 3 else 6.8, 3.6 if frame == 3 else 4.2, "d9f5f0", out=None, hi="ffffff", sh="9ec9c4")
-    ell(24, 24 + bob, 9.8, 6.6, "f7bf3b", out=None, hi="ffe57a", sh="cc8d1f")
-    for sx in (18, 23, 28):
-        rect(sx, 18 + bob, 3, 12, "33222b")
-    ell(33, 22 + bob, 4.8, 4.5, "3d2833", out=None, hi="634454")
-    pgon([(14, 24 + bob), (9, 26 + bob), (14, 26 + bob)], "2b1c24", out=None)
-    P.draw.line((34, 18 + bob, 37, 13 + bob), fill="#2b1c24", width=1)
-    P.draw.line((36, 18 + bob, 40, 14 + bob), fill="#2b1c24", width=1)
-    eye(34, 21 + bob, col="ffe58f", glint="ffffff", closed=(frame == 3))
+            wx = 24 + side * (4.8 if frame == 3 else 6.8)
+            rx = 5.8 if frame == 3 else 6.8
+            ry = 3.5 if frame == 3 else 4.2
+            sculpt(wx, wy + bob, rx, ry, "dcf7f4", hi="ffffff", sh="96c7c2")
+            P.draw.line((24 + side * 2, wy + 2 + bob, wx + side * 2, wy - 1 + bob), fill="#7fb5b0", width=1)
+        if frame != 3:
+            for lx in (20, 24, 28):
+                P.draw.line((lx, 29 + bob, lx - 1, 32 + bob), fill="#2e1d27", width=2)
+    # Stinger
+    pgon([(14, 23.5 + bob), (8.5, 25.5 + bob), (14, 26.2 + bob)], "291922", out=None)
+    # Glossy golden abdomen with curved velvet stripes
+    sculpt(22.5, 24 + bob, 9.0, 6.4, "f7bf3b", hi="ffeb8a", sh="c78518", deep="945c0c")
+    for sx in (17.5, 22.0, 26.5):
+        ell(sx, 24 + bob, 1.5, 5.8, "2e1e28", out=None, hi="4a3240")
+    # Specular chitin sheen across top of abdomen
+    P.draw.line((17, 19.5 + bob, 26, 19.5 + bob), fill="#fff6bd", width=1)
+    # Fluffy pollen-gold thorax ruff
+    sculpt(29.2, 23 + bob, 4.4, 5.2, "eba026", hi="ffe073", sh="b36d12")
+    for fx, fy in ((27.5, 19), (29.5, 18.5), (28, 27), (30, 27)):
+        px(fx, fy + bob, "ffe88a")
+    # Dark chitin head, jointed antennae & big glossy compound eye
+    sculpt(33.6, 22.2 + bob, 4.6, 4.4, "3b2632", hi="694859", sh="24151e")
+    P.draw.line((34, 18 + bob, 36, 14 + bob, 38, 12.5 + bob), fill="#291922", width=1)
+    P.draw.line((36, 18.5 + bob, 39, 15 + bob, 41, 14 + bob), fill="#291922", width=1)
+    px(38, 12.5 + bob, "694859")
+    px(41, 14 + bob, "694859")
+    if frame == 3:
+        rich_eye(34.2, 21.2 + bob, closed=True)
+    else:
+        ell(34.8, 21.5 + bob, 1.8, 2.2, "1c1118", out=None)
+        px(34.5, 20.5 + bob, "ffffff")
+        px(35.5, 22.2 + bob, "ffd966")
     if frame == 2:
-        ell(37, 32, 3.2, 2.2, "ff80ab", out=None)
-        px(37, 32, "ffee58")
+        sculpt(37.5, 32, 3.4, 2.3, "ff80ab", hi="ffb8d0", sh="c94f7c")
+        ell(37.5, 32, 1.4, 1.2, "ffee58", out=None)
 
 
 def draw_spider(frame):
     lift = 0 if frame in (2, 3) else (-3 if frame else 2)
     leg_c = "42284a"
+    leg_hi = "754b82"
     tuck = 4 if frame == 3 else 0
     if not _BODY_ONLY:
         for side in (-1, 1):
             for k, (ox, oy) in enumerate(((-6, -4), (-9, 0), (-7, 5))):
                 up = lift if k % 2 else -lift
-                P.draw.line((24 + side * 5, 22 + tuck // 2, 24 + side * (12 - tuck // 2), 16 + oy + up + tuck,
+                jx = 24 + side * (12 - tuck // 2)
+                jy = 16 + oy + up + tuck
+                P.draw.line((24 + side * 5, 22 + tuck // 2, jx, jy,
                              24 + side * (17 + k - tuck), 28 + oy), fill="#" + leg_c, width=2)
-    ell(18, 22 + tuck // 2, 7.6, 6.8, "6e3f78", out=None, hi="9e68a8", sh="47264f")
-    pgon([(16, 19 + tuck // 2), (20, 19 + tuck // 2), (18, 22 + tuck // 2), (20, 25 + tuck // 2), (16, 25 + tuck // 2), (18, 22 + tuck // 2)], "e63946", out=None)
-    ell(29, 22 + tuck // 2, 5.2, 4.8, "4d2a57", out=None, hi="734382", sh="331a3b")
+                px(jx, jy, leg_hi)
+    # Bulbous dark-amethyst abdomen + glowing crimson hourglass rune
+    sculpt(17.8, 22 + tuck // 2, 7.8, 7.0, "683a73", hi="a36bb0", sh="43224d", deep="2b1433")
+    pgon([(15.5, 18.8 + tuck // 2), (20.2, 18.8 + tuck // 2), (17.8, 22 + tuck // 2),
+          (20.2, 25.2 + tuck // 2), (15.5, 25.2 + tuck // 2), (17.8, 22 + tuck // 2)], "eb3443", out=None)
+    px(17.8, 19.8 + tuck // 2, "ff9ea6")
+    px(17.8, 24.2 + tuck // 2, "ff9ea6")
+    # Armored cephalothorax + chelicerae fangs + 4 ruby eyes
+    sculpt(29.2, 22 + tuck // 2, 5.4, 4.9, "4a2854", hi="784787", sh="2e1736")
+    crease((24, 18 + tuck // 2, 24, 26 + tuck // 2), "26112e")
+    pgon([(33.5, 23 + tuck // 2), (36.5, 24.5 + tuck // 2), (33.5, 25.5 + tuck // 2)], "26122e", out=None)
+    pgon([(33.5, 20.5 + tuck // 2), (36.5, 19.5 + tuck // 2), (33.5, 18.5 + tuck // 2)], "26122e", out=None)
     if frame != 3:
-        for ex in (28, 31):
-            rect(ex, 20 + tuck // 2, 2, 2, "ff5252")
-            px(ex, 20 + tuck // 2, "ffebee")
+        for ex, ey in ((28.5, 19.5), (31.2, 20.2)):
+            rect(ex, ey + tuck // 2, 2, 2, "ff424f")
+            px(ex, ey + tuck // 2, "fff0f2")
+        px(27, 21.5 + tuck // 2, "ff424f")
+        px(32.5, 22.5 + tuck // 2, "ff424f")
     else:
-        eye(29, 21 + tuck // 2, closed=True)
+        rich_eye(29.5, 21 + tuck // 2, closed=True)
 
 
 def draw_beetle(frame):
@@ -1209,76 +1719,116 @@ def draw_beetle(frame):
     if not _BODY_ONLY:
         for side in (-1, 1):
             for k in range(3):
-                P.draw.line((24 + side * 6, 22 + k * 2 + tuck, 24 + side * (13 + k - tuck), 20 + k * 3 + (lift if k % 2 else -lift) + tuck,
-                             24 + side * (15 + k - tuck), 28 + k * 2), fill="#1b4d4a", width=2)
-    ell(22, 22 + tuck, 9.8, 7.2, "20bfa9", out=None, hi="7efce8", sh="107a6d")
-    P.draw.line((13, 22 + tuck, 30, 22 + tuck), fill="#0e544d", width=1)
-    for gx, gy in ((17, 19), (22, 18), (26, 20), (19, 24), (24, 25)):
-        rect(gx, gy + tuck, 2, 2, "d9fff5")
-    ell(32, 22 + tuck, 4.4, 3.8, "2a5c5c", out=None, hi="489999")
-    P.draw.line((35, 20 + tuck, 40, 17 + tuck), fill="#d4ffe8", width=2)
-    P.draw.line((35, 24 + tuck, 40, 27 + tuck), fill="#d4ffe8", width=2)
+                jx = 24 + side * (13 + k - tuck)
+                jy = 20 + k * 3 + (lift if k % 2 else -lift) + tuck
+                P.draw.line((24 + side * 6, 22 + k * 2 + tuck, jx, jy,
+                             24 + side * (15 + k - tuck), 28 + k * 2), fill="#194a47", width=2)
+                px(jx, jy, "3ca39c")
+    # Convex iridescent teal-jade elytra carapace
+    sculpt(21.5, 22 + tuck, 10.0, 7.4, "1cb5a0", hi="82ffec", sh="0f7366", deep="084740", rim="e0fff9")
+    P.draw.line((12.5, 22 + tuck, 29.5, 22 + tuck), fill="#0a4a43", width=1)
+    P.draw.line((13.5, 21 + tuck, 28.5, 21 + tuck), fill="#7efce8", width=1)
+    for gx, gy in ((16.5, 18.5), (21.5, 17.5), (25.5, 19), (18.5, 24.2), (23.8, 25)):
+        ell(gx + 0.5, gy + 0.5 + tuck, 1.8, 1.4, "6ef7e0", out=None)
+        rect(gx, gy + tuck, 2, 2, "ebfff9")
+    # Pronotum thoracic shield & glowing stag mandibles
+    sculpt(31.8, 22 + tuck, 4.6, 4.2, "255959", hi="4da3a3", sh="153838")
+    crease((28, 18.2 + tuck, 28, 25.8 + tuck), "0a3834")
+    P.draw.line((35, 19.8 + tuck, 39, 17.5 + tuck, 41, 18.5 + tuck), fill="#c7ffea", width=2)
+    P.draw.line((35, 24.2 + tuck, 39, 26.5 + tuck, 41, 25.5 + tuck), fill="#c7ffea", width=2)
+    px(40, 17.5 + tuck, "ffffff")
     eye(33, 20.5 + tuck, col="fff59d", glint="ffffff", closed=(frame == 3))
 
 
 def draw_crab(frame):
     bob = 2 if frame == 3 else (0 if frame == 2 else frame)
-    rock = "767387"
-    hi = "9f9db5"
+    rock = "737085"
+    hi = "a5a2bd"
+    dark = "494659"
     if not _BODY_ONLY:
         for side in (-1, 1):
             for k in range(2):
                 step = (2 if (frame == 1 and k == 0) else (-2 if frame == 1 else 0))
-                P.draw.line((24 + side * 8, 25 + bob, 24 + side * (15 + k * 2), 28 + k * 2 + bob,
-                             24 + side * (17 + k * 2) + step, 34), fill="#4a4659", width=2)
+                jx = 24 + side * (15 + k * 2)
+                jy = 27.5 + k * 2 + bob
+                P.draw.line((24 + side * 8, 25 + bob, jx, jy,
+                             24 + side * (17 + k * 2) + step, 34), fill="#474357", width=2)
+                px(jx, jy, "87839e")
+    # Armored coral-crimson chelae pincers
     for side, ox, oy in ((-1, 10, 15 + bob * 2), (1, 38, 16 + bob * 2)):
-        P.draw.line((24 + side * 8, 22 + bob, ox, oy + 4), fill="#6b5c6e", width=3)
-        ell(ox, oy, 4.8, 4.2, "c95240", out=None, hi="f07f67", sh="8a3228")
-        pgon([(ox - side * 2, oy - 3), (ox + side * 3, oy - 7), (ox + side * 4, oy - 1)], "38202d", out=None)
-    pgon([(13, 25 + bob), (17, 15 + bob), (24, 13 + bob), (31, 15 + bob), (35, 25 + bob), (24, 29 + bob)], rock, out=None)
-    pgon([(17, 16 + bob), (24, 14 + bob), (29, 17 + bob), (23, 20 + bob)], hi, out=None)
-    pgon([(22, 16 + bob), (26, 15 + bob), (25, 20 + bob), (21, 19 + bob)], "e6b375", out=None)
-    px(23, 16 + bob, "fff2cc")
+        P.draw.line((24 + side * 8, 22 + bob, ox, oy + 4), fill="#695a6e", width=3)
+        sculpt(ox, oy, 5.0, 4.4, "cc503d", hi="f78870", sh="8a2f25", deep="5e1d18")
+        pgon([(ox - side * 2, oy - 3), (ox + side * 3.2, oy - 7.5), (ox + side * 4.2, oy - 1)], "361e2b", out=None)
+        pgon([(ox + side * 1, oy - 2), (ox + side * 4.5, oy - 5), (ox + side * 4.2, oy)], "eb7863", out=None)
+    # Multi-faceted craggy rock shell
+    pgon([(12.5, 25 + bob), (16.5, 14.5 + bob), (24, 12.5 + bob), (31.5, 14.5 + bob), (35.5, 25 + bob), (24, 29.5 + bob)], dark, out=None)
+    pgon([(13.5, 24.5 + bob), (17, 15 + bob), (24, 13.2 + bob), (31, 15 + bob), (34.5, 24.5 + bob), (24, 28 + bob)], rock, out=None)
+    pgon([(17, 15.8 + bob), (24, 13.8 + bob), (29.5, 16.8 + bob), (23, 20 + bob)], hi, out=None)
+    crease((16, 22 + bob, 21, 20 + bob, 27, 21 + bob, 32, 23 + bob), dark)
+    # Embedded glowing amber/quartz crystal shards on shell crown
+    pgon([(19.5, 18 + bob), (21, 13.5 + bob), (23, 18.5 + bob)], "d99a4e", out=None)
+    pgon([(22, 19 + bob), (24.5, 12 + bob), (27, 19 + bob)], "f2be6b", out=None)
+    pgon([(25.5, 19 + bob), (28.5, 14.5 + bob), (28.5, 19.5 + bob)], "cc8a42", out=None)
+    px(24, 13.5 + bob, "fff8d9")
+    px(24.5, 15 + bob, "fff8d9")
     for ex in (19.5, 26.5):
-        eye(ex, 22 + bob, col="ffbe3b", glint="fffdf0", closed=(frame == 3))
+        rect(ex, 20.5 + bob, 2, 3, dark)
+        eye(ex, 22 + bob, col="ffc43b", glint="fffef2", closed=(frame == 3))
 
 
 def draw_bat(frame):
     mem = "5c3c73"
-    mem_hi = "855aa3"
-    bone = "2f1f3d"
-    body = "473059"
+    mem_hi = "8f62b0"
+    mem_sh = "3c254d"
+    bone = "2b1b38"
+    body = "4a315e"
+    ruff = "9d7eb3"
     if frame == 3:
-        # 裹翼倒挂/蜷眠
-        ell(24, 24, 7.6, 8.2, mem, out=None, hi=mem_hi, sh=bone)
+        sculpt(24, 24, 7.8, 8.4, mem, hi=mem_hi, sh=bone)
+        crease((21, 18, 23, 29), bone)
+        crease((27, 18, 25, 29), bone)
         for side in (-1, 1):
-            pgon([(24 + side * 2, 17), (24 + side * 6, 11), (24 + side * 5, 18)], body, out=None)
-        eye(21, 21, closed=True)
-        eye(25, 21, closed=True)
+            pgon([(24 + side * 2, 17), (24 + side * 6.5, 10.5), (24 + side * 5.5, 18)], body, out=None)
+            pgon([(24 + side * 3, 16), (24 + side * 5.5, 12.2), (24 + side * 4.8, 16.5)], "b06491", out=None)
+        rich_eye(21, 21, closed=True)
+        rich_eye(25, 21, closed=True)
+        px(22.5, 24, "ffffff")
+        px(25.5, 24, "ffffff")
         return
     bob = -1 if frame == 1 else 0
     if not _BODY_ONLY:
         for side in (-1, 1):
             cx = 24
             if frame in (0, 2):
-                pts = [(cx + side * 5, 19 + bob), (cx + side * 14, 10 + bob), (cx + side * 22, 12 + bob),
-                       (cx + side * 18, 22 + bob), (cx + side * 13, 19 + bob), (cx + side * 9, 25 + bob), (cx + side * 5, 24 + bob)]
+                pts = [(cx + side * 5, 19 + bob), (cx + side * 14, 9.5 + bob), (cx + side * 22.5, 11.8 + bob),
+                       (cx + side * 18.5, 22 + bob), (cx + side * 13.5, 19.2 + bob), (cx + side * 9.5, 25 + bob), (cx + side * 5, 24 + bob)]
                 P.draw.polygon(pts, fill="#" + mem)
-                P.draw.line((cx + side * 5, 19 + bob, cx + side * 14, 10 + bob, cx + side * 22, 12 + bob), fill="#" + mem_hi, width=2)
+                P.draw.polygon([(cx + side * 13.5, 19.2 + bob), (cx + side * 18.5, 22 + bob), (cx + side * 22.5, 11.8 + bob), (cx + side * 14, 13 + bob)], fill="#" + mem_sh)
+                P.draw.line((cx + side * 5, 19 + bob, cx + side * 14, 9.5 + bob, cx + side * 22.5, 11.8 + bob), fill="#" + mem_hi, width=2)
+                # Wing finger bone ribs
+                P.draw.line((cx + side * 14, 10 + bob, cx + side * 13.5, 19 + bob), fill="#" + bone, width=1)
+                P.draw.line((cx + side * 14, 10 + bob, cx + side * 18.2, 21.5 + bob), fill="#" + bone, width=1)
             else:
-                pts = [(cx + side * 5, 20 + bob), (cx + side * 13, 24 + bob), (cx + side * 21, 30 + bob),
-                       (cx + side * 15, 31 + bob), (cx + side * 11, 27 + bob), (cx + side * 6, 26 + bob)]
+                pts = [(cx + side * 5, 20 + bob), (cx + side * 13.5, 23.8 + bob), (cx + side * 21.5, 30 + bob),
+                       (cx + side * 15, 31.2 + bob), (cx + side * 11, 27 + bob), (cx + side * 6, 26 + bob)]
                 P.draw.polygon(pts, fill="#" + mem)
-                P.draw.line((cx + side * 5, 20 + bob, cx + side * 13, 24 + bob, cx + side * 21, 30 + bob), fill="#" + mem_hi, width=2)
-    ell(24, 21 + bob, 6.2, 6.4, body, out=None, hi=mem_hi, sh=bone)
+                P.draw.line((cx + side * 5, 20 + bob, cx + side * 13.5, 23.8 + bob, cx + side * 21.5, 30 + bob), fill="#" + mem_hi, width=2)
+                P.draw.line((cx + side * 13.5, 24 + bob, cx + side * 15, 31 + bob), fill="#" + bone, width=1)
+    sculpt(24, 21.2 + bob, 6.4, 6.6, body, hi=mem_hi, sh=bone)
+    ell(24, 24 + bob, 3.8, 2.5, ruff, out=None, hi="cbb2de", sh=body)
     for side in (-1, 1):
-        pgon([(24 + side * 2, 16 + bob), (24 + side * 7, 8 + bob), (24 + side * 6, 17 + bob)], body, out=None)
-        pgon([(24 + side * 3, 15 + bob), (24 + side * 5.8, 10.5 + bob), (24 + side * 5.2, 15.5 + bob)], "a8618a", out=None)
+        pgon([(24 + side * 2, 16 + bob), (24 + side * 7.5, 7.5 + bob), (24 + side * 6.5, 17 + bob)], body, out=None)
+        pgon([(24 + side * 3, 15.2 + bob), (24 + side * 6.2, 9.8 + bob), (24 + side * 5.5, 15.8 + bob)], "b36492", out=None)
+        px(24 + side * 5.2, 12.5 + bob, "e396c2")
     for ex in (20.5, 25.5):
-        rect(ex, 19 + bob, 2, 2, "ffcc4d")
-        px(ex, 19 + bob, "fffdf0")
+        rect(ex, 18.8 + bob, 2, 2, "ffcc4d")
+        px(ex + 1, 19.5 + bob, "b85d14")
+        px(ex, 18.8 + bob, "fffef5")
+    ell(24, 21.2 + bob, 1.8, 1.1, bone, out=None)
     px(22, 23 + bob, "ffffff")
-    px(25, 23 + bob, "ffffff")
+    px(25.5, 23 + bob, "ffffff")
+    for fx in (21.5, 25.5):
+        rect(fx, 27 + bob, 2, 2, bone)
 
 
 DRAWERS = {

@@ -1,0 +1,76 @@
+{
+  "zones": {
+    "stream": {
+      "name": "河道",
+      "rod": {"stream_fish": 41, "brook_trout": 24, "reed_carp": 14, "rain_catfish": 10, "river_eel": 6, "ice_smelt": 5},
+      "net": {"stream_fish": 40, "river_prawn": 32, "pond_loach": 18, "ice_smelt": 10},
+      "pot": {"river_prawn": 34, "mitten_crab": 25, "pond_snail": 12, "pond_loach": 20, "river_eel": 9}
+    },
+    "falls": {
+      "name": "瀑下急潭",
+      "rod": {"brook_trout": 34, "stream_fish": 22, "fall_salmon": 22, "rain_catfish": 12, "ice_smelt": 10},
+      "net": {"stream_fish": 35, "river_prawn": 34, "brook_trout": 20, "ice_smelt": 11},
+      "pot": {"river_prawn": 42, "mitten_crab": 30, "pond_loach": 18, "river_eel": 10}
+    },
+    "pond": {
+      "name": "家园池塘",
+      "rod": {"crucian": 39, "stream_fish": 27, "reed_carp": 20, "pond_loach": 9, "rain_catfish": 5},
+      "net": {"crucian": 30, "pond_loach": 32, "river_prawn": 22, "pond_snail": 16},
+      "pot": {"pond_snail": 33, "river_prawn": 26, "pond_loach": 27, "mitten_crab": 14}
+    },
+    "lake": {
+      "name": "内陆湖",
+      "rod": {"reed_carp": 30, "crucian": 21, "stream_fish": 14, "rain_catfish": 12, "ice_smelt": 10, "river_eel": 8, "fall_salmon": 5},
+      "net": {"crucian": 26, "stream_fish": 24, "river_prawn": 27, "pond_snail": 11, "ice_smelt": 12},
+      "pot": {"mitten_crab": 36, "river_prawn": 28, "pond_snail": 24, "river_eel": 12}
+    },
+    "bay": {
+      "name": "近海沙湾",
+      "rod": {"sea_bass": 36, "sardine": 25, "flatfish": 19, "mackerel": 12, "moon_squid": 8},
+      "net": {"sardine": 34, "tiger_prawn": 24, "mackerel": 14, "surf_clam": 16, "little_octopus": 12},
+      "pot": {"blue_crab": 24, "fiddler_crab": 13, "tiger_prawn": 23, "oyster": 15, "little_octopus": 12, "sea_urchin": 8, "rock_lobster": 5}
+    },
+    "reef": {
+      "name": "外礁深水",
+      "rod": {"sea_bass": 19, "red_bream": 23, "mackerel": 26, "striped_tuna": 8, "moon_squid": 14, "flatfish": 10},
+      "net": {"mackerel": 26, "sardine": 24, "tiger_prawn": 20, "moon_squid": 10, "little_octopus": 20},
+      "pot": {"blue_crab": 24, "rock_lobster": 19, "sea_urchin": 24, "tiger_prawn": 17, "little_octopus": 16}
+    },
+    "cave": {
+      "name": "地下湖",
+      "rod": {"crystal_fish": 61, "glass_eel": 22, "cave_shrimp": 17}
+    },
+    "deep": {
+      "name": "深层地热湖",
+      "rod": {"crystal_fish": 40, "glass_eel": 23, "cave_shrimp": 15, "firefin": 22}
+    }
+  },
+  "peaks": {
+    "crucian": {"spring": 1.8, "morning": 1.4},
+    "reed_carp": {"summer": 2.1, "day": 1.3},
+    "brook_trout": {"morning": 1.9, "rain": 1.6},
+    "fall_salmon": {"autumn": 3.0, "rain": 1.6, "bait": 1.6},
+    "ice_smelt": {"winter_only": true, "snow": 2.2},
+    "rain_catfish": {"rain": 3.0, "dark": 1.7},
+    "river_eel": {"dark_only": true, "rain": 1.7, "worm": 1.8, "bait": 1.6},
+    "pond_loach": {"rain": 1.6, "worm": 1.6},
+    "river_prawn": {"summer": 1.7, "worm": 1.6},
+    "mitten_crab": {"autumn": 2.3, "stream_fish": 2.0},
+    "pond_snail": {"kelp": 1.8},
+    "sea_bass": {"high": 1.5, "shoal": 2.2},
+    "flatfish": {"low": 2.8},
+    "sardine": {"morning": 2.0, "shoal": 1.7},
+    "red_bream": {"spring": 1.9, "high": 1.6, "bait": 1.8},
+    "mackerel": {"autumn": 1.8, "morning": 1.6},
+    "moon_squid": {"dark_only": true, "shoal": 1.8, "bait": 1.6},
+    "striped_tuna": {"high_only": true, "summer": 2.4, "shoal": 1.8, "bait": 2.0},
+    "blue_crab": {"high": 1.9, "stream_fish": 2.0},
+    "tiger_prawn": {"summer": 1.8, "worm": 1.7},
+    "rock_lobster": {"dark": 2.4, "high": 1.6, "stream_fish": 2.3, "bait": 1.7},
+    "sea_urchin": {"low": 1.8, "kelp": 2.2},
+    "oyster": {"kelp": 1.9},
+    "little_octopus": {"dark": 2.0, "surf_clam": 2.0},
+    "glass_eel": {"echo": 2.5, "bait": 1.6},
+    "firefin": {"echo": 2.0, "bait": 1.8}
+  }
+}

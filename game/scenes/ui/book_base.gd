@@ -1,5 +1,5 @@
 extends Control
-## 两本手册共用书框、文字和鼠标区域。
+## 游戏手册共用书框、文字和鼠标区域。
 signal closed
 
 const BOOK := Vector2(1120, 636)

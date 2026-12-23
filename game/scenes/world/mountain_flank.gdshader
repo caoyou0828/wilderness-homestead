@@ -42,6 +42,10 @@ void fragment(){
 	float strata=clamp((fold-.38)*2.+rough*.36+ledge*.17+grains*.09,0.,1.);
 	strata=floor(strata*8.)*.125;
 	vec3 wall=mix(vec3(.19,.23,.31),vec3(.64,.64,.65),strata);
+	float high=clamp(level-2.,0.,1.);
+	float mid=1.-abs(level-2.);
+	wall*=mix(vec3(1.04,1.,.94),vec3(.89,.96,1.1),high);
+	wall+=mid*vec3(.054,-.014,.065);
 	float crack=fract(fault/188.+fold*.44+rough*.12+wave*.72);
 	wall*=1.-.22*step(.93,ledge)*smoothstep(.25,.56,fold)-.29*step(.969,crack)*smoothstep(.41,.64,fold);
 	wall+=vec3(.084,.077,.064)*step(.89,ledge)*step(ledge,.93)*step(.39,fold);
@@ -52,14 +56,24 @@ void fragment(){
 	vec3 grass=mix(vec3(.45,.59,.34),vec3(.345,.52,.465),clamp(level-1.,0.,1.));
 	grass=mix(grass,vec3(.54,.66,.65),max(level-2.,0.));
 	grass+=floor((rough*.19+wave*.17+grains*.05)*22.)/22.;
+	// 山腰沿岩缝生长的紫色花带，山顶积雪停在岩架与路肩上。
+	float patch=wave+rough*.57+grains*.06;
+	float bloom=smoothstep(.13,.27,patch)*mid;
+	grass=mix(grass,vec3(.48,.388,.57)+.13*step(.64,grains),bloom*.76);
+	float snow=smoothstep(-.12,-.04,patch+smoothstep(-80.,-6.,rim)*.19)*high;
+	vec3 ice=mix(vec3(.64,.76,.84),vec3(.91,.96,.97),step(-.02,patch+.13*grains));
+	grass=mix(grass,ice,snow*.92);
 	float moss=rim+rough*50.+wave*60.;
 	float shelf=smoothstep(.15,.32,wave+rough*.53)*smoothstep(.52,.9,ledge);
 	wall=mix(wall,grass*.65,max(shelf,1.-smoothstep(9.,24.,moss)));
+	wall=mix(wall,ice*.94,high*step(.74,ledge)*step(ledge,.92)*smoothstep(.38,.73,fold));
+	wall=mix(wall,ice*.93,snow*(1.-smoothstep(1.,7.,rim)));
 	vec3 terrain=mix(grass,wall,smoothstep(-3.,2.,rim));
 	// 道路宽度随弯道的横向切线补偿，避免斜坡突然变细。
 	float dist=abs(p.x-cut.z)/sqrt(1.+cut.w*cut.w*.65);
 	float verge=dist-49.+rough*25.+wave*34.;
 	vec3 earth=mix(vec3(.82,.655,.43),vec3(.72,.60,.49),min(1.,level-1.));
+	earth=mix(earth,vec3(.64,.644,.676),high);
 	earth+=floor((rough*.12+wave*.11+grains*.052)*26.)/26.;
 	earth+=.04*(1.-smoothstep(4.,14.,abs(dist-24.)));
 	terrain=mix(terrain,earth,(1.-smoothstep(-8.,13.,verge))*(1.-smoothstep(-15.,-4.,rim)));

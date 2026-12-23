@@ -4,6 +4,8 @@ extends RefCounted
 ## 第三版为裂雾海岛，前两版保留旧尺寸、生成顺序和家园坐标。
 
 const Island := preload("res://scripts/island_landscape.gd")
+const Shore := preload("res://scripts/shore_rules.gd")
+const Trees := preload("res://scripts/tree_rules.gd")
 const TILE_SIZE := 32
 const CHUNK_SIZE := 16
 const LEGACY_SIZE := 192
@@ -42,6 +44,10 @@ const HOME_GROVE := {
 var landscape_version: int
 var _landforms: Dictionary = {}
 var _bridge_approach: Dictionary = {}
+## 后台生成只读世界建立时的配置和地形，不访问场景树、自动加载节点或实时存档。
+var _biomes: Dictionary
+var _biome_list: Array
+var _sand_depth := {}
 
 func _build_landforms() -> void:
 	var c := home
@@ -81,18 +87,24 @@ func _build_landforms() -> void:
 			for dx in range(length):
 				_landforms[p + Vector2i(dx - 2, 0)] = "cliff"
 
-func tree_species(tile: Vector2i, biome: String) -> String:
+func tree_species(tile: Vector2i, biome: String, tree: Dictionary = {}) -> String:
+	if tree.has("species") and ItemDB.trees.has(tree.species):
+		return tree.species
+	# 老存档的树只有苹果树会记录采收日期。
+	if tree.get("type") == "tree" and tree.has("picked_day"):
+		return "apple"
+	return _seed_species(tile, biome)
+
+func _seed_species(tile: Vector2i, biome: String) -> String:
 	var off := tile - home
 	if HOME_GROVE.has(off):
 		return HOME_GROVE[off]
-	var h := posmod(hash(Vector3i(tile.x, tile.y, seed_value)), 100)
-	if h < (38 if biome == "deep_forest" else 18):
-		return "pine"
-	if h < 58:
-		return "maple"
-	if h < 72:
-		return "apple"
-	return "oak"
+	return Trees.wild_species(tile,biome,seed_value)
+
+func grove_name(tile: Vector2i, biome: String) -> String:
+	if HOME_GROVE.has(tile - home):
+		return "家园小林"
+	return Trees.grove(tile,biome,seed_value)[0]
 
 func _dress_valley(chunk: Dictionary) -> void:
 	var origin := Vector2i(chunk.cx, chunk.cy) * CHUNK_SIZE
@@ -116,9 +128,14 @@ func _dress_valley(chunk: Dictionary) -> void:
 			if offset in [Vector2i(-2,5), Vector2i(2,7)]:
 				props[id] = make_prop_dict("pebble_pile")
 				continue
-			if chunk.tiles[i] == "sand" and _landforms.get(p) != "water":
-				if p.distance_to(spawn_tile)>18 and posmod(hash(Vector3i(p.x,p.y,seed_value)),75)==0:
+			if chunk.tiles[i] == "sand" and not _landforms.has(p) and not _bridge_approach.has(p) and not HOME_GROVE.has(offset):
+				if p.distance_to(spawn_tile)>20 and posmod(hash(Vector3i(p.x,p.y,seed_value)),115)==0:
 					props[id] = make_prop_dict("rock")
+				else:
+					var roll := posmod(hash(Vector3i(p.x,p.y,seed_value ^ 0x6715)),1000)
+					var kind := Shore.resource(p-spawn_tile,_sand_depth[p.y * size + p.x],roll)
+					if not kind.is_empty():
+						props[id] = make_prop_dict(kind)
 				continue
 		if _landforms.has(p):
 			chunk.tiles[i] = _landforms[p]
@@ -147,6 +164,8 @@ func _dress_valley(chunk: Dictionary) -> void:
 
 
 func _init(p_seed: int, version: int = LANDSCAPE_VERSION) -> void:
+	_biomes = ItemDB.biomes.duplicate(true)
+	_biome_list = ItemDB.biome_list.duplicate(true)
 	landscape_version = version
 	seed_value = p_seed
 	_elev_noise = FastNoiseLite.new()
@@ -193,8 +212,9 @@ func _build_regions() -> void:
 			if d < 0:
 				continue
 			zones[i] = ZONES.find(_biome(x,y,d))
-			if d < Island.BEACH_WIDTH + _moist_noise.get_noise_2d(x*3,y*3)*1.5:
+			if d < island.beach_width_at(Vector2(x+0.5,y+0.5)) + _moist_noise.get_noise_2d(x*3,y*3)*1.5:
 				shores[i] = 1
+				_sand_depth[i] = d
 	if landscape_version >= 4:
 		_merge_regions()
 	var mask := Image.create(size,size,false,Image.FORMAT_RGBA8)
@@ -318,7 +338,7 @@ func _biome(tx: int, ty: int, inland: float) -> String:
 	var elev := _elev_noise.get_noise_2d(tx, ty) * 0.72 + cos(angle) * 0.34
 	var moist := _moist_noise.get_noise_2d(tx, ty) * 0.72 + sin(angle) * 0.36
 
-	for b in ItemDB.biome_list:
+	for b in _biome_list:
 		var bid := String(b["id"])
 		if bid == "home_meadow":
 			continue
@@ -348,6 +368,18 @@ func _is_home_pond(tx: int, ty: int) -> bool:
 	var dx := (float(tx) - pond_center.x) / 3.2
 	var dy := (float(ty) - pond_center.y) / 2.4
 	return (dx * dx + dy * dy) <= 1.0
+
+# 开地图时只读预生成的水系、海岸和岩壁。未加载区块的地物和生物留到踏入时生成。
+func map_surface(at: Vector2i) -> String:
+	if _landforms.has(at):
+		return _landforms[at]
+	if _is_home_pond(at.x,at.y):
+		return "water"
+	if Rect2i(shop_anchor-Vector2i.ONE,Vector2i(4,4)).has_point(at):
+		return "wood_floor"
+	if island!=null and shores[at.y*size+at.x]:
+		return "sand"
+	return ""
 
 func generate_chunk(cx: int, cy: int) -> Dictionary:
 	var tiles := PackedStringArray()
@@ -380,7 +412,7 @@ func generate_chunk(cx: int, cy: int) -> Dictionary:
 				tiles[idx] = "sand"
 				continue
 			else:
-				var bdef := ItemDB.get_biome(biome_id)
+				var bdef: Dictionary = _biomes.get(biome_id, {})
 				tiles[idx] = String(bdef.get("ground_tile", "grass"))
 
 			if tx == shop_anchor.x and ty == shop_anchor.y:
@@ -403,11 +435,11 @@ func generate_chunk(cx: int, cy: int) -> Dictionary:
 				props["%d,%d" % [lx, ly]] = make_prop_dict("pebble_pile")
 				continue
 
-			var bdef2 := ItemDB.get_biome(biome_id)
+			var bdef2: Dictionary = _biomes.get(biome_id, {})
 			var weights: Dictionary = bdef2.get("prop_weights", {})
 			var roll := rng.randf()
 			var acc := 0.0
-			for prop_type in weights.keys():
+			for prop_type in weights:
 				acc += float(weights[prop_type])
 				if roll < acc:
 					var kind := String(prop_type)
@@ -507,10 +539,17 @@ func generate_chunk(cx: int, cy: int) -> Dictionary:
 
 	if landscape_version >= 2:
 		_dress_valley(chunk)
+	for key: String in props:
+		if props[key].type == "tree":
+			var cell := Vector2i(int(key.get_slice(",",0)),int(key.get_slice(",",1)))
+			var tile := Vector2i(cx,cy) * CHUNK_SIZE + cell
+			props[key].species = _seed_species(tile,biomes_grid[cell.y*CHUNK_SIZE+cell.x])
 	return chunk
 
 static func make_prop_dict(prop_type: String) -> Dictionary:
 	match prop_type:
+		"coconut_palm":
+			return {"type":prop_type,"hp":80,"max_hp":80}
 		"tree":
 			return {"type": "tree", "hp": 100, "max_hp": 100}
 		"stump":

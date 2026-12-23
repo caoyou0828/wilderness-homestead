@@ -35,7 +35,7 @@
    "name": "彩色箭羽",
    "sell_price": 8,
    "sellable": true,
-   "desc": "彩羽鸡或野雉掉落。可用于制作羽箭、轻羽飞行鞍与舒风飞翼束带。",
+   "desc": "彩羽鸡、斑羽鹌鹑、野雉或白羽鹭可提供。用于制作羽箭、轻羽飞行鞍与舒风飞翼束带。",
    "max_stack": 60,
    "category": "material"
   },
@@ -62,7 +62,7 @@
    "name": "羊毛",
    "sell_price": 65,
    "sellable": true,
-   "desc": "绵羊每 3 天产出。可用于制作鹅绒冬衣或直接出售。",
+   "desc": "绵羊每 3 天、雪肩牦牛每 4 天产出。可用于制作鹅绒冬衣或直接出售。",
    "max_stack": 60,
    "category": "material"
   },
@@ -197,7 +197,7 @@
    "name": "毒腺",
    "sell_price": 14,
    "sellable": true,
-   "desc": "暗林毒蛛掉落。用于制作蜂刺毒矛，或配野花制成草药回血膏。",
+   "desc": "暗林毒蛛和赤晶蝎掉落。用于制作蜂刺毒矛，或配野花制成草药回血膏。",
    "max_stack": 60,
    "category": "material"
   },
@@ -224,7 +224,7 @@
    "name": "甲壳",
    "sell_price": 18,
    "sellable": true,
-   "desc": "掘矿萤甲虫掉落。轻质甲片，用于打造岩壳重甲。",
+   "desc": "掘矿萤甲虫、赤晶蝎和燧石滚甲掉落。轻质甲片，用于打造岩壳重甲。",
    "max_stack": 60,
    "category": "material"
   },
@@ -233,7 +233,7 @@
    "name": "坚硬岩壳",
    "sell_price": 40,
    "sellable": true,
-   "desc": "拟态矿岩蟹掉落。矿化硬壳，用于打造顶级防具岩壳重甲。",
+   "desc": "拟态矿岩蟹、潮痕鳄龟和熔脊地龙可掉落。用于打造岩壳重甲。",
    "max_stack": 60,
    "category": "material"
   },
@@ -260,7 +260,7 @@
    "name": "蚯蚓",
    "sell_price": 3,
    "sellable": true,
-   "desc": "岩獾清草或猫头鹰留家寻回。可投喂岩獾与猫头鹰。",
+   "desc": "岩獾清草、猫头鹰留家寻回或栗背刺猬掉落。可作鱼饵，或投喂岩獾、鹌鹑与猫头鹰。",
    "max_stack": 60,
    "category": "material"
   },
@@ -474,6 +474,29 @@
    "animal_product": true
   },
   {
+   "id": "quail_egg", "name": "斑点鹌鹑蛋",
+   "sell_price": 23, "sellable": true, "max_stack": 30, "category": "food",
+   "desc": "斑羽鹌鹑每 2 天产出。和蜂蜜、盐一起放进烹饪锅，做成蜜卤鹌鹑蛋。",
+   "hunger": 10, "hp": 5, "can_cookpot": true, "cook_tags": {"egg": 1}, "animal_product": true
+  },
+  {
+   "id": "honey_eggs", "name": "蜜卤鹌鹑蛋",
+   "sell_price": 86, "sellable": true, "max_stack": 60, "category": "food",
+   "desc": "蜂蜜裹住微咸的蛋黄。饱食 +51，生命 +24，获得 120 秒耐饿增益。",
+   "hunger": 51, "hp": 24, "buff": "hunger_save", "buff_duration": 120
+  },
+  {
+   "id": "soft_pelt", "name": "柔韧兽皮", "category": "material",
+   "sell_price": 34, "sellable": true, "max_stack": 60,
+   "desc": "棕熊、猞猁或水獭掉落。在工作台用两张兽皮和一根草绳缝成林行短披。"
+  },
+  {
+   "id": "trail_cloak", "name": "林行短披", "category": "equipment",
+   "equip_slot": "cloak", "max_stack": 1, "sellable": false, "sell_price": 0,
+   "defense": 2, "warmth": 22, "visual_color": "#a67443", "visual_base": "fur_mantle",
+   "desc": "披风。防御 +2，保暖 +22，可与上衣叠加抗寒。"
+  },
+  {
    "id": "duck_egg",
    "name": "鸭蛋",
    "sell_price": 37,
@@ -510,7 +533,7 @@
    "name": "鲜牛奶",
    "sell_price": 58,
    "sellable": true,
-   "desc": "奶牛每日产出。可饮用、入乳品桶制黄油/奶酪，或烹饪牧场料理。",
+   "desc": "奶牛每天、雪肩牦牛每 2 天产出。可饮用、入乳品桶制黄油或奶酪，也可烹饪牧场料理。",
    "max_stack": 30,
    "category": "food",
    "hunger": 12,
@@ -750,13 +773,13 @@
    "name": "禽舍",
    "sell_price": 0,
    "sellable": false,
-   "desc": "供鸡鸭鹅与彩羽鸡居住，养鸭需邻水。 靠近按 E。",
+   "desc": "7×5 露天鸡院，供鸡鸭鹅、彩羽鸡与鹌鹑可见地生活其中（养鸭需邻水），自带舍内饲料槽自动喂食。靠近按 E。",
    "max_stack": 8,
    "category": "structure",
    "structure_id": "coop",
    "size": [
-    1,
-    1
+    7,
+    5
    ],
    "blocks": true,
    "ranch": true
@@ -766,13 +789,13 @@
    "name": "畜棚",
    "sell_price": 0,
    "sellable": false,
-   "desc": "饲养奶牛、绵羊与奶山羊。 靠近按 E。",
+   "desc": "10×7 大型红顶畜棚与露天牧院，牛羊与牦牛在院内生活可见，自带舍内饲料槽自动喂食。靠近按 E。",
    "max_stack": 8,
    "category": "structure",
    "structure_id": "barn",
    "size": [
-    1,
-    1
+    10,
+    7
    ],
    "blocks": true,
    "ranch": true
@@ -782,13 +805,13 @@
    "name": "猪圈",
    "sell_price": 0,
    "sellable": false,
-   "desc": "放牧可找松露。 靠近按 E。",
+   "desc": "7×5 露天泥池猪圈，家猪在圈内拱土生活（放牧找松露），自带舍内饲料槽自动喂食。靠近按 E。",
    "max_stack": 8,
    "category": "structure",
    "structure_id": "pigpen",
    "size": [
-    1,
-    1
+    7,
+    5
    ],
    "blocks": true,
    "ranch": true
@@ -798,13 +821,13 @@
    "name": "兔笼",
    "sell_price": 0,
    "sellable": false,
-   "desc": "可安置捕获的野兔。 靠近按 E。",
+   "desc": "5×4 庭院兔舍与草坪围栏，家兔在院内蹦跳可见，自带舍内饲料槽自动喂食。靠近按 E。",
    "max_stack": 8,
    "category": "structure",
    "structure_id": "hutch",
    "size": [
-    1,
-    1
+    5,
+    4
    ],
    "blocks": true,
    "ranch": true
@@ -814,13 +837,13 @@
    "name": "伙伴小屋",
    "sell_price": 0,
    "sellable": false,
-   "desc": "猎犬、猫、岩獾和猫头鹰的家。 靠近按 E。",
+   "desc": "5×4 伙伴庭院，猎犬、猫、岩獾与猫头鹰在此栖息可见，自带舍内饲料槽自动喂食。靠近按 E。",
    "max_stack": 8,
    "category": "structure",
    "structure_id": "kennel",
    "size": [
-    1,
-    1
+    5,
+    4
    ],
    "blocks": true,
    "ranch": true
@@ -830,13 +853,13 @@
    "name": "兽厩",
    "sell_price": 0,
    "sellable": false,
-   "desc": "可安置驮牛、马和巨隼。 靠近按 E。",
+   "desc": "10×7 大型三间兽厩与露天跑马场，驮牛、骏马与巨隼在院内生活可见，自带舍内饲料槽自动喂食。靠近按 E。",
    "max_stack": 8,
    "category": "structure",
    "structure_id": "stable",
    "size": [
-    1,
-    1
+    10,
+    7
    ],
    "blocks": true,
    "ranch": true
@@ -862,28 +885,28 @@
    "name": "蓄料仓",
    "sell_price": 0,
    "sellable": false,
-   "desc": "存干草并给周围 10 格内的自动食槽供料（多仓自动依次补给）。靠近按 E。",
+   "desc": "2×2 谷仓，存干草并给周围 10 格内的饲料槽供料（多仓自动依次补给）。靠近按 E。",
    "max_stack": 8,
    "category": "structure",
    "structure_id": "silo",
    "size": [
-    1,
-    1
+    2,
+    2
    ],
    "blocks": true,
    "ranch": true
   },
   {
    "id": "trough",
-   "name": "自动食槽",
+   "name": "饲料槽",
    "sell_price": 0,
    "sellable": false,
-   "desc": "从料仓供给周围十格的畜舍。 靠近按 E。",
+   "desc": "2×1 通用饲料槽（12 格），可放入任意物品；周围 10 格内动物每天自动吃掉喜爱的食物与干草（不吃的原样保留），同时联动蓄料仓自动供草。靠近按 E。",
    "max_stack": 8,
    "category": "structure",
    "structure_id": "trough",
    "size": [
-    1,
+    2,
     1
    ],
    "blocks": true,
@@ -894,12 +917,12 @@
    "name": "自动收集箱",
    "sell_price": 0,
    "sellable": false,
-   "desc": "自动收取周围 10 格内畜舍、养蜂箱与猪圈沤料槽的产出。靠近按 E。",
+   "desc": "2×1 漏斗采集站，自动收取周围 10 格内畜舍、养蜂箱与猪圈沤料槽的产出。靠近按 E。",
    "max_stack": 8,
    "category": "structure",
    "structure_id": "collector",
    "size": [
-    1,
+    2,
     1
    ],
    "blocks": true,
@@ -1642,6 +1665,10 @@
    }
   },
   {
+   "id": "farm_trail_cloak", "output": "trail_cloak", "category": "equipment",
+   "station": "workbench", "count": 1, "ingredients": {"soft_pelt": 2, "rope": 1}
+  },
+  {
    "id": "farm_wolf_cloak",
    "output": "wolf_cloak",
    "category": "equipment",
@@ -1710,7 +1737,7 @@
     "wet_dung",
     "spoiled"
    ],
-   "minutes": 360,
+   "minutes": 120,
    "count": 2
   },
   {
@@ -1722,7 +1749,7 @@
     "@organic",
     "@organic"
    ],
-   "minutes": 480,
+   "minutes": 180,
    "count": 2
   },
   {
@@ -1733,7 +1760,7 @@
     "cow_dung",
     "spoiled"
    ],
-   "minutes": 180,
+   "minutes": 60,
    "count": 2
   },
   {
@@ -1745,7 +1772,7 @@
     "@organic",
     "@organic"
    ],
-   "minutes": 240,
+   "minutes": 84,
    "count": 2
   },
   {
@@ -1756,7 +1783,7 @@
     "manure",
     "spoiled"
    ],
-   "minutes": 360,
+   "minutes": 120,
    "count": 2
   },
   {
@@ -1769,7 +1796,7 @@
     "@organic",
     "@organic"
    ],
-   "minutes": 480,
+   "minutes": 180,
    "count": 2
   },
   {
@@ -1780,7 +1807,7 @@
     "monster_meat",
     "@organic"
    ],
-   "minutes": 300,
+   "minutes": 96,
    "count": 2
   },
   {
@@ -1790,7 +1817,7 @@
    "ingredients": [
     "milk"
    ],
-   "minutes": 70,
+   "minutes": 24,
    "count": 1
   },
   {
@@ -1801,7 +1828,7 @@
     "milk",
     "salt"
    ],
-   "minutes": 100,
+   "minutes": 36,
    "count": 1
   },
   {
@@ -1812,7 +1839,7 @@
     "goat_milk",
     "salt"
    ],
-   "minutes": 120,
+   "minutes": 60,
    "count": 1
   },
   {
@@ -1822,7 +1849,7 @@
    "ingredients": [
     "lard"
    ],
-   "minutes": 40,
+   "minutes": 16,
    "count": 2
   },
   {
@@ -1832,8 +1859,12 @@
    "ingredients": [
     "monster_meat"
    ],
-   "minutes": 60,
+   "minutes": 28,
    "count": 1
+  },
+  {
+   "id": "ranch_honey_eggs", "station": "cookpot", "output": "honey_eggs",
+   "ingredients": ["quail_egg", "honey", "salt"], "minutes": 16, "count": 1
   },
   {
    "id": "ranch_egg_rice22",
@@ -1844,7 +1875,7 @@
     "rice",
     "scallion"
    ],
-   "minutes": 32,
+   "minutes": 20,
    "count": 1
   },
   {
@@ -1856,7 +1887,7 @@
     "rice",
     "salt"
    ],
-   "minutes": 32,
+   "minutes": 20,
    "count": 1
   },
   {
@@ -1868,7 +1899,7 @@
     "onion",
     "bell_pepper"
    ],
-   "minutes": 32,
+   "minutes": 20,
    "count": 1
   },
   {
@@ -1880,7 +1911,7 @@
     "egg",
     "butter"
    ],
-   "minutes": 32,
+   "minutes": 20,
    "count": 1
   },
   {
@@ -1892,7 +1923,7 @@
     "dough",
     "butter"
    ],
-   "minutes": 32,
+   "minutes": 20,
    "count": 1
   },
   {
@@ -1904,7 +1935,7 @@
     "flour",
     "egg"
    ],
-   "minutes": 32,
+   "minutes": 20,
    "count": 1
   },
   {
@@ -1916,7 +1947,7 @@
     "mushroom",
     "ginger"
    ],
-   "minutes": 32,
+   "minutes": 20,
    "count": 1
   },
   {
@@ -1928,7 +1959,7 @@
     "carrot",
     "potato"
    ],
-   "minutes": 32,
+   "minutes": 20,
    "count": 1
   },
   {
@@ -1940,7 +1971,7 @@
     "dough",
     "onion"
    ],
-   "minutes": 32,
+   "minutes": 20,
    "count": 1
   },
   {
@@ -1952,7 +1983,7 @@
     "rice",
     "garlic"
    ],
-   "minutes": 32,
+   "minutes": 20,
    "count": 1
   },
   {
@@ -1964,7 +1995,7 @@
     "ginger",
     "turnip"
    ],
-   "minutes": 32,
+   "minutes": 20,
    "count": 1
   },
   {
@@ -1976,7 +2007,7 @@
     "lettuce",
     "dough"
    ],
-   "minutes": 32,
+   "minutes": 20,
    "count": 1
   },
   {
@@ -1988,7 +2019,7 @@
     "milk",
     "corn"
    ],
-   "minutes": 32,
+   "minutes": 20,
    "count": 1
   },
   {
@@ -1999,7 +2030,7 @@
     "potato",
     "cheese"
    ],
-   "minutes": 24,
+   "minutes": 12,
    "count": 1
   },
   {
@@ -2011,7 +2042,7 @@
     "lettuce",
     "cucumber"
    ],
-   "minutes": 32,
+   "minutes": 20,
    "count": 1
   },
   {
@@ -2023,7 +2054,7 @@
     "berry",
     "honey"
    ],
-   "minutes": 32,
+   "minutes": 20,
    "count": 1
   },
   {
@@ -2035,7 +2066,7 @@
     "noodles",
     "scallion"
    ],
-   "minutes": 32,
+   "minutes": 20,
    "count": 1
   },
   {
@@ -2047,7 +2078,7 @@
     "raw_meat",
     "potato"
    ],
-   "minutes": 32,
+   "minutes": 20,
    "count": 1
   },
   {
@@ -2059,7 +2090,7 @@
     "egg",
     "honey"
    ],
-   "minutes": 32,
+   "minutes": 20,
    "count": 1
   },
   {
@@ -2072,7 +2103,7 @@
     "cheese",
     "tomato"
    ],
-   "minutes": 40,
+   "minutes": 24,
    "count": 1
   }
  ]

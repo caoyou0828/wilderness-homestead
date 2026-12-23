@@ -1,7 +1,10 @@
 extends Node2D
 
 const MountPainter := preload("res://scenes/entities/mount_painter.gd")
+const Fauna := preload("res://assets/fauna_art.gd")
 const AnimalPainter := preload("res://scenes/entities/animal_motion_painter.gd")
+const AttackArt := preload("res://scenes/entities/wild_attack_art.gd")
+var bite := preload("res://scenes/entities/wild_attack.gd").new()
 
 var farm
 var data: Dictionary
@@ -27,6 +30,125 @@ var _flip_squeeze := 1.0
 var graze_timer := 0.0
 var nap_timer := 0.0
 var _crumb_cd := 0.0
+var _family_tick := 0.0
+var _swimming := false
+var _affection := 0.0
+
+func enjoy_food() -> void:
+	_affection = 1.9
+	graze_timer = 1.7
+	nap_timer = 0.0
+	rethink = 2.0
+	queue_redraw()
+
+func _stay_with_family() -> void:
+	# 自动添崽保留出生时的亲本编号，迁舍或亲本离开后就近跟随同舍的同种成畜。
+	var parent = farm.views.get(data.get("parent", ""))
+	if not is_instance_valid(parent) or parent.is_queued_for_deletion() or parent.data.home != data.home or parent.data.id != data.id:
+		parent = null
+		var best := INF
+		for adult in farm.views.values():
+			if not is_instance_valid(adult) or adult.is_queued_for_deletion() or adult.data.home != data.home or adult.data.id != data.id or adult.data.age < 3:
+				continue
+			var d := global_position.distance_squared_to(adult.global_position)
+			if d < best:
+				best = d
+				parent = adult
+	if parent == null:
+		return
+	var lead: Vector2 = parent.global_position
+	if global_position.distance_to(lead) > 46.0:
+		var slot := int(data.uid.substr(1)) * 2.39996
+		var way := lead + Vector2.RIGHT.rotated(slot) * 20.0
+		aim = way if _is_point_walkable(way) else lead
+		graze_timer = 0.0
+		nap_timer = 0.0
+		rethink = 1.3
+	elif parent.graze_timer > 0.0 and not walking:
+		graze_timer = minf(1.8, parent.graze_timer)
+
+func _enclosure_rect() -> Rect2:
+	if farm == null or data.mode != "home":
+		return Rect2()
+	return farm.enclosure_yard_rect(String(data.get("home", "")))
+
+func _pick_inside_pen(pen: Rect2, attempts: int = 8) -> Vector2:
+	for _i in range(attempts):
+		var cand := Vector2(randf_range(pen.position.x, pen.end.x), randf_range(pen.position.y, pen.end.y))
+		if _is_point_walkable(cand):
+			return cand
+	return farm.w.safe_standing_position(pen.get_center())
+
+func _choose_activity(outside: bool, helper: bool) -> void:
+	if not walking and graze_timer <= 0.0 and nap_timer <= 0.0 and data.id != "owl":
+		var roll := randf()
+		if data.id in ["cat", "dog", "pig", "bunny"] and roll < 0.16:
+			nap_timer = randf_range(3.8, 6.4)
+			rethink = nap_timer + randf_range(0.6, 1.4)
+			aim = global_position
+			return
+		if roll < 0.62:
+			graze_timer = randf_range(2.2, 4.2)
+			rethink = graze_timer + randf_range(0.5, 1.4)
+			aim = global_position
+			return
+	rethink = randf_range(1.6, 3.8)
+	var pen := _enclosure_rect()
+	if data.id == "duck" and outside and (not _swimming or randf() < 0.46):
+		var r: Rect2i = farm.yard_rect_tiles(data.home)
+		for i in 12:
+			var p := Vector2i(randi_range(r.position.x - 3, r.end.x + 2), randi_range(r.position.y - 3, r.end.y + 2))
+			if farm.w.get_tile_type(p.x,p.y) == "water":
+				aim = farm.w.tile_to_world_center(p)
+				return
+	# 大型露天畜舍内的动物主要在围栏院落内生活、逛草坪、走到舍内饲料槽啃食，外面清晰可见！
+	if pen.has_area() and not (data.id == "dog" and helper and data.mode == "home"):
+		var home_key := String(data.home)
+		var has_trough_food: bool = farm.has_feed_slot_items(home_key) or float(farm.yards[home_key].get("feed", 0.0)) >= 1.0
+		if has_trough_food and randf() < 0.28:
+			var tpos: Vector2 = farm.enclosure_trough_pos(home_key) + Vector2(randf_range(-16.0, 16.0), randf_range(-2.0, 8.0))
+			if _is_point_walkable(tpos):
+				aim = tpos
+				return
+		var best := -1.0
+		for i in 5:
+			var candidate := _pick_inside_pen(pen, 6)
+			var room := 44.0
+			for mate in farm.views.values():
+				if mate == self or not is_instance_valid(mate) or mate.is_queued_for_deletion() or mate.data.home != data.home:
+					continue
+				room = minf(room, candidate.distance_to(mate.global_position))
+				room = minf(room, candidate.distance_to(mate.aim))
+			if room > best:
+				aim = candidate
+				best = room
+			if best >= 34.0:
+				break
+		return
+	var radius := 94.0 if outside else 56.0
+	if data.id == "dog" and helper and data.mode == "home":
+		radius = 220.0
+	elif data.id == "cat":
+		radius = 110.0 if outside else 62.0
+	elif data.id == "quail":
+		radius *= 0.74
+		rethink *= 0.55
+	# 在候选草地中挑离同伴稍远的一处，减少成群挤在畜舍门口的重叠。
+	var min_r := 32.0 if data.id == "cat" else 18.0
+	var best := -1.0
+	for i in 4:
+		var candidate := _pick_walkable_around(target,min_r,radius,6)
+		var room := 43.0
+		for mate in farm.views.values():
+			if mate == self or not is_instance_valid(mate) or mate.is_queued_for_deletion() or mate.data.home != data.home:
+				continue
+			room = minf(room, candidate.distance_to(mate.global_position))
+			room = minf(room, candidate.distance_to(mate.aim))
+		if room > best:
+			aim = candidate
+			best = room
+		if best >= 36.0:
+			break
 
 func setup(owner_farm, pet: Dictionary, start: Vector2) -> void:
 	farm = owner_farm
@@ -45,7 +167,7 @@ func _is_point_walkable(pos: Vector2) -> bool:
 	var t: Vector2i = farm.w.world_to_tile(pos)
 	if data.id == "duck" and farm.w.get_tile_type(t.x, t.y) == "water":
 		return true
-	return farm.w.is_circle_walkable(pos, 5.0)
+	return farm.w.is_circle_walkable(pos, Fauna.radius(data.id,int(data.age)))
 
 func _pick_walkable_around(center: Vector2, min_r: float, max_r: float, attempts: int = 10) -> Vector2:
 	for _i in range(attempts):
@@ -58,12 +180,21 @@ func _pick_walkable_around(center: Vector2, min_r: float, max_r: float, attempts
 func _get_rest_spot() -> Vector2:
 	if _rest_home.distance_to(target) > 12.0 or not _is_point_walkable(_rest_spot):
 		_rest_home = target
-		var angle := float(int(data.uid.substr(1))) * 2.39996
-		var base := target + Vector2.RIGHT.rotated(angle) * 44.0
-		if _is_point_walkable(base):
-			_rest_spot = base
+		var pen := _enclosure_rect()
+		if pen.has_area():
+			# 夜间在畜舍棚檐下的院落上半区整齐卧息，从外面清晰可见
+			var idx := int(data.uid.substr(1))
+			var fx := fposmod(float(idx) * 0.381966, 0.76) + 0.12
+			var fy := 0.14 + fposmod(float(idx) * 0.27, 0.28)
+			var spot := pen.position + Vector2(pen.size.x * fx, pen.size.y * fy)
+			_rest_spot = spot if _is_point_walkable(spot) else _pick_inside_pen(pen, 8)
 		else:
-			_rest_spot = _pick_walkable_around(target, 32.0, 58.0, 12)
+			var angle := float(int(data.uid.substr(1))) * 2.39996
+			var base := target + Vector2.RIGHT.rotated(angle) * 44.0
+			if _is_point_walkable(base):
+				_rest_spot = base
+			else:
+				_rest_spot = _pick_walkable_around(target, 32.0, 58.0, 12)
 	return _rest_spot
 
 func _move_slide(dest_goal: Vector2, speed: float, delta: float) -> bool:
@@ -90,10 +221,18 @@ func _process(delta: float) -> void:
 	if GameManager.ui_modal_open or TimeManager.paused or not GameManager.in_game or is_queued_for_deletion():
 		return
 	if farm.w.in_interior:
+		bite.cancel()
 		hide()
 		return
 	if not visible:
 		show()
+	if bite.busy():
+		if data.injury > 0 or farm.summoning_uid == data.uid or farm.w.on_expedition or global_position.distance_to(target) > 390.0:
+			bite.cancel()
+		else:
+			bite.advance(self, farm.w, delta)
+			queue_redraw()
+			return
 
 	# 若因建造或其他原因导致动物自身落在不可走格上，轻推至最近安全空地，避免永久卡死
 	if not _is_point_walkable(global_position):
@@ -140,6 +279,8 @@ func _process(delta: float) -> void:
 		state = "SLEEP"
 
 	phase += delta
+	_family_tick -= delta
+	_affection = maxf(0.0, _affection - delta)
 	rethink -= delta
 	cooldown -= delta
 	graze_timer = maxf(0.0, graze_timer - delta)
@@ -152,48 +293,14 @@ func _process(delta: float) -> void:
 
 	var can_roam: bool = (not is_mount_parked) and (data.mode != "stay") and (data.mode != "follow") and (state != "SLEEP") and (data.injury <= 0)
 	if rethink <= 0.0 and can_roam:
-		if not walking and graze_timer <= 0.0 and nap_timer <= 0.0 and data.id != "owl":
-			var idle_roll := randf()
-			if data.id in ["cat", "dog", "pig", "bunny"] and idle_roll < 0.16:
-				nap_timer = randf_range(3.8, 6.4)
-				rethink = nap_timer + randf_range(0.6, 1.4)
-				aim = global_position
-			elif idle_roll < 0.62:
-				graze_timer = randf_range(2.2, 4.2)
-				rethink = graze_timer + randf_range(0.5, 1.4)
-				aim = global_position
-			else:
-				rethink = randf_range(1.6, 3.8)
-				var radius := 94.0 if outside else 56.0
-				if data.id == "dog" and helper and data.mode == "home":
-					radius = 240.0
-				elif data.id == "cat":
-					radius = 110.0 if outside else 62.0
-				var min_r := 32.0 if data.id == "cat" else 18.0
-				aim = _pick_walkable_around(target, min_r, radius, 10)
-				if data.id == "duck" and outside:
-					var t: Vector2i = farm.tile(data.home)
-					for _j in 12:
-						var p := t + Vector2i(randi_range(-3, 3), randi_range(-3, 3))
-						if farm.w.get_tile_type(p.x, p.y) == "water":
-							aim = farm.w.tile_to_world_center(p)
-							break
-		else:
-			rethink = randf_range(1.6, 3.8)
-			var radius := 94.0 if outside else 56.0
-			if data.id == "dog" and helper and data.mode == "home":
-				radius = 240.0
-			elif data.id == "cat":
-				radius = 110.0 if outside else 62.0
-			var min_r := 32.0 if data.id == "cat" else 18.0
-			aim = _pick_walkable_around(target, min_r, radius, 10)
-			if data.id == "duck" and outside:
-				var t: Vector2i = farm.tile(data.home)
-				for _j in 12:
-					var p := t + Vector2i(randi_range(-3, 3), randi_range(-3, 3))
-					if farm.w.get_tile_type(p.x, p.y) == "water":
-						aim = farm.w.tile_to_world_center(p)
-						break
+		_choose_activity(outside, helper)
+	if can_roam and data.age < 3 and c.category == "stock" and _family_tick <= 0.0:
+		_family_tick = 0.43
+		_stay_with_family()
+	if data.id == "duck":
+		_swimming = farm.w.rivers.contact(global_position, 2.0) > 0
+	if _affection > 0 and data.mode == "home" and state != "SLEEP":
+		aim = global_position
 
 	if data.mode != "follow" or data.injury > 0:
 		fetch_target = null
@@ -244,7 +351,9 @@ func _process(delta: float) -> void:
 		if absf(step.x) > 1.5 and _turn_cd <= 0.0:
 			mirror = step.x < 0
 			_turn_cd = 0.14
-		var speed := 27.0
+		var speed := 27.0 * (float(c.speed) if c.category == "stock" else 1.0)
+		if data.age < 3:
+			speed *= 1.36
 		if helper:
 			if data.id == "cat":
 				speed = 58.0
@@ -290,7 +399,7 @@ func _process(delta: float) -> void:
 	if not walking and graze_timer > 0.0 and state != "SLEEP" and _crumb_cd <= 0.0 and data.id not in ["cat", "dog", "owl", "falcon"]:
 		if farm.w.player != null and global_position.distance_to(farm.w.player.global_position) < 260.0:
 			_crumb_cd = randf_range(0.95, 1.65)
-			var crumb_col := Color("#f4d06f") if data.id in ["hen", "silkie", "duck", "goose"] else Color("#7cb342")
+			var crumb_col := Color("#f4d06f") if data.id in ["hen", "silkie", "duck", "goose", "quail"] else Color("#7cb342")
 			farm.w.spawn_hit_particles(global_position + Vector2(-10.0 if mirror else 10.0, -3.0), crumb_col, 2)
 
 	if carrying and is_instance_valid(fetch_target) and not fetch_target.is_queued_for_deletion():
@@ -300,20 +409,22 @@ func _process(delta: float) -> void:
 func _can_fetch_drop(drop: Node2D, owl: bool) -> bool:
 	if not is_instance_valid(drop) or not drop.visible or drop.is_queued_for_deletion() or drop._age < 0.35 or drop._must_leave_first or drop._age < drop.pickup_delay:
 		return false
-	if not owl and not (drop.item_id.ends_with("hide") or drop.item_id.ends_with("meat") or drop.item_id in ["pork", "beef", "venison", "mutton", "poultry", "fur"]):
+	if not owl and not (drop.item_id.ends_with("hide") or drop.item_id.ends_with("meat") or drop.item_id in ["pork", "beef", "venison", "mutton", "poultry", "fur", "soft_pelt"]):
 		return false
 	var d_player := drop.global_position.distance_to(target)
-	return d_player < 192.0 and d_player > 22.0
+	return d_player < 192.0+farm.bond_tier(data)*26.0 and d_player > 22.0
 
 func assist() -> void:
-	if data.id in ["cat", "badger"]:
+	if data.id in ["cat", "badger"] or farm.w.on_expedition:
 		return
 	var owl: bool = data.id == "owl"
 	var busy_combat := false
-	for mob in get_tree().get_nodes_in_group("creatures"):
-		if not mob.is_visible_in_tree() or mob.is_queued_for_deletion() or mob.global_position.distance_to(target) > 340:
+	var enemy = null
+	var best_rank := INF
+	for mob in farm.w.creatures_near(target, 340.0):
+		if not mob.is_visible_in_tree() or mob.is_queued_for_deletion() or not mob.has_method("hostile_now") or mob.global_position.distance_to(target) > 340:
 			continue
-		var hostile: bool = mob.behavior in ["hostile", "boar", "slime"] or mob._provoked
+		var hostile: bool = mob.hostile_now() and (mob.creature_id != "crab" or mob.reveal)
 		if owl and hostile and (TimeManager.is_night() or data.mode == "follow"):
 			mob.highlight = 0.5
 		if data.id == "goose" and hostile and TimeManager.is_night() and cooldown <= 0:
@@ -323,17 +434,28 @@ func assist() -> void:
 		if data.id == "dog":
 			var hunt: bool = data.mode == "follow" and mob.creature_id in ["deer", "wild_rabbit"]
 			if hostile or hunt:
-				busy_combat = true
-				fetch_target = null
-				carrying = false
-				aim = mob.global_position
-				var d := global_position.distance_to(aim)
-				if hunt and d < 85:
-					mob.hounded = 1.5
-				if d < 36 and cooldown <= 0 and hostile:
-					mob.take_damage(12, global_position.direction_to(aim))
-					cooldown = 1.1
-				break
+				var rank := global_position.distance_to(mob.global_position) + (0.0 if hostile else 450.0)
+				if rank < best_rank:
+					enemy = mob
+					best_rank = rank
+	if enemy != null:
+		busy_combat = true
+		fetch_target = null
+		carrying = false
+		nap_timer = 0.0
+		graze_timer = 0.0
+		aim = enemy.global_position
+		var d := global_position.distance_to(aim)
+		if enemy.hostile_now():
+			if d <= 62 and cooldown <= 0 and bite.begin(self, farm.w, "dog", enemy, int(ItemDB.animals.dog.power)):
+				cooldown = 0.45
+				walking = false
+				aim = global_position
+				return
+			if d < 38:
+				aim = enemy.global_position + (global_position - aim).normalized() * 42.0
+		elif d < 85:
+			enemy.hounded = 1.5
 	if (data.id == "dog" or owl) and data.mode == "follow" and not busy_combat:
 		if fetch_target != null and (not is_instance_valid(fetch_target) or fetch_target.is_queued_for_deletion() or fetch_target.global_position.distance_to(target) > 260.0):
 			fetch_target = null
@@ -363,7 +485,10 @@ func assist() -> void:
 					cooldown = 0.35
 
 func _draw() -> void:
-	var scale_by := 0.6 if data.age < 3 else 1.0
+	if bite.busy():
+		AttackArt.draw(self, bite)
+		return
+	var scale_by := Fauna.growth(int(data.age))*Fauna.size_of(data.id)
 	var is_sleeping: bool = (state == "SLEEP" and not walking) or (nap_timer > 0.0 and not walking)
 	var is_grazing: bool = (not is_sleeping) and (not walking) and graze_timer > 0.0
 	var is_adult_mount: bool = data.id in ["horse", "ox", "falcon"] and int(data.get("age", 3)) >= 3
@@ -385,6 +510,14 @@ func _draw() -> void:
 			mount_alt,
 			Color.WHITE
 		)
+	elif _swimming:
+		draw_set_transform(Vector2.ZERO,0.0,Vector2(scale_by,scale_by * 0.37))
+		for i in 2:
+			var t := fposmod(phase * (1.1 if walking else 0.6) + i * 0.5, 1.0)
+			draw_arc(Vector2.ZERO, 8 + t * 15, 0, TAU, 25, Color(0.68,0.95,1.0,(1.0-t)*0.82),1.6)
+		draw_set_transform(Vector2(0, 4.0 + sin(phase * 4.0)), 0.0, Vector2(-scale_by if mirror else scale_by,scale_by))
+		draw_texture(ArtDB.animals.get("duck_body",ArtDB.animals.duck0),Vector2(-24,-36))
+		draw_set_transform(Vector2.ZERO)
 	else:
 		if data.id != "owl" or data.mode != "follow":
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.35))
@@ -403,7 +536,16 @@ func _draw() -> void:
 		symbol = "+"
 	if state == "SUMMON_RUN":
 		symbol = "!"
-	var label_y := -46.0 if is_adult_mount else -30.0
+	var label_y := -46.0 if is_adult_mount else minf(-24.0,-33.0*scale_by)
+	if _affection>0.0 and int(data.get("bond",0))>0:
+		draw_texture(ArtDB.animals["bond/"+str(farm.bond_tier(data))], Vector2(-17,label_y-6))
+	if _affection > 0:
+		var pos := Vector2(12.0 + sin(_affection * 5.0) * 2.0, label_y - 12.0 + _affection * 5.0)
+		var pink := Color(1.0,0.35,0.42,minf(1.0, _affection * 2.5))
+		draw_circle(pos+Vector2(-2,0),2.6,pink)
+		draw_circle(pos+Vector2(2,0),2.6,pink)
+		draw_colored_polygon(PackedVector2Array([pos-Vector2(4,0),pos+Vector2(4,0),pos+Vector2(0,6)]),pink)
+		draw_circle(pos + Vector2(-2,-1),0.8,Color.WHITE)
 	if symbol != "":
 		draw_string(ThemeDB.fallback_font, Vector2(-5, label_y), symbol, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#fff1b1"))
 	elif is_sleeping:

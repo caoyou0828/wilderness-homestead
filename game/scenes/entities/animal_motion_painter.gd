@@ -43,7 +43,8 @@ static func _draw_jointed_leg(
 	hoof_col: Color,
 	is_hind: bool,
 	lift: float,
-	tint: Color
+	tint: Color,
+	sock_col: Color = Color(0, 0, 0, 0)
 ) -> void:
 	var c := col * tint
 	var hc := hoof_col * tint
@@ -54,10 +55,16 @@ static func _draw_jointed_leg(
 	canvas.draw_line(hip, knee, out_c, width + 2.2)
 	canvas.draw_line(knee, foot, out_c, maxf(2.4, width + 1.6))
 	canvas.draw_line(hip, knee, c, width)
-	canvas.draw_line(knee, foot, c.darkened(0.08), maxf(1.5, width - 0.5))
+	canvas.draw_line(hip + Vector2(-0.3, 0.4), knee + Vector2(-0.2, 0.0), c.lightened(0.16), maxf(1.0, width * 0.36))
+	var lower_w := maxf(1.5, width - 0.5)
+	canvas.draw_line(knee, foot, c.darkened(0.08), lower_w)
+	if sock_col.a > 0.01:
+		var s_top := knee.lerp(foot, 0.52)
+		canvas.draw_line(s_top, foot, sock_col * tint, lower_w)
 	var hw := width + 1.0
-	canvas.draw_rect(Rect2(foot.x - hw * 0.5, foot.y - 1.2, hw, 2.6), out_c)
-	canvas.draw_rect(Rect2(foot.x - hw * 0.36, foot.y - 0.8, hw * 0.72, 1.8), hc)
+	canvas.draw_rect(Rect2(foot.x - hw * 0.5, foot.y - 1.3, hw, 2.7), out_c)
+	canvas.draw_rect(Rect2(foot.x - hw * 0.36, foot.y - 0.9, hw * 0.74, 1.9), hc)
+	canvas.draw_rect(Rect2(foot.x + hw * 0.05, foot.y - 0.9, hw * 0.28, 0.9), hc.lightened(0.22))
 
 static func _leg_cycle_offset(p: float, stride: float, lift_h: float, blend: float) -> Vector2:
 	# 摆动相（cos > 0）抬腿向前迈出；支撑相（cos <= 0）贴地平稳向后蹬推
@@ -113,6 +120,15 @@ static func draw_animal(
 		_draw_winged_front(canvas, animal_id, body_tex, phase, move_blend, run_blend, tint, windup_u, rush_u)
 	elif animal_id in ["spider", "beetle", "crab"]:
 		_draw_crawler(canvas, animal_id, body_tex, phase, move_blend, run_blend, tint, windup_u, rush_u)
+	elif ArtDB.animals.has(animal_id + "5"):
+		var index := posmod(floori(phase * 2.0 / PI), 4)
+		var frame := int([0,1,5,4][index]) if move_blend > 0.15 else 0
+		if animal_id == "egret" and run_blend > 0.35:
+			frame = 6 + index
+		var bob := -absf(sin(phase)) * move_blend
+		if animal_id in ["forest_slime", "squirrel", "quail"]:
+			bob *= 3.5
+		canvas.draw_texture(ArtDB.animals[animal_id + str(frame)], Vector2(-24, -36 + bob), tint)
 	else:
 		# 保底（如幼年巨隼等）：轻柔弹性绘制
 		var bob := -absf(sin(phase)) * 2.0 * move_blend
@@ -190,9 +206,11 @@ static func _draw_quadruped(
 	var hip_f_near := Vector2(fx + 1.2 + body_x, fy + 0.8 + body_y * 0.75)
 
 	var ground_y := -0.5
+	var sock_near := Color("#f7ead9") if animal_id == "horse" else Color(0, 0, 0, 0)
+	var sock_far := sock_near.darkened(0.24) if animal_id == "horse" else Color(0, 0, 0, 0)
 	# 1. 远侧后腿 + 远侧前腿（在躯干后方）
-	_draw_jointed_leg(canvas, hip_h_far, Vector2(hx - 1.5 + h_far.x, ground_y + h_far.y), lw, far_col, far_hoof, true, -h_far.y, tint)
-	_draw_jointed_leg(canvas, hip_f_far, Vector2(fx - 1.5 + f_far.x, ground_y + f_far.y), lw, far_col, far_hoof, false, -f_far.y, tint)
+	_draw_jointed_leg(canvas, hip_h_far, Vector2(hx - 1.5 + h_far.x, ground_y + h_far.y), lw, far_col, far_hoof, true, -h_far.y, tint, sock_far)
+	_draw_jointed_leg(canvas, hip_f_far, Vector2(fx - 1.5 + f_far.x, ground_y + f_far.y), lw, far_col, far_hoof, false, -f_far.y, tint, sock_far)
 
 	# 2. 像素躯干（带俯仰、腾空起伏与脊柱伸展）
 	var pivot := Vector2(-2.0 + body_x, -16.0 + body_y)
@@ -200,8 +218,8 @@ static func _draw_quadruped(
 	_draw_tex_local(canvas, body_tex, local_mat, Vector2(-24.0 + body_x, -36.0 + body_y), tint)
 
 	# 3. 近侧后腿 + 近侧前腿（在躯干前景，立体层次分明）
-	_draw_jointed_leg(canvas, hip_h_near, Vector2(hx + 1.0 + h_near.x, ground_y + 0.8 + h_near.y), lw, col, hoof, true, -h_near.y, tint)
-	_draw_jointed_leg(canvas, hip_f_near, Vector2(fx + 1.2 + f_near.x, ground_y + 0.8 + f_near.y), lw, col, hoof, false, -f_near.y, tint)
+	_draw_jointed_leg(canvas, hip_h_near, Vector2(hx + 1.0 + h_near.x, ground_y + 0.8 + h_near.y), lw, col, hoof, true, -h_near.y, tint, sock_near)
+	_draw_jointed_leg(canvas, hip_f_near, Vector2(fx + 1.2 + f_near.x, ground_y + 0.8 + f_near.y), lw, col, hoof, false, -f_near.y, tint, sock_near)
 
 static func _draw_tex_local(canvas: CanvasItem, tex: Texture2D, mat: Transform2D, pos: Vector2, tint: Color) -> void:
 	# 用 UV 多边形在当前矩阵内应用局部旋转/缩放，完全不破坏外层 draw_set_transform（镜像与挤压拉伸）
@@ -436,7 +454,7 @@ static func _draw_winged_front(canvas: CanvasItem, animal_id: String, body_tex: 
 static func _draw_crawler(canvas: CanvasItem, animal_id: String, body_tex: Texture2D, phase: float, mb: float, rb: float, tint: Color, windup_u: float, rush_u: float) -> void:
 	var leg_c := (Color("#42284a") if animal_id == "spider" else (Color("#1b4d4a") if animal_id == "beetle" else Color("#4a4659"))) * tint
 	var out_c := OUTLINE * tint
-	var count := 2 if animal_id == "crab" else 3
+	var count := 3 if animal_id == "beetle" else 4
 	var amp := lerpf(3.2, 5.8, rb) * mb
 	var lift_h := lerpf(2.2, 4.2, rb) * mb
 	var bob := -absf(cos(phase * 1.25)) * 1.2 * mb + windup_u * 2.0
@@ -447,7 +465,7 @@ static func _draw_crawler(canvas: CanvasItem, animal_id: String, body_tex: Textu
 			var p := phase * 1.25 + (0.0 if ((k + (0 if side > 0 else 1)) % 2 == 0) else PI)
 			var step_x := sin(p) * amp
 			var lift := maxf(0.0, cos(p)) * lift_h
-			var oy := (float(k) - float(count - 1) * 0.5) * 4.2
+			var oy := (float(k) - float(count - 1) * 0.5) * (3.1 if count == 4 else 4.2)
 			var hip := Vector2(side * 6.0, -13.5 + oy * 0.55 + bob)
 			var knee := Vector2(side * (12.5 + float(k) * 0.8), -17.0 + oy * 0.85 - lift + bob * 0.6)
 			var foot := Vector2(side * (16.0 + float(k) * 1.2) + step_x * 0.65, -7.5 + oy + (4.5 if animal_id == "crab" else 0.0) - lift * 0.45)

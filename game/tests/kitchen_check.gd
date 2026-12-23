@@ -399,9 +399,9 @@ func all_recipes() -> void:
 		var pot := station("cookpot",r.example)
 		check(db.evaluate_cookpot(r.example)==r.output,"classic example "+r.output)
 		check(kitchen.start(pot) and pot.has("job"),"classic dish starts simmering "+r.output)
-		elapse(28)
+		elapse(16)
 		check(kitchen.collect(pot) and gm.count_item(r.output)==1,"classic dish "+r.output)
-	check(tested==107 and db.cookpot_recipes.size()==7,"recipes covered")
+	check(tested==108 and outputs.has("honey_eggs") and db.cookpot_recipes.size()==7,"recipes covered")
 	print("Tested batches: ",tested," exact, ",db.cookpot_recipes.size()," family dishes")
 
 func matching() -> void:
@@ -440,8 +440,8 @@ func matching() -> void:
 	gm.add_item("potato",1,{"quality":2})
 	gm.add_item("wild_flower")
 	check(kitchen.fill(bin,compost) and gm.count_item("potato")==1,"mixed organic favors low grade")
-	check(kitchen.start(bin) and kitchen.minutes_left(bin)==480,"ferment 3 organics")
-	elapse(480)
+	check(kitchen.start(bin) and kitchen.minutes_left(bin)==180,"ferment 3 organics")
+	elapse(180)
 	gm.inventory.fill({"id":"wood","count":99})
 	gm.inventory[0] = {"id":"compost","count":db.get_max_stack("compost")-1}
 	check(not kitchen.collect(bin) and bin.job.count==1,"partial output stays")
@@ -474,7 +474,7 @@ func matching() -> void:
 
 func machines() -> void:
 	fresh(30)
-	tm.time_of_day = 0.875
+	tm.time_of_day = 0.95
 	var x := 92
 	var y := 97
 	for id in db.preparations:
@@ -497,14 +497,14 @@ func machines() -> void:
 	reload_memory()
 	bin = world.get_structure_info_at(92,y).data
 	mill = world.get_structure_info_at(93,y).data
-	check(kitchen.minutes_left(bin)==360 and mill.slots[0].quality==2,"save active and unstarted jobs")
+	check(kitchen.minutes_left(bin)==120 and mill.slots[0].quality==2,"save active and unstarted jobs")
 	check(world.dismantle_structure(93,y) and drop_total("wheat",2)==1,"dismantle refunds graded ingredient")
-	elapse(240)
-	check(tm.day==31 and kitchen.minutes_left(bin)==120,"job crosses season")
+	elapse(80)
+	check(tm.day==31 and kitchen.minutes_left(bin)==40,"job crosses season")
 	reload_memory()
 	bin = world.get_structure_info_at(92,y).data
-	check(kitchen.minutes_left(bin)==120,"cross-season save")
-	elapse(120)
+	check(kitchen.minutes_left(bin)==40,"cross-season save")
+	elapse(40)
 	check(not world.dismantle_structure(92,y) and kitchen.collect(bin),"ready product stays until collected")
 	check(world.dismantle_structure(92,y) and gm.count_item("compost")==3,"dismantle idle station")
 	world._set_interior_mode(true,false)

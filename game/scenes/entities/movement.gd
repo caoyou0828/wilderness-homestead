@@ -5,11 +5,15 @@ const BASE_SPEED := 4.5 * WorldGenerator.TILE_SIZE
 const SPRINT_SPEED := 6.3 * WorldGenerator.TILE_SIZE
 const DASH_SPEED := 12.2 * WorldGenerator.TILE_SIZE
 const DASH_DURATION := 0.20
-const ACCEL_RATE := 22.0
-const DECEL_RATE := 18.0
-const TURN_RATE := 28.0
+const ACCEL_RATE := 31.0
+const DECEL_RATE := 32.0
+const TURN_RATE := 54.0
+const DODGE_BUFFER := 0.10
+const DODGE_COOLDOWN := 1.25
 var _dash_dir: Vector2 = Vector2.DOWN
 var _dash_cooldown := 0.0
+var _queued_dodge := Vector2.ZERO
+var _evaded := false
 var _fog_warning := 0.0
 var dash_remaining := 0.0
 var dash_progress := 0.0
@@ -23,6 +27,10 @@ func _init(owner: FarmPlayer) -> void:
 	actor = owner
 
 func reset() -> void:
+	clear_input()
+	_dash_cooldown = 0.0
+	_fog_warning = 0.0
+	_evaded = false
 	dash_remaining = 0.0
 	dash_progress = 0.0
 	knockback_velocity = Vector2.ZERO
@@ -31,27 +39,53 @@ func reset() -> void:
 	is_sprinting = false
 	is_sneaking = false
 
+func clear_input() -> void:
+	_queued_dodge = Vector2.ZERO
+
+func draw_recovery(canvas: Node2D, at: Vector2) -> void:
+	if _dash_cooldown<=0 or dash_remaining>0 or GameManager.ui_modal_open:
+		return
+	var u := clampf(1.0-_dash_cooldown/(DODGE_COOLDOWN-DASH_DURATION),0,1)
+	var tint := Color("#fff8bb") if not _queued_dodge.is_zero_approx() else Color("#91f9fb")
+	var midpoint := at+Vector2(0,4)
+	canvas.draw_arc(midpoint,12,PI*.22,PI*.78,16,Color("#24233698"),2.6)
+	if u>0.0:
+		canvas.draw_arc(midpoint,12,PI*.22,PI*(.22+.56*u),16,tint,1.4)
+	if _dash_cooldown<=DODGE_BUFFER:
+		canvas.draw_circle(midpoint+Vector2.from_angle(PI*.78)*12,1.9,Color("#fffbc9"))
+
 func tick_cooldown(delta: float) -> void:
 	_dash_cooldown = maxf(0.0, _dash_cooldown - delta)
 	_fog_warning = maxf(0.0, _fog_warning - delta)
+	if _dash_cooldown <= 0.0 and not _queued_dodge.is_zero_approx():
+		var dir := _queued_dodge
+		clear_input()
+		try_start_dodge(dir)
 
-func try_start_dodge() -> void:
-	if _dash_cooldown > 0.0 or dash_remaining > 0.0:
+func try_start_dodge(direction := Vector2.ZERO) -> void:
+	if dash_remaining > 0.0 or _dash_cooldown > DODGE_BUFFER or (GameManager.world_node != null and GameManager.world_node.ranch.flying):
+		return
+	if direction.is_zero_approx():
+		direction = Input.get_vector("move_left", "move_right", "move_up", "move_down")
+		if direction.is_zero_approx():
+			direction = actor.facing
+	if _dash_cooldown > 0.0:
+		_queued_dodge = direction
 		return
 	if not DevMode.is_hunger_locked() and GameManager.hunger < 4.0:
 		EventBus.toast_requested.emit("太饿了，没有力气闪避！", Color("#ffb74d"))
 		return
 	actor.fishing.cancel()
-	actor.primary_action.pending = {}
-	actor.motion.cancel()
-	var input_dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
-	_dash_dir = input_dir.normalized() if input_dir.length_squared() > 0.01 else actor.facing.normalized()
+	actor.charged_tools.cancel()
+	actor.primary_action.interrupt()
+	_dash_dir = direction.normalized()
 	if _dash_dir.length_squared() < 0.01:
 		_dash_dir = Vector2.DOWN
 	actor.facing = _dash_dir
 	dash_remaining = DASH_DURATION
 	dash_progress = 0.0
-	_dash_cooldown = 1.25
+	_evaded = false
+	_dash_cooldown = DODGE_COOLDOWN
 	move_velocity = _dash_dir * BASE_SPEED
 	actor.survival.invulnerable_left = maxf(actor.survival.invulnerable_left, 0.24)
 	actor.survival.spend_hunger(1.0)
@@ -60,24 +94,38 @@ func try_start_dodge() -> void:
 	if GameManager.world_node != null:
 		GameManager.world_node.spawn_hit_particles(actor.global_position, Color(0.92, 0.95, 1.0, 0.8), 6)
 
+func on_evade() -> void:
+	if _evaded or dash_remaining <= 0.0:
+		return
+	_evaded = true
+	var pos := actor.global_position - Vector2(0, 13)
+	GameManager.world_node.overlay_root.impact(pos, _dash_dir, "evade", true)
+	SfxManager.play("evade", 0.04, -4.0)
+
+# 对速度曲线积分，最后一帧只走剩下的距离。不同物理帧长下均约两格。
+func _dash_distance(u: float) -> float:
+	return DASH_DURATION * DASH_SPEED * (0.36*u + 1.18*(1.0-pow(1.0-u, 2.45))/2.45)
+
 func handle_movement(delta: float) -> void:
 	var world = GameManager.world_node
 	if knockback_velocity.length_squared() > 4.0:
 		apply_slide_step(knockback_velocity * delta, world)
 		knockback_velocity = knockback_velocity.move_toward(Vector2.ZERO, 680.0 * delta)
 	if dash_remaining > 0.0:
+		var start := dash_progress
 		dash_remaining = maxf(0.0, dash_remaining - delta)
+		if dash_remaining < 0.00001:
+			dash_remaining = 0.0
 		dash_progress = 1.0 - dash_remaining / DASH_DURATION
 		is_sprinting = true
-		# 前段爆发、后段缓出，避免闪避结束时“撞墙式”骤停。
-		var curve := 0.36 + 1.18 * pow(1.0 - dash_progress, 1.45)
-		var dash_vel := _dash_dir * (DASH_SPEED * curve)
-		apply_slide_step(dash_vel * delta, world)
-		speed_ratio = dash_vel.length() / BASE_SPEED
+		is_sneaking = false
+		var before := actor.global_position
+		apply_slide_step(_dash_dir * (_dash_distance(dash_progress) - _dash_distance(start)), world)
+		move_velocity = (actor.global_position - before) / maxf(0.001, delta)
+		speed_ratio = move_velocity.length() / BASE_SPEED
 		if dash_remaining <= 0.0:
 			var hold_dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
-			var exit_dir := hold_dir.normalized() if hold_dir.length_squared() > 0.01 else _dash_dir
-			move_velocity = exit_dir * (BASE_SPEED * 0.72)
+			move_velocity = hold_dir * (BASE_SPEED * 0.90)
 			actor.motion.on_dash_end()
 		return
 	dash_progress = 0.0
@@ -106,7 +154,7 @@ func handle_movement(delta: float) -> void:
 
 	if world != null:
 		var cur_tile: Vector2i = world.world_to_tile(actor.global_position)
-		if world.get_tile_type(cur_tile.x, cur_tile.y) in ["wood_floor", "bridge", "pier"]:
+		if world.get_tile_type(cur_tile.x, cur_tile.y) in ["wood_floor", "slate_path", "pebble_path", "bridge", "pier"]:
 			speed *= 1.15
 	speed *= DevMode.get_speed_scale()
 
@@ -115,7 +163,9 @@ func handle_movement(delta: float) -> void:
 	if has_input and move_velocity.length_squared() > 16.0 and move_velocity.dot(target_vel) < 0.0:
 		rate = TURN_RATE
 	if mounted:
-		rate *= 0.72
+		rate *= 0.52
+	elif move_velocity.length_squared() > BASE_SPEED * BASE_SPEED * 0.82 and (not has_input or rate == TURN_RATE):
+		actor.motion.brake(world,actor.global_position,move_velocity)
 	var blend := 1.0 - exp(-rate * delta)
 	move_velocity = move_velocity.lerp(target_vel, blend)
 	if not has_input and move_velocity.length_squared() < 16.0:

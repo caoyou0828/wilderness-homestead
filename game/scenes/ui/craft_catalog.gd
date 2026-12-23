@@ -2,7 +2,7 @@ extends VBoxContainer
 ## 对 ItemDB 合并后的普通与牧场配方建立索引。只创建视口内的行，刷新数量时保留滚动位置。
 const Row := preload("res://scenes/ui/craft_row.gd")
 const STRIDE := 76
-const CATEGORIES := {"all": "全部", "tool": "工具", "equip": "装备", "structure": "建筑", "material": "材料", "supply": "补给", "roast": "烤制"}
+const CATEGORIES := {"all": "全部", "tool": "工具", "equip": "装备", "structure": "建筑", "decor":"家园装扮", "material": "材料", "supply": "补给", "roast": "篝火"}
 
 var _search := LineEdit.new()
 var _favorites := Button.new()
@@ -17,6 +17,7 @@ var _pool: Array[Row] = []
 var _category := "all"
 var _stations := {}
 var _totals := {}
+var _chest_count := 0
 var _first := -1
 var _layout_pending := false
 
@@ -101,6 +102,10 @@ func open(category: String) -> void:
 	_category = category if CATEGORIES.has(category) else "all"
 	_filter()
 
+func find_output(id: String) -> void:
+	_search.text = ItemDB.get_item_name(id)
+	_filter()
+
 func _select(key: String) -> void:
 	_category = key
 	_search.release_focus()
@@ -138,14 +143,17 @@ func _filter(reset: bool = true) -> void:
 
 func refresh(stations: Dictionary) -> void:
 	_stations = stations
-	_totals = GameManager.bag.counts()
+	var chests := GameManager.nearby_chests()
+	_chest_count = chests.size()
+	_totals = GameManager.combined_item_counts()
 	_update_status()
 	_render(true)
 
 func _update_status() -> void:
-	_status.text = "%d 项    %s 工作台    %s 篝火     Shift + 制作 ×5" % [
+	var chest_tip := ("    联动 %d 木箱" % _chest_count) if _chest_count > 0 else ""
+	_status.text = "%d 项    %s 工作台    %s 篝火%s     Shift + 制作 ×5" % [
 		_results.size(), "✓" if _stations.get("workbench", false) else "×",
-		"✓" if _stations.get("campfire", false) else "×"]
+		"✓" if _stations.get("campfire", false) else "×", chest_tip]
 
 func _toggle(key: String) -> void:
 	Preferences.toggle_favorite(key)

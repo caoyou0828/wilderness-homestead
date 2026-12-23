@@ -16,6 +16,16 @@ var serial := 0
 var last_day := 0
 var last_weather := ""
 var bash_delay := 0.0
+var horn_pose := 0.0
+var _bash_clock := -1.0
+var _bash_dir := Vector2.ZERO
+var _bash_enemy
+var _bash_check := 0.0
+const Attack := preload("res://scenes/entities/wild_attack.gd")
+const ConstructionScript := preload("res://scenes/world/construction.gd")
+const ENCLOSURE_IDS := ["coop", "barn", "pigpen", "hutch", "kennel", "stable"]
+const FEED_SLOTS_ENCLOSURE := 8
+const FEED_SLOTS_TROUGH := 12
 var plow_delay := 0.0
 var riding := ""
 var bound := ""
@@ -32,6 +42,8 @@ var rice := []
 var last_pet := -1
 var message := ""
 var nests := {}
+var _nest_grid := preload("res://scenes/world/spatial_grid.gd").new()
+var _nest_positions := {}
 var exhausted := false
 
 func reset(world, state: Dictionary) -> void:
@@ -46,10 +58,14 @@ func reset(world, state: Dictionary) -> void:
 	last_day = int(state.get("day",TimeManager.day))
 	last_weather = state.get("weather",TimeManager.weather)
 	last_pet = int(state.get("pet",-1))
+	_nest_grid.clear()
+	_nest_positions.clear()
 	nests = state.get("nests",{}).duplicate(true)
 	for key in nests.keys():
 		if nests[key].id=="falcon_egg":
 			nests.erase(key)
+		else:
+			_index_nest(key)
 	bound = state.get("bound","")
 	riding = ""
 	summoning_uid = ""
@@ -58,6 +74,7 @@ func reset(world, state: Dictionary) -> void:
 	height = 0.0
 	timer = 0.0
 	bash_delay = 0.0
+	_end_bash()
 	plow_delay = 0.0
 	poison = 0.0
 	var legacy_dung := {"bird_dung":"manure","goose_dung":"manure","sheep_dung":"manure","rabbit_dung":"manure","pig_dung":"cow_dung"}
@@ -86,10 +103,112 @@ func tile(key: String) -> Vector2i:
 	return Vector2i(int(key.get_slice(",",0)),int(key.get_slice(",",1)))
 
 func pos(key: String) -> Vector2:
+	if yards.has(key) and w != null:
+		var r := yard_rect_tiles(key)
+		return (Vector2(r.position) + Vector2(r.size) * 0.5) * float(WorldGenerator.TILE_SIZE)
 	return w.tile_to_world_center(tile(key))
 
+func yard_rect_tiles(key: String) -> Rect2i:
+	var t := tile(key)
+	if not yards.has(key):
+		return Rect2i(t, Vector2i.ONE)
+	return Rect2i(t, ConstructionScript.structure_size(String(yards[key].get("id", ""))))
+
+func yard_rect_px(key: String) -> Rect2:
+	var r := yard_rect_tiles(key)
+	var ts := float(WorldGenerator.TILE_SIZE)
+	return Rect2(Vector2(r.position) * ts, Vector2(r.size) * ts)
+
+func enclosure_yard_rect(key: String) -> Rect2:
+	if not yards.has(key):
+		return Rect2()
+	var id := String(yards[key].get("id", ""))
+	if not ConstructionScript.ENCLOSURE_SPECS.has(id):
+		return Rect2()
+	var spec: Dictionary = ConstructionScript.ENCLOSURE_SPECS[id]
+	var full := yard_rect_px(key)
+	var sh := float(spec.shelter_px)
+	return Rect2(full.position.x + 22.0, full.position.y + sh + 16.0, maxf(24.0, full.size.x - 44.0), maxf(24.0, full.size.y - sh - 34.0))
+
+func enclosure_trough_pos(key: String) -> Vector2:
+	if not yards.has(key):
+		return pos(key)
+	var id := String(yards[key].get("id", ""))
+	if not ConstructionScript.ENCLOSURE_SPECS.has(id):
+		return pos(key)
+	var spec: Dictionary = ConstructionScript.ENCLOSURE_SPECS[id]
+	var full := yard_rect_px(key)
+	return full.position + spec.trough_off + Vector2(float(spec.trough_w) * 0.5, 22.0)
+
+func _rect_tile_distance(a: Rect2i, b: Rect2i) -> float:
+	var dx := maxi(0, maxi(a.position.x - (b.end.x - 1), b.position.x - (a.end.x - 1)))
+	var dy := maxi(0, maxi(a.position.y - (b.end.y - 1), b.position.y - (a.end.y - 1)))
+	return Vector2(dx, dy).length()
+
+func _enclosure_near_water(key: String) -> bool:
+	var r := yard_rect_tiles(key)
+	for y in range(r.position.y - 1, r.end.y + 1):
+		for x in range(r.position.x - 1, r.end.x + 1):
+			if r.has_point(Vector2i(x, y)):
+				continue
+			if w.get_tile_type(x, y) == "water":
+				return true
+	return false
+
+func ensure_feed_slots(key: String) -> Array:
+	if not yards.has(key):
+		return []
+	var y: Dictionary = yards[key]
+	var id := String(y.get("id", ""))
+	var cap := FEED_SLOTS_TROUGH if id == "trough" else (FEED_SLOTS_ENCLOSURE if id in ENCLOSURE_IDS else 0)
+	if cap <= 0:
+		return []
+	if not y.has("feed_slots") or not (y["feed_slots"] is Array):
+		var arr := []
+		arr.resize(cap)
+		y["feed_slots"] = arr
+	elif y["feed_slots"].size() < cap:
+		y["feed_slots"].resize(cap)
+	return y["feed_slots"]
+
+func has_feed_slot_items(key: String) -> bool:
+	if not yards.has(key):
+		return false
+	for s in yards[key].get("feed_slots", []):
+		if s != null and int(s.get("count", 0)) > 0:
+			return true
+	return false
+
+func feed_slot_used(key: String) -> int:
+	if not yards.has(key):
+		return 0
+	var used := 0
+	for s in yards[key].get("feed_slots", []):
+		if s != null and int(s.get("count", 0)) > 0:
+			used += 1
+	return used
+
+func open_feed_trough(key: String) -> bool:
+	if not yards.has(key):
+		return false
+	var slots := ensure_feed_slots(key)
+	if slots.is_empty():
+		return false
+	EventBus.open_chest_requested.emit({
+		"inventory": slots,
+		"feed_trough": true,
+		"yard_key": key,
+		"yard_id": String(yards[key].get("id", "trough"))
+	})
+	return true
+
 func close_to(key: String, distance := 4.0) -> bool:
-	return not (w.in_interior or w.on_expedition) and w.player.global_position.distance_to(pos(key))<=distance*32.0
+	if w == null or w.player == null or w.in_interior or w.on_expedition:
+		return false
+	var r := yard_rect_px(key)
+	var ppos: Vector2 = w.player.global_position
+	var nearest := ppos.clamp(r.position, r.end)
+	return ppos.distance_to(nearest) <= distance * 32.0
 
 func is_near_animal(a: Dictionary, distance := 6.0) -> bool:
 	if w == null or w.player == null or w.in_interior or w.on_expedition:
@@ -107,7 +226,13 @@ func is_near_animal(a: Dictionary, distance := 6.0) -> bool:
 	return false
 
 func build(id: String, t: Vector2i) -> void:
-	yards[key_at(t)] = {"id":id,"feed":0.0,"pasture":true,"goods":[],"bait":false,"bait_item":"","caught":false,"auto":true,"rot":0,"built":TimeManager.day}
+	var rec := {"id":id,"feed":0.0,"pasture":true,"goods":[],"bait":false,"bait_item":"","caught":false,"auto":true,"rot":0,"built":TimeManager.day}
+	var cap := FEED_SLOTS_TROUGH if id == "trough" else (FEED_SLOTS_ENCLOSURE if id in ENCLOSURE_IDS else 0)
+	if cap > 0:
+		var arr := []
+		arr.resize(cap)
+		rec["feed_slots"] = arr
+	yards[key_at(t)] = rec
 
 func trap_has_bunny(key: String) -> bool:
 	if not yards.has(key):
@@ -158,19 +283,21 @@ func can_remove(key: String) -> bool:
 	if not yards.has(key):
 		return true
 	var y: Dictionary = yards[key]
-	if occupancy(key)>0 or not y.goods.is_empty() or y.feed>=1.0 or y.bait or bool(y.get("caught", false)) or y.rot>0:
-		return say("还有动物或物资，请清空后再拆除。")
+	if occupancy(key)>0 or not y.goods.is_empty() or y.feed>=1.0 or y.bait or bool(y.get("caught", false)) or y.rot>0 or has_feed_slot_items(key):
+		return say("还有动物、待收物资或饲料槽物品，请清空后再拆除。")
 	yards.erase(key)
 	_trap_spawn_cd.erase(key)
 	return true
 
 func nearby_all(key: String, id: String) -> Array[String]:
 	var matches: Array[String] = []
-	var origin := tile(key)
+	var origin := yard_rect_tiles(key)
 	for other in yards:
-		if yards[other].id==id and origin.distance_to(tile(other))<10.01:
+		if other == key:
+			continue
+		if yards[other].id == id and _rect_tile_distance(origin, yard_rect_tiles(other)) < 10.01:
 			matches.append(other)
-	matches.sort_custom(func(a: String, b: String): return origin.distance_to(tile(a)) < origin.distance_to(tile(b)))
+	matches.sort_custom(func(a: String, b: String): return _rect_tile_distance(origin, yard_rect_tiles(a)) < _rect_tile_distance(origin, yard_rect_tiles(b)))
 	return matches
 
 func nearby(key: String, id: String) -> String:
@@ -242,7 +369,7 @@ func space(key: String, id: String) -> bool:
 	if not yards.has(key):
 		return false
 	var home: String = ItemDB.animals[id].home
-	return yards[key].id==home and occupancy(key)<int(CAP.get(home,0)) and (id!="duck" or w._near_water(tile(key).x,tile(key).y))
+	return yards[key].id==home and occupancy(key)<int(CAP.get(home,0)) and (id!="duck" or _enclosure_near_water(key))
 
 func vacancy(id: String) -> String:
 	for k in yards:
@@ -257,11 +384,12 @@ func admit(key: String, id: String, days := 0, young := false, egg := false) -> 
 	var uid := "a%d"%serial
 	var c: Dictionary = ItemDB.animals[id]
 	var a := {"uid":uid,"id":id,"home":key,"age":0 if young else 3,"days":days,"progress":0,
-		"state":"TAMING" if days>0 else "DOMESTICATED","egg":egg,"fed":false,"treat":"","clock":0,
+		"state":"TAMING" if days>0 else "DOMESTICATED","egg":egg,"fed":false,"treat":"","clock":0,"bond":0,
 		"hp":c.hp,"injury":0,"mode":"home","last_feed":-1,"saddle":false,"gear":"","bag":[],
 		"energy":100.0,"born":TimeManager.day,"stay":[0,0],"origin":id}
 	a.bag.resize(16 if id=="ox" else (4 if id=="horse" else 0))
 	herd[uid] = a
+	w.voyage.remember("pet")
 	if c.category=="mount" and bound.is_empty():
 		bound = uid
 	return a
@@ -316,7 +444,11 @@ func feed(a: Dictionary, id: String) -> bool:
 	if not GameManager.remove_item(id,1):
 		return say("缺少"+ItemDB.get_item_name(id))
 	a.treat = id
+	if c.category=="helper" and a.state=="DOMESTICATED":
+		_build_bond(a,2)
 	a.energy = minf(100.0,a.energy+40.0)
+	if is_instance_valid(views.get(a.uid)):
+		views[a.uid].enjoy_food()
 	return true
 
 func recover(a: Dictionary) -> void:
@@ -368,6 +500,91 @@ func release(uid: String, choice: String) -> void:
 	herd.erase(uid)
 	remove_view(uid)
 
+func _consume_from_slots(slots: Array, accepted: Array) -> String:
+	var best_idx := -1
+	var best_score := 99999999
+	for i in range(slots.size()):
+		var s = slots[i]
+		if s == null or int(s.get("count", 0)) <= 0:
+			continue
+		var sid := String(s.get("id", ""))
+		if sid not in accepted:
+			continue
+		# 优先吃低星级、保鲜期更久的食物，保护高星级食材
+		var score := int(s.get("quality", 0)) * 1000 - int(float(s.get("age", 0.0)) * 10.0)
+		if score < best_score:
+			best_score = score
+			best_idx = i
+	if best_idx < 0:
+		return ""
+	var chosen: Dictionary = slots[best_idx]
+	var eaten := String(chosen["id"])
+	chosen["count"] = int(chosen["count"]) - 1
+	if int(chosen["count"]) <= 0:
+		slots[best_idx] = null
+	return eaten
+
+func _trough_sources_for(home_key: String) -> Array[String]:
+	var keys: Array[String] = []
+	if yards.has(home_key) and String(yards[home_key].get("id", "")) in ENCLOSURE_IDS:
+		keys.append(home_key)
+	for tk in nearby_all(home_key, "trough"):
+		keys.append(tk)
+	return keys
+
+func _auto_feed_preferred(a: Dictionary, c: Dictionary) -> String:
+	var accepted: Array = []
+	for fid in ItemDB.animals[a.id].preferred:
+		if fid not in accepted:
+			accepted.append(fid)
+	for fid in c.preferred:
+		if fid not in accepted:
+			accepted.append(fid)
+	if accepted.is_empty():
+		return ""
+	for src_key in _trough_sources_for(a.home):
+		var slots: Array = yards[src_key].get("feed_slots", [])
+		if slots.is_empty():
+			continue
+		var eaten := _consume_from_slots(slots, accepted)
+		if eaten != "":
+			a.treat = eaten
+			a.energy = minf(100.0, float(a.get("energy", 100.0)) + 40.0)
+			if w != null:
+				var st := tile(src_key)
+				w.views.refresh_at(st.x, st.y, "structure")
+			return eaten
+	return ""
+
+func yard_needs_feed(key: String) -> bool:
+	if not yards.has(key):
+		return false
+	var y: Dictionary = yards[key]
+	var yid := String(y.get("id", ""))
+	if yid not in ["coop", "barn", "pigpen", "hutch"]:
+		return false
+	var has_stock := false
+	for a in herd.values():
+		if a.home == key and ItemDB.animals[a.id].category == "stock":
+			has_stock = true
+			break
+	if not has_stock:
+		return false
+	var free_graze: bool = bool(y.pasture) and TimeManager.weather == "sunny" and TimeManager.get_season() != "winter"
+	if free_graze:
+		return false
+	if float(y.get("feed", 0.0)) >= 0.5:
+		return false
+	for src_key in _trough_sources_for(key):
+		for s in yards[src_key].get("feed_slots", []):
+			if s != null and int(s.get("count", 0)) > 0:
+				return false
+	for feeder in nearby_all(key, "trough"):
+		for sk in nearby_all(feeder, "silo"):
+			if float(yards[sk].get("feed", 0.0)) >= 0.5:
+				return false
+	return true
+
 func eat(a: Dictionary, c: Dictionary, graze: bool) -> bool:
 	if a.egg:
 		return true
@@ -388,6 +605,11 @@ func eat(a: Dictionary, c: Dictionary, graze: bool) -> bool:
 	var available: float = y.feed
 	for s in silos:
 		available += yards[s].feed
+	var trough_sources := _trough_sources_for(a.home)
+	for tk in trough_sources:
+		for sl in yards[tk].get("feed_slots", []):
+			if sl != null and String(sl.get("id", "")) == "fiber":
+				available += float(int(sl.get("count", 0)))
 	if available<c.feed:
 		return false
 	var need: float = c.feed
@@ -400,6 +622,17 @@ func eat(a: Dictionary, c: Dictionary, graze: bool) -> bool:
 		var take := minf(yards[s].feed,need)
 		yards[s].feed -= take
 		need -= take
+	# 也可直接食用舍内饲料槽或周围 10 格饲料槽里的干草（fiber）
+	for tk in trough_sources:
+		if need <= 0.0001:
+			break
+		var slots: Array = yards[tk].get("feed_slots", [])
+		while need > 0.0001 and _consume_from_slots(slots, ["fiber"]) != "":
+			if need >= 1.0:
+				need -= 1.0
+			else:
+				y.feed += 1.0 - need
+				need = 0.0
 	return true
 
 func daily(day: int) -> void:
@@ -430,6 +663,8 @@ func daily(day: int) -> void:
 					recover(a)
 				continue
 			var pasture: bool = grazing and y.pasture
+			if not a.egg and a.treat == "":
+				_auto_feed_preferred(a, c)
 			a.fed = eat(a,c,pasture)
 			if not a.fed:
 				continue
@@ -472,7 +707,9 @@ func daily(day: int) -> void:
 				store_good(output,id,randi_range(1,2) if id in ["wool","truffle"] else 1,q)
 			var chance := 0.25 if a.id=="bunny" else (0.10 if a.id=="pig" else 0.05)
 			if y.auto and randf()<chance and space(a.home,a.id):
-				admit(a.home,a.id,0,true)
+				var newborn := admit(a.home,a.id,0,true)
+				if not newborn.is_empty():
+					newborn.parent = a.uid
 	last_weather = TimeManager.weather
 
 func paddy_bonus(t: Vector2i) -> bool:
@@ -490,7 +727,7 @@ func clean_edges(key: String) -> void:
 			if prop.get("type","") in ["grass_tuft","pebble_pile"]:
 				var sp = w._split_tile(t.x,t.y)
 				var chunk = w._ensure_chunk(sp[0],sp[1])
-				chunk.props.erase("%d,%d"%[sp[2],sp[3]])
+				w.chunk_stream.erase_prop(chunk, "%d,%d"%[sp[2],sp[3]])
 				chunk.dirty = true
 				w._remove_view(t,"prop")
 				store_good(key,"worm")
@@ -510,7 +747,7 @@ func age_food(slots: Array, amount: float) -> void:
 
 func cat_preservation_rate(at: Vector2i) -> float:
 	for a in herd.values():
-		if a.id=="cat" and a.state=="DOMESTICATED" and tile(a.home).distance_to(at)<=8:
+		if a.id=="cat" and a.state=="DOMESTICATED" and tile(a.home).distance_to(at)<=8+bond_tier(a):
 			return 0.75
 	return 1.0
 
@@ -540,6 +777,8 @@ func age_containers() -> void:
 		var y: Dictionary = yards[key]
 		if not y.goods.is_empty():
 			age_goods(y.goods, cat_preservation_rate(tile(key)))
+		if y.has("feed_slots") and y.feed_slots is Array:
+			age_food(y.feed_slots, cat_preservation_rate(tile(key)))
 	for ck in w.chunks:
 		var chunk: Dictionary = w.chunks[ck]
 		for sk in chunk.structures:
@@ -567,11 +806,33 @@ func command(a: Dictionary, mode: String) -> void:
 	remove_view(a.uid)
 	a.stay = [w.player.global_position.x,w.player.global_position.y]
 
+func bond_tier(a: Dictionary) -> int:
+	var points:=int(a.get("bond",0))
+	return 2 if points>=14 else (1 if points>=6 else 0)
+
+func _build_bond(a:Dictionary,amount:int) -> void:
+	var before:=bond_tier(a)
+	a.bond=mini(14,int(a.get("bond",0))+amount)
+	if bond_tier(a)>before:
+		say("%s 和你%s了！%s"%[ItemDB.animals[a.id].name,["","熟悉","亲密"][bond_tier(a)],bond_effect(a)])
+
+func bond_effect(a:Dictionary) -> String:
+	var tier:=bond_tier(a)
+	match a.id:
+		"badger": return "寻矿范围 %d 格"%(10+tier)
+		"cat": return "保鲜范围 %d 格"%(8+tier)
+		_: return "叼取范围 %d 像素"%(192+26*tier)
+
 func pet(a: Dictionary) -> void:
+	if a.get("id","")!="cat" or a.get("state","")!="DOMESTICATED" or a.injury>0:
+		return
 	if last_pet==TimeManager.day or not close_to(a.home,6):
 		say("每天靠近狸花猫可抚摸一次。")
 		return
 	last_pet = TimeManager.day
+	_build_bond(a,1)
+	if is_instance_valid(views.get(a.uid)):
+		views[a.uid].enjoy_food()
 	GameManager.apply_food_buff("cat_rest",TimeManager.DAY_DURATION*0.5)
 	say("呼噜呼噜！半天内饱食消耗减少 15%。")
 
@@ -744,6 +1005,7 @@ func summon_mount(uid: String) -> bool:
 
 func stop_ride() -> void:
 	cancel_summon()
+	_end_bash()
 	var old_uid := riding
 	riding = ""
 	flying = false
@@ -768,6 +1030,69 @@ func mount_speed() -> float:
 func ride_id() -> String:
 	return "" if riding=="" else herd[riding].id
 
+func _end_bash() -> void:
+	_bash_clock = -1.0
+	_bash_enemy = null
+	horn_pose = 0.0
+	_bash_check = 0.0
+
+func _tick_bash(dt: float) -> void:
+	var motion: Vector2 = w.player.movement.move_velocity
+	if not w.player.is_sprinting or motion.length() < 55.0:
+		_end_bash()
+		return
+	var at: Vector2 = w.player.global_position
+	var forward := motion.normalized()
+	if _bash_clock < 0.0:
+		_bash_check -= dt
+		if bash_delay > 0.0 or _bash_check > 0:
+			return
+		_bash_check = 0.06
+		var best := 85.0
+		for mob in w.creatures_near(at, best):
+			if not mob.has_method("hostile_now") or not mob.is_visible_in_tree() or mob.is_queued_for_deletion():
+				continue
+			if not mob.hostile_now() and mob.creature_id != "oak_boar":
+				continue
+			if mob.creature_id == "crab" and not mob.reveal:
+				continue
+			var off: Vector2 = mob.global_position - at
+			if off.dot(forward) > 12 and absf(off.cross(forward)) < 24.0 and off.length() < best:
+				best = off.length()
+				_bash_enemy = mob
+		if _bash_enemy == null:
+			return
+		_bash_dir = forward
+		_bash_clock = 0.0
+		SfxManager.play("wild_dash", 0.1, -4)
+	if forward.dot(_bash_dir) < 0.6:
+		_end_bash()
+		return
+	_bash_clock += dt
+	horn_pose = smoothstep(0, 0.11, _bash_clock) - smoothstep(0.15, 0.25, _bash_clock) * 1.6 + smoothstep(0.26, 0.42, _bash_clock) * 0.6
+	if _bash_clock >= 0.13 and _bash_clock <= 0.25 and is_instance_valid(_bash_enemy) and not _bash_enemy.is_queued_for_deletion() and _bash_enemy.visible:
+		var offset: Vector2 = _bash_enemy.global_position - at
+		if offset.dot(_bash_dir) >= 0.0 and offset.dot(_bash_dir) <= 51.0 and absf(offset.cross(_bash_dir)) <= 22.0 and Attack.clear_path(w, at, at + offset):
+			_bash_enemy.take_damage(int(ItemDB.animals.ox.power), _bash_dir, "ox")
+			w.spawn_hit_particles(at + offset + Vector2.UP * 9, Color("#ffe49a"), 12)
+			SfxManager.play("wild_impact")
+			_bash_enemy = null
+	if _bash_clock >= 0.42:
+		_end_bash()
+		bash_delay = 0.58
+
+func draw_bash(canvas: CanvasItem) -> void:
+	if _bash_clock < 0:
+		return
+	var t := clampf((_bash_clock - 0.09) / 0.25, 0, 1)
+	var p := _bash_dir * 29.0 + Vector2.UP * 12.0
+	if _bash_clock < 0.12:
+		canvas.draw_arc(p, 6.0 + horn_pose * 7.0, 0, TAU, 14, Color("#ffdf8599"), 1.5)
+	elif t < 1.0:
+		for i in 3:
+			var angle := _bash_dir.angle()
+			canvas.draw_arc(p, 10 + i * 4 + t * 8, angle - 0.88, angle + 0.88, 15, Color(1.0,0.87,0.52,1.0-t), 2.5 - i * 0.6)
+
 func injure(a: Dictionary, damage: int) -> void:
 	if a.injury>0 or a.id in ["cat","owl"]:
 		return
@@ -785,8 +1110,10 @@ func closest_mob():
 	var reach := 150.0 if GameManager.count_item("whistle")>0 else 110.0
 	var best := reach
 	var point: Vector2 = w.player.get_global_mouse_position()
-	for m in get_tree().get_nodes_in_group("creatures"):
-		if not m.visible or m.is_queued_for_deletion() or not ItemDB.animals.has(m.creature_id):
+	for m in w.creatures_near(w.player.global_position, reach):
+		if not m.is_visible_in_tree() or m.is_queued_for_deletion() or not ItemDB.animals.has(m.creature_id):
+			continue
+		if m.creature_id not in ["dog","horse","badger","cat","bison","wild_goat","wild_rabbit","oak_boar","bee"] or (m.creature_id == "bee" and m.looted):
 			continue
 		var d: float = m.global_position.distance_to(w.player.global_position)
 		if d>reach or (d>110 and m.creature_id not in ["dog","horse","badger","cat","bison"]):
@@ -815,8 +1142,8 @@ func context_hint() -> String:
 			return "草原驮牛   "+plow_tip+"[Shift] 冲刺撞击   [R] 下骑(留原地)   [长按R] 换骑   [V] 驮包"
 		if rid=="horse":
 			return "疾风骏马   [Shift] 疾驰   [R] 下骑(留原地)   [长按R] 换骑   [V] 驮包"
-	for k in nests:
-		if close_to(k,2.5) and int(nests[k].day)<=TimeManager.day:
+	for k in _near_nests(2.5):
+		if int(nests[k].day)<=TimeManager.day:
 			return "[F] 拾取鸟巢：%s"%ItemDB.get_item_name(nests[k].id)
 	var m = closest_mob()
 	if m!=null:
@@ -844,11 +1171,13 @@ func forage() -> void:
 		if id=="bee":
 			if not m.looted:
 				m.looted = true
+				w.chunk_stream.population.harvest(m)
 				give("honey")
 				m.anger()
 			return
 		if id=="oak_boar" and m.cub and GameManager.count_item("lead")==0:
 			m.cub = false
+			w.chunk_stream.population.harvest(m)
 			give("piglet")
 			m.anger()
 			return
@@ -879,11 +1208,11 @@ func forage() -> void:
 			GameManager.remove_item(food)
 			if rope:
 				GameManager.remove_item("lead")
-			m.queue_free()
+			m.leave_population()
 			say(cfg.name+"已送回农场，需要喂养 %d 天。"%cfg.days)
 			return
-	for k in nests:
-		if close_to(k,2.5) and int(nests[k].day)<=TimeManager.day:
+	for k in _near_nests(2.5):
+		if int(nests[k].day)<=TimeManager.day:
 			give(nests[k].id)
 			nests[k].day = TimeManager.day+5
 			return
@@ -894,15 +1223,35 @@ func give(id: String) -> void:
 		w.spawn_dropped_item(w.player.global_position,id,1)
 	say("获得"+ItemDB.get_item_name(id))
 
+func _index_nest(key: String) -> void:
+	var center := pos(key)
+	_nest_positions[key] = center
+	_nest_grid.put(key, center)
+
+func _near_nests(tiles: float) -> Array:
+	var result := []
+	var at: Vector2 = w.player.global_position
+	var radius := tiles * WorldGenerator.TILE_SIZE
+	for key in _nest_grid.nearby(at, radius):
+		if at.distance_squared_to(_nest_positions[key]) <= radius * radius:
+			result.append(key)
+	return result
+
 func place_nest(zone: String, t: Vector2i) -> void:
 	var key := key_at(t)
 	if nests.has(key):
 		return
+	if w.get_tile_type(t.x,t.y)=="sand":
+		var part: Array = w.split_tile(t.x,t.y)
+		var chunk: Dictionary = w.chunk_stream.ensure_chunk(part[0],part[1])
+		if chunk.get("shore_returns",{}).has("%d,%d"%[part[2],part[3]]):
+			return
 	var id := {"grassland":"wild_egg","deep_forest":"owl_egg"}.get(zone,"") as String
 	if w._near_water(t.x,t.y) and zone!="rocky_mine":
 		id = "water_egg"
 	if id!="":
 		nests[key] = {"id":id,"day":0}
+		_index_nest(key)
 
 func remove_view(uid: String) -> void:
 	if views.has(uid):
@@ -949,6 +1298,8 @@ func _process(delta: float) -> void:
 			w.player.global_position = w.safe_standing_position(w.player.global_position)
 			say("巨隼体力耗尽，已在附近空地降落。")
 	bash_delay = maxf(0,bash_delay-delta)
+	if ride_id() == "ox":
+		_tick_bash(delta)
 	plow_delay = maxf(0,plow_delay-delta)
 	timer -= delta
 	if timer>0:
@@ -973,21 +1324,19 @@ func _process(delta: float) -> void:
 			w.ysort_root.add_child(view)
 			var start := home
 			if a.mode != "stay":
-				var angle := int(a.uid.substr(1))*2.39996
-				start = home+Vector2.RIGHT.rotated(angle)*53.0
+				var pen := enclosure_yard_rect(a.home)
+				if pen.has_area():
+					var idx := int(a.uid.substr(1))
+					var fx := fposmod(float(idx) * 0.381966, 0.82) + 0.09
+					var fy := fposmod(float(idx) * 0.618034, 0.72) + 0.14
+					start = pen.position + Vector2(pen.size.x * fx, pen.size.y * fy)
+				else:
+					var angle := int(a.uid.substr(1))*2.39996
+					start = home+Vector2.RIGHT.rotated(angle)*53.0
 			view.setup(self,a,w.safe_standing_position(start))
 		views[a.uid].target = home
 	if riding!="" and ride_id()=="ox":
 		var ox: Dictionary = herd[riding]
-		if bash_delay<=0 and w.player.is_sprinting:
-			for mob in get_tree().get_nodes_in_group("creatures"):
-				if not mob.visible or mob.is_queued_for_deletion() or mob.creature_id not in ["wolf","oak_boar","rock_boar"]:
-					continue
-				var step: Vector2 = mob.global_position-w.player.global_position
-				if step.length()<48 and step.normalized().dot(w.player.facing)>0.35:
-					mob.take_damage(ItemDB.animals.ox.power,step.normalized())
-					bash_delay = 1
-					break
 		if ox.gear=="plow" and plow_delay<=0 and Input.is_key_pressed(KEY_T):
 			if GameManager.hunger<=5.0:
 				say("饱食度不足，无法继续驱使驮牛翻耕。")
@@ -1010,20 +1359,24 @@ func _process(delta: float) -> void:
 		marked.clear()
 		if follower("badger"):
 			var p: Vector2i = w.world_to_tile(w.player.global_position)
-			for x in range(p.x-10,p.x+11):
-				for y in range(p.y-10,p.y+11):
+			var range_tiles:=10
+			for member in herd.values():
+				if member.id=="badger" and member.mode=="follow" and member.injury<=0:
+					range_tiles=maxi(range_tiles,10+bond_tier(member))
+			for x in range(p.x-range_tiles,p.x+range_tiles+1):
+				for y in range(p.y-range_tiles,p.y+range_tiles+1):
 					var type: String = w.get_prop_at(x,y).get("type","")
-					if p.distance_to(Vector2i(x,y))<=10 and ("ore" in type or "rock" in type or "vein" in type):
+					if p.distance_to(Vector2i(x,y))<=range_tiles and ("ore" in type or "rock" in type or "vein" in type):
 						marked[Vector2i(x,y)] = true
 
 func draw_overlay(canvas: Node2D) -> void:
 	if (w.in_interior or w.on_expedition):
 		return
-	for k in nests:
-		if nests[k].day<=TimeManager.day and close_to(k,18):
-			var p := pos(k)
+	for k in _near_nests(18.0):
+		if nests[k].day<=TimeManager.day:
+			var p: Vector2 = _nest_positions[k]
 			canvas.draw_texture(ArtDB.animals["nest"],p-Vector2(16,20))
-			if close_to(k,2.5):
+			if p.distance_squared_to(w.player.global_position) <= 80.0 * 80.0:
 				canvas.draw_string(ThemeDB.fallback_font,p-Vector2(38,18),"F "+ItemDB.get_item_name(nests[k].id),HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color("#fffad0"))
 	for t in marked:
 		canvas.draw_arc(w.tile_to_world_center(t),16,0,TAU,20,Color("#ffe471"),2)
@@ -1031,11 +1384,10 @@ func draw_overlay(canvas: Node2D) -> void:
 		canvas.draw_arc(w.player.global_position,(3-scan)*108,0,TAU,60,Color(1,0.8,0.4,scan/4),1)
 
 func _tick_traps(dt: float) -> void:
-	if w == null or w.player == null or w.in_interior or w.on_expedition:
+	if w == null or w.player == null or w.in_interior or w.on_expedition or TimeManager.get_phase() != "day":
 		return
 	var ppos: Vector2 = w.player.global_position
-	var creatures: Array = get_tree().get_nodes_in_group("creatures")
-	for key_any in yards.keys():
+	for key_any in yards:
 		var key := String(key_any)
 		var y: Dictionary = yards[key]
 		if String(y.get("id", "")) != "trap":
@@ -1044,14 +1396,15 @@ func _tick_traps(dt: float) -> void:
 			continue
 		var trap_pos := pos(key)
 		var p_dist := ppos.distance_to(trap_pos)
+		if p_dist > 960.0:
+			continue
+		var creatures: Array = w.creatures_near(trap_pos, 360.0)
 		if p_dist < TRAP_SAFE_PLAYER_DIST:
 			for mob in creatures:
 				if is_instance_valid(mob) and not mob.is_queued_for_deletion() and String(mob.creature_id) == "wild_rabbit" and String(mob._trap_target_key) == key:
 					mob.spook_from_trap(ppos)
 			continue
 		# 只在人远离陷阱、且未超出加载视野时吸引附近野兔
-		if p_dist > 960.0:
-			continue
 		var already_approaching := false
 		var best_rabbit = null
 		var best_d := 340.0
@@ -1090,15 +1443,12 @@ func _tick_traps(dt: float) -> void:
 			if t_cd <= 0.0:
 				var burrow: Dictionary = w.find_nearest_prop_pos(trap_pos, "rabbit_burrow", 3.8 * 32.0)
 				if not burrow.is_empty():
-					var rabbit := CharacterBody2D.new()
-					rabbit.set_script(load("res://scenes/entities/creature.gd"))
-					w.ysort_root.add_child(rabbit)
-					rabbit.setup("wild_rabbit", burrow["pos"])
-					rabbit._trap_target_key = key
-					rabbit.state = "approach_trap"
-					rabbit._trap_sniff_phase = 0.0
-					rabbit.modulate.a = 0.25
-					w.spawn_hit_particles(burrow["pos"], Color("#9c7853"), 5)
+					var rabbit = w.chunk_stream.lure_rabbit(burrow.pos)
+					if rabbit != null:
+						rabbit._trap_target_key = key
+						rabbit.state = "approach_trap"
+						rabbit.modulate.a = 0.25
+						w.spawn_hit_particles(burrow.pos, Color("#9c7853"), 5)
 				_trap_spawn_cd[key] = randf_range(12.0, 18.0)
 			else:
 				_trap_spawn_cd[key] = t_cd

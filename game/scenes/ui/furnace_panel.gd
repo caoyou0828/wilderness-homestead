@@ -14,8 +14,8 @@ func close() -> void:
 func build(furnace_data: Dictionary) -> void:
 	_furnace = furnace_data
 	var cur_fuel := float(_furnace.get("fuel", 0.0))
-	view.title.text = "石制熔炉 — 矿物冶炼与烧炭（当前炉火热量：%.0f / %.0f · %s）" % [cur_fuel, Smelting.MAX_FUEL, KitchenRules.status(_furnace)]
-	view.subtitle.text = "投入矿石后合上面板即可自由活动，烧炼完成后炉顶会弹出气泡，路过按 E 直接取锭（Shift+点击一次连投最多 5 份）！"
+	view.title.text = "石制熔炉   ·   炉火 %.0f / %.0f   ·   %s" % [cur_fuel, Smelting.MAX_FUEL, KitchenRules.status(_furnace)]
+	view.subtitle.text = "合上面板后随游戏时间烧炼。按住 Shift 点击可连投 5 份，成品图标出现后按 E 领取。"
 
 	# 左栏：炉火进度条 + 快捷添柴/添炭按钮 + 背包物资总览
 	var fuel_bar := ProgressBar.new()
@@ -104,7 +104,7 @@ func build(furnace_data: Dictionary) -> void:
 
 		var jlbl := Label.new()
 		jlbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		jlbl.text = "%s ×%d  —  %s" % [ItemDB.get_item_name(String(job.output)), int(job.count), "烧炼完成！" if left_m == 0 else ("还需 " + KitchenRules.duration(left_m) + "（关闭界面后继续烧炼）")]
+		jlbl.text = "%s ×%d  ·  %s" % [ItemDB.get_item_name(String(job.output)), int(job.count), "烧炼完成！" if left_m == 0 else KitchenRules.estimate(left_m)]
 		jlbl.add_theme_color_override("font_color", Color("#a5d6a7") if left_m == 0 else Color("#ffe082"))
 		jh.add_child(jlbl)
 
@@ -151,7 +151,7 @@ func build(furnace_data: Dictionary) -> void:
 		var parts: Array[String] = []
 		for ing_id in ings.keys():
 			parts.append("%s %d/%d" % [ItemDB.get_item_name(String(ing_id)), GameManager.count_item(String(ing_id)), int(ings[ing_id])])
-		var req_line := "原料：%s  |  炉火：%.0f  |  耗时：%s" % [" + ".join(parts), fcost, KitchenRules.duration(umins)]
+		var req_line := "%s  ·  炉火 %.0f  ·  %s" % [" + ".join(parts), fcost, KitchenRules.estimate(umins)]
 		var desc_line := "%s\n%s" % [req_line, String(frec.get("desc", ""))]
 
 		var btn_txt := "投入烧炼"

@@ -14,3 +14,5 @@
 `meadow.png` 和 `meadow.gd` 分别保存图集和区域坐标。运行游戏只需要 Godot。需要重新生成时，在项目根目录安装好 Pillow 后运行 `python tools/meadow.py`，再回到 Godot 等待重新导入。生成脚本会覆盖这两个文件。单个物品或地物依然可以按上面的目录和命名方式替换。
 
 河谷环境和角色的图集分别由 `python tools/valley_art.py`、`python tools/farmer_art.py` 生成，共用 `tools/pixel_art.py`。运行时使用已导入的图集，无需 Python。
+
+海滩、中央云巅和地下矿洞共用 `expedition.png`。要修改椰树、招潮蟹、水母、听风灯、矿车或物品图标，请编辑 [expedition_art.py](../../tools/expedition_art.py)，再从仓库根目录运行 `python tools/expedition_art.py`，图集和区域坐标会一并更新。

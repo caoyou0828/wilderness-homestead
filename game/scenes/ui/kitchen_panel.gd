@@ -179,9 +179,9 @@ func _build_progress(left: VBoxContainer) -> void:
 	var details := VBoxContainer.new()
 	info.add_child(details)
 	_text(details,"%s ×%d" % [ItemDB.get_item_name(job.output),job.count],19,GOLD)
-	_text(details,"制作完成" if minutes==0 else "还需 "+KitchenRules.duration(minutes)+"（游戏时间）",14,MINT)
+	_text(details,"制作完成" if minutes==0 else "还需 "+KitchenRules.estimate(minutes),14,MINT)
 	var bar := ProgressBar.new()
-	bar.max_value = maxf(1,float(job.minutes))
+	bar.max_value = maxf(1,float(job.get("minutes",minutes)))
 	bar.value = bar.max_value - minutes
 	bar.custom_minimum_size.y = 22
 	left.add_child(bar)
@@ -211,7 +211,7 @@ func _build_slots(left: VBoxContainer) -> void:
 		info = ItemDB.get_item_name(r.output) + "  ·  " + String(d.desc)
 		action = "制作  %s ×%d" % [d.name,r.count]
 		if int(r.minutes)>0:
-			action += "    ·    "+KitchenRules.duration(r.minutes)
+			action += "  ·  "+KitchenRules.estimate(r.minutes)
 	elif not present.is_empty():
 		info = "目前还不能制作，按右侧提示补料或换回食材。"
 		action = "等待配料"
