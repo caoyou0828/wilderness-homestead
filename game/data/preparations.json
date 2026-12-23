@@ -10,7 +10,7 @@
       ],
       "output": "compost",
       "count": 2,
-      "minutes": 480
+      "minutes": 180
     },
     {
       "id": "process_2",
@@ -22,7 +22,7 @@
       ],
       "output": "compost",
       "count": 3,
-      "minutes": 360
+      "minutes": 120
     },
     {
       "id": "process_3",
@@ -35,7 +35,7 @@
       ],
       "output": "compost",
       "count": 4,
-      "minutes": 600
+      "minutes": 240
     },
     {
       "id": "process_4",
@@ -45,7 +45,7 @@
       ],
       "output": "flour",
       "count": 1,
-      "minutes": 40
+      "minutes": 12
     },
     {
       "id": "process_5",
@@ -55,7 +55,7 @@
       ],
       "output": "flour",
       "count": 1,
-      "minutes": 40
+      "minutes": 12
     },
     {
       "id": "process_6",
@@ -65,7 +65,7 @@
       ],
       "output": "rice_flour",
       "count": 1,
-      "minutes": 45
+      "minutes": 16
     },
     {
       "id": "process_7",
@@ -75,7 +75,7 @@
       ],
       "output": "cornmeal",
       "count": 1,
-      "minutes": 45
+      "minutes": 16
     },
     {
       "id": "process_8",
@@ -85,7 +85,7 @@
       ],
       "output": "sorghum_meal",
       "count": 1,
-      "minutes": 40
+      "minutes": 12
     },
     {
       "id": "process_9",
@@ -95,7 +95,7 @@
       ],
       "output": "chili_powder",
       "count": 1,
-      "minutes": 30
+      "minutes": 8
     },
     {
       "id": "process_10",
@@ -105,7 +105,7 @@
       ],
       "output": "cooking_oil",
       "count": 1,
-      "minutes": 90
+      "minutes": 20
     },
     {
       "id": "process_11",
@@ -115,7 +115,7 @@
       ],
       "output": "cooking_oil",
       "count": 2,
-      "minutes": 90
+      "minutes": 20
     },
     {
       "id": "process_12",
@@ -126,7 +126,7 @@
       ],
       "output": "pickle",
       "count": 1,
-      "minutes": 360
+      "minutes": 120
     },
     {
       "id": "process_13",
@@ -138,7 +138,7 @@
       ],
       "output": "kimchi",
       "count": 2,
-      "minutes": 480
+      "minutes": 200
     },
     {
       "id": "process_14",
@@ -149,7 +149,7 @@
       ],
       "output": "pickled_radish",
       "count": 1,
-      "minutes": 300
+      "minutes": 100
     },
     {
       "id": "process_15",
@@ -160,7 +160,7 @@
       ],
       "output": "pickled_garlic",
       "count": 1,
-      "minutes": 420
+      "minutes": 160
     },
     {
       "id": "process_16",
@@ -171,7 +171,7 @@
       ],
       "output": "pickled_beet",
       "count": 1,
-      "minutes": 360
+      "minutes": 120
     },
     {
       "id": "process_17",
@@ -182,7 +182,7 @@
       ],
       "output": "pickled_pepper",
       "count": 1,
-      "minutes": 360
+      "minutes": 120
     },
     {
       "id": "process_18",
@@ -192,7 +192,7 @@
       ],
       "output": "dough",
       "count": 1,
-      "minutes": 35
+      "minutes": 12
     },
     {
       "id": "process_19",
@@ -203,7 +203,7 @@
       ],
       "output": "dough",
       "count": 2,
-      "minutes": 45
+      "minutes": 16
     },
     {
       "id": "process_20",
@@ -213,7 +213,7 @@
       ],
       "output": "noodles",
       "count": 1,
-      "minutes": 25
+      "minutes": 8
     },
     {
       "id": "process_21",
@@ -223,7 +223,7 @@
       ],
       "output": "rice_dough",
       "count": 1,
-      "minutes": 35
+      "minutes": 12
     },
     {
       "id": "process_22",
@@ -234,7 +234,7 @@
       ],
       "output": "pumpkin_dough",
       "count": 2,
-      "minutes": 55
+      "minutes": 20
     },
     {
       "id": "process_23",
@@ -245,7 +245,7 @@
       ],
       "output": "fries",
       "count": 1,
-      "minutes": 60
+      "minutes": 20
     },
     {
       "id": "process_24",
@@ -257,7 +257,7 @@
       ],
       "output": "fried_eggplant",
       "count": 1,
-      "minutes": 80
+      "minutes": 32
     },
     {
       "id": "process_25",
@@ -269,7 +269,7 @@
       ],
       "output": "fish_cutlet",
       "count": 1,
-      "minutes": 90
+      "minutes": 36
     },
     {
       "id": "process_26",
@@ -281,7 +281,7 @@
       ],
       "output": "onion_rings",
       "count": 1,
-      "minutes": 70
+      "minutes": 28
     },
     {
       "id": "process_27",
@@ -292,7 +292,7 @@
       ],
       "output": "fried_dough",
       "count": 1,
-      "minutes": 65
+      "minutes": 24
     },
     {
       "id": "process_28",
@@ -303,7 +303,7 @@
       ],
       "output": "taro_chips",
       "count": 1,
-      "minutes": 60
+      "minutes": 20
     },
     {
       "id": "process_29",
@@ -313,7 +313,7 @@
       ],
       "output": "bread",
       "count": 1,
-      "minutes": 90
+      "minutes": 40
     },
     {
       "id": "process_30",
@@ -323,7 +323,7 @@
       ],
       "output": "pumpkin_pie",
       "count": 1,
-      "minutes": 120
+      "minutes": 64
     },
     {
       "id": "process_31",
@@ -334,7 +334,7 @@
       ],
       "output": "cornbread",
       "count": 1,
-      "minutes": 95
+      "minutes": 44
     },
     {
       "id": "process_32",
@@ -344,7 +344,7 @@
       ],
       "output": "roast_yam",
       "count": 1,
-      "minutes": 100
+      "minutes": 48
     },
     {
       "id": "process_33",
@@ -355,7 +355,7 @@
       ],
       "output": "berry_tart",
       "count": 1,
-      "minutes": 115
+      "minutes": 56
     },
     {
       "id": "process_34",
@@ -365,7 +365,7 @@
       ],
       "output": "rice_cake",
       "count": 1,
-      "minutes": 100
+      "minutes": 48
     },
     {
       "id": "process_35",
@@ -375,7 +375,7 @@
       ],
       "output": "roasted_peanuts",
       "count": 1,
-      "minutes": 45
+      "minutes": 24
     },
     {
       "id": "cook_tomato_noodles",
@@ -387,7 +387,7 @@
       ],
       "output": "tomato_noodles",
       "count": 1,
-      "minutes": 32
+      "minutes": 20
     },
     {
       "id": "cook_beef_noodles",
@@ -400,7 +400,7 @@
       ],
       "output": "beef_noodles",
       "count": 1,
-      "minutes": 40
+      "minutes": 24
     },
     {
       "id": "cook_pickle_noodles",
@@ -413,7 +413,7 @@
       ],
       "output": "pickle_noodles",
       "count": 1,
-      "minutes": 40
+      "minutes": 24
     },
     {
       "id": "cook_sesame_noodles",
@@ -425,7 +425,7 @@
       ],
       "output": "sesame_noodles",
       "count": 1,
-      "minutes": 32
+      "minutes": 20
     },
     {
       "id": "cook_dumpling",
@@ -437,7 +437,7 @@
       ],
       "output": "dumpling",
       "count": 1,
-      "minutes": 32
+      "minutes": 20
     },
     {
       "id": "cook_mushroom_bun",
@@ -449,7 +449,7 @@
       ],
       "output": "mushroom_bun",
       "count": 1,
-      "minutes": 32
+      "minutes": 20
     },
     {
       "id": "cook_tangyuan",
@@ -461,7 +461,7 @@
       ],
       "output": "tangyuan",
       "count": 1,
-      "minutes": 32
+      "minutes": 20
     },
     {
       "id": "cook_taro_balls",
@@ -473,7 +473,7 @@
       ],
       "output": "taro_balls",
       "count": 1,
-      "minutes": 32
+      "minutes": 20
     },
     {
       "id": "cook_pumpkin_balls",
@@ -484,7 +484,7 @@
       ],
       "output": "pumpkin_balls",
       "count": 1,
-      "minutes": 24
+      "minutes": 12
     },
     {
       "id": "cook_spicy_rice_cake",
@@ -496,7 +496,7 @@
       ],
       "output": "spicy_rice_cake",
       "count": 1,
-      "minutes": 32
+      "minutes": 20
     },
     {
       "id": "cook_fish_rice",
@@ -508,7 +508,7 @@
       ],
       "output": "fish_rice",
       "count": 1,
-      "minutes": 32
+      "minutes": 20
     },
     {
       "id": "cook_omelet_rice",
@@ -521,7 +521,7 @@
       ],
       "output": "omelet_rice",
       "count": 1,
-      "minutes": 40
+      "minutes": 24
     },
     {
       "id": "cook_coming_home",
@@ -533,7 +533,7 @@
       ],
       "output": "coming_home",
       "count": 1,
-      "minutes": 32
+      "minutes": 20
     },
     {
       "id": "cook_pepper_stew",
@@ -546,7 +546,7 @@
       ],
       "output": "pepper_stew",
       "count": 1,
-      "minutes": 40
+      "minutes": 24
     },
     {
       "id": "cook_pickle_soup",
@@ -558,7 +558,7 @@
       ],
       "output": "pickle_soup",
       "count": 1,
-      "minutes": 32
+      "minutes": 20
     },
     {
       "id": "cook_pumpkin_porridge",
@@ -569,7 +569,7 @@
       ],
       "output": "pumpkin_porridge",
       "count": 1,
-      "minutes": 24
+      "minutes": 12
     },
     {
       "id": "cook_sorghum_congee",
@@ -581,7 +581,7 @@
       ],
       "output": "sorghum_congee",
       "count": 1,
-      "minutes": 32
+      "minutes": 20
     },
     {
       "id": "cook_spinach_porridge",
@@ -593,7 +593,7 @@
       ],
       "output": "spinach_porridge",
       "count": 1,
-      "minutes": 32
+      "minutes": 20
     },
     {
       "id": "cook_chowder",
@@ -605,7 +605,7 @@
       ],
       "output": "chowder",
       "count": 1,
-      "minutes": 32
+      "minutes": 20
     },
     {
       "id": "cook_winter_soup",
@@ -617,7 +617,7 @@
       ],
       "output": "winter_soup",
       "count": 1,
-      "minutes": 32
+      "minutes": 20
     },
     {
       "id": "cook_radish_broth",
@@ -629,7 +629,7 @@
       ],
       "output": "radish_broth",
       "count": 1,
-      "minutes": 32
+      "minutes": 20
     },
     {
       "id": "cook_cabbage_roll",
@@ -641,7 +641,7 @@
       ],
       "output": "cabbage_roll",
       "count": 1,
-      "minutes": 32
+      "minutes": 20
     },
     {
       "id": "cook_bean_stew",
@@ -653,7 +653,7 @@
       ],
       "output": "bean_stew",
       "count": 1,
-      "minutes": 32
+      "minutes": 20
     },
     {
       "id": "cook_green_soup",
@@ -665,7 +665,7 @@
       ],
       "output": "green_soup",
       "count": 1,
-      "minutes": 32
+      "minutes": 20
     },
     {
       "id": "cook_cauliflower_soup",
@@ -677,7 +677,7 @@
       ],
       "output": "cauliflower_soup",
       "count": 1,
-      "minutes": 32
+      "minutes": 20
     },
     {
       "id": "cook_saute",
@@ -689,7 +689,7 @@
       ],
       "output": "saute",
       "count": 1,
-      "minutes": 32
+      "minutes": 20
     },
     {
       "id": "cook_beet_salad",
@@ -701,7 +701,7 @@
       ],
       "output": "beet_salad",
       "count": 1,
-      "minutes": 32
+      "minutes": 20
     },
     {
       "id": "cook_cucumber_salad",
@@ -713,7 +713,7 @@
       ],
       "output": "cucumber_salad",
       "count": 1,
-      "minutes": 32
+      "minutes": 20
     },
     {
       "id": "cook_spring_salad",
@@ -725,7 +725,7 @@
       ],
       "output": "spring_salad",
       "count": 1,
-      "minutes": 32
+      "minutes": 20
     },
     {
       "id": "cook_peanut_soup",
@@ -737,7 +737,7 @@
       ],
       "output": "peanut_soup",
       "count": 1,
-      "minutes": 32
+      "minutes": 20
     },
     {
       "id": "cook_summer_ice",
@@ -749,7 +749,7 @@
       ],
       "output": "summer_ice",
       "count": 1,
-      "minutes": 32
+      "minutes": 20
     },
     {
       "id": "cook_berry_pudding",
@@ -762,7 +762,7 @@
       ],
       "output": "berry_pudding",
       "count": 1,
-      "minutes": 40
+      "minutes": 24
     },
     {
       "id": "cook_fruit_punch",
@@ -774,7 +774,7 @@
       ],
       "output": "fruit_punch",
       "count": 1,
-      "minutes": 32
+      "minutes": 20
     },
     {
       "id": "cook_pepper_fish",
@@ -786,7 +786,7 @@
       ],
       "output": "pepper_fish",
       "count": 1,
-      "minutes": 32
+      "minutes": 20
     },
     {
       "id": "cook_sandwich",
@@ -799,7 +799,7 @@
       ],
       "output": "sandwich",
       "count": 1,
-      "minutes": 40
+      "minutes": 24
     },
     {
       "id": "cook_snack_plate",
@@ -811,7 +811,7 @@
       ],
       "output": "snack_plate",
       "count": 1,
-      "minutes": 32
+      "minutes": 20
     },
     {
       "id": "cook_crispy_bowl",
@@ -823,7 +823,7 @@
       ],
       "output": "crispy_bowl",
       "count": 1,
-      "minutes": 32
+      "minutes": 20
     },
     {
       "id": "cook_taro_salad",
@@ -835,7 +835,7 @@
       ],
       "output": "taro_salad",
       "count": 1,
-      "minutes": 32
+      "minutes": 20
     },
     {
       "id": "cook_breakfast",
@@ -847,7 +847,7 @@
       ],
       "output": "breakfast",
       "count": 1,
-      "minutes": 32
+      "minutes": 20
     },
     {
       "id": "cook_harvest_bowl",
@@ -860,7 +860,7 @@
       ],
       "output": "harvest_bowl",
       "count": 1,
-      "minutes": 40
+      "minutes": 24
     }
   ]
 }

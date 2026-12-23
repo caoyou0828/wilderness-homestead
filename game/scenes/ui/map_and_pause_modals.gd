@@ -11,6 +11,8 @@ var _pause_tab: String = "save" # "save" | "settings" | "controls"
 var _panel_holder: CenterContainer
 var dialog := preload("res://scenes/ui/slot_dialog.gd").new()
 var _just_saved_slot: int = -1
+var _atlas
+var _atlas_world:=0
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -26,10 +28,6 @@ func _ready() -> void:
 	add_child(_panel_holder)
 	add_child(dialog)
 
-	EventBus.map_markers_changed.connect(func():
-		if visible and mode == "map":
-			_rebuild()
-	)
 	EventBus.save_slots_changed.connect(func(_slot: int, message: String, ok: bool):
 		if visible and mode == "pause":
 			_rebuild()
@@ -70,204 +68,126 @@ func _rebuild() -> void:
 	elif mode == "pause":
 		_build_pause_panel()
 
+const Chart:=preload("res://scenes/ui/island_chart.gd")
+const Nautical:=preload("res://assets/nautical_art.gd")
+const Trim:=preload("res://assets/chart_trim.gd")
+
+func _legend_text(parent:Container,txt:String,pt:=14,ink:=Color("#5b3633")) -> Label:
+	var l:=Label.new()
+	l.text=txt
+	l.add_theme_font_size_override("font_size",pt)
+	l.add_theme_color_override("font_color",ink)
+	parent.add_child(l)
+	return l
+
 func _build_map_panel() -> void:
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(700, 500)
-	panel.add_theme_stylebox_override("panel", UIHelper.make_panel_style())
+	var panel:=PanelContainer.new()
+	panel.custom_minimum_size=Vector2(806,560)
+	panel.add_theme_stylebox_override("panel",Trim.panel_style("paper",24))
 	_panel_holder.add_child(panel)
-
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 8)
+	panel.draw.connect(func():
+		var tex:=Nautical.shaft()
+		for y in [-10,panel.size.y-19]:
+			panel.draw_texture_rect(tex,Rect2(-9,y,panel.size.x+18,30),false)
+	)
+	var vbox:=VBoxContainer.new()
+	vbox.add_theme_constant_override("separation",10)
 	panel.add_child(vbox)
-
-	var top := HBoxContainer.new()
+	var top:=HBoxContainer.new()
+	top.add_theme_constant_override("separation",16)
 	vbox.add_child(top)
-	var title := Label.new()
-	title.text = "世界探索大地图 (种子：%d) — 左键点击地图插旗/切换类别，右键删除旗帜" % GameManager.world_seed
-	title.add_theme_font_size_override("font_size", 15)
-	title.add_theme_color_override("font_color", Color("#ffe082"))
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(title)
-
-	var close_btn := Button.new()
-	close_btn.text = "关闭 [M/Esc]"
-	UIHelper.style_button(close_btn)
+	var world:MainWorld=GameManager.world_node
+	var gen:=world.generator
+	_legend_text(top,"翠汐初岛  ·  航海图" if gen.island!=null else "故乡河谷  ·  探索图",23)
+	var seed_info:=_legend_text(top,"种子 %d"%GameManager.world_seed,13,Nautical.INK_BLUE)
+	seed_info.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	var close_btn:=Button.new()
+	close_btn.text="  收起  [M / Esc]  "
+	Trim.button(close_btn)
 	close_btn.pressed.connect(func():
 		SfxManager.play("ui_click")
 		close_modal()
 	)
 	top.add_child(close_btn)
-
-	var hbox := HBoxContainer.new()
-	hbox.add_theme_constant_override("separation", 18)
-	hbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var hbox:=HBoxContainer.new()
+	hbox.add_theme_constant_override("separation",21)
 	vbox.add_child(hbox)
-
-	var world: MainWorld = GameManager.world_node
-	var gen := world.generator
-	var map_canvas := Control.new()
-	map_canvas.custom_minimum_size = Vector2(384, 384)
-	map_canvas.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	map_canvas.draw.connect(func(): _draw_full_map(map_canvas))
-	map_canvas.gui_input.connect(func(ev: InputEvent):
-		if ev is InputEventMouseButton and ev.pressed:
-			var tx := clampi(int(ev.position.x * gen.size / map_canvas.size.x), 0, gen.size-1)
-			var ty := clampi(int(ev.position.y * gen.size / map_canvas.size.y), 0, gen.size-1)
-			if ev.button_index == MOUSE_BUTTON_LEFT:
-				GameManager.add_or_cycle_map_marker(tx, ty)
-			elif ev.button_index == MOUSE_BUTTON_RIGHT:
-				GameManager.remove_map_marker_near(tx, ty)
-	)
+	var map_canvas:=Chart.new()
 	hbox.add_child(map_canvas)
-
-	var legend := VBoxContainer.new()
-	legend.add_theme_constant_override("separation", 7)
-	legend.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var legend:=VBoxContainer.new()
+	legend.add_theme_constant_override("separation",5)
+	legend.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	hbox.add_child(legend)
-
-	var lg_title := Label.new()
-	lg_title.text = "图例与自定义标点 (%d/24)" % GameManager.map_markers.size()
-	lg_title.add_theme_font_size_override("font_size", 14)
-	lg_title.add_theme_color_override("font_color", Color("#fff59d"))
-	legend.add_child(lg_title)
-
-	var items := [
-		[Color("#6dbf4b"), "平地家园（安全区）"],
-		[Color("#a8c94a"), "开阔草原（野兔/麦草/遗迹）"],
-		[Color("#2f7a43"), "密林区（蘑菇/史莱姆/遗迹）"],
-		[Color("#7c7f87"), "采石矿区（铜矿/矿洞/遗迹）"],
-		[Color("#2868a8"), "河湖与海洋"],
-		[Color("#f4d493"), "沙滩"],
-		[Color("#b0a4be"), "中央云巅（南麓登山）"],
-		[Color("#ff5252"), "● 你的当前位置"],
-		[Color("#4dd0e1"), "● 营地 / 帐篷复活点"],
-		[Color("#ffd54f"), "● 月影商店"],
-		[Color("#ce93d8"), "⚑ 自定义插旗标点（点击地图添加）"]
+	var count:=world.explored_chunks.size()
+	var total:=gen.chunk_count*gen.chunk_count
+	if gen.island!=null:
+		count=0
+		total=gen.island.land_chunks.size()
+		for cell in gen.island.land_chunks:
+			if world.explored_chunks.has("%d,%d"%[cell.x,cell.y]):
+				count+=1
+	_legend_text(legend,"%s  %d 日  ·  已探索 %.0f%%"%[TimeManager.get_season_cn(),TimeManager.get_season_day(),100.0*count/maxi(1,total)],18)
+	_legend_text(legend,"已踏足 %d / %d 个区块"%[count,total],14,Nautical.INK_BLUE)
+	var entries:=[
+		["land",Nautical.PALETTE.home_meadow,"家园"],["land",Nautical.PALETTE.grassland,"草原"],
+		["land",Nautical.PALETTE.deep_forest,"密林"],["land",Nautical.PALETTE.rocky_mine,"矿区"],
+		["land",Nautical.SEA,"水域"],["land",Nautical.TINTS.sand,"沙滩"],
+		["peak",Color.WHITE,"云巅山门"],["cave",Color("#46d4bf"),"矿洞"],
+		["pin",Color.WHITE,"当前位置"],["camp",Color.WHITE,"复活点"],
+		["shop",Color.WHITE,"月影商店"],["home",Color.WHITE,"农舍"],
+		["barn",Color.WHITE,"畜舍"],["flag",Color("#ba4a55"),"标记"]
 	]
-	for entry in items:
-		var row := HBoxContainer.new()
-		var swatch := ColorRect.new()
-		swatch.custom_minimum_size = Vector2(15, 15)
-		swatch.color = entry[0]
-		row.add_child(swatch)
-		var l := Label.new()
-		l.text = " " + String(entry[1])
-		l.add_theme_font_size_override("font_size", 12)
-		row.add_child(l)
-		legend.add_child(row)
-
-	var clear_m_btn := Button.new()
-	clear_m_btn.text = "清空所有自定义标点"
-	clear_m_btn.disabled = GameManager.map_markers.is_empty()
-	UIHelper.style_button(clear_m_btn)
-	clear_m_btn.pressed.connect(func():
-		GameManager.map_markers.clear()
-		SfxManager.play("ui_click")
-		EventBus.map_markers_changed.emit()
+	var table:=GridContainer.new()
+	table.columns=2
+	table.add_theme_constant_override("h_separation",26)
+	table.add_theme_constant_override("v_separation",4)
+	legend.add_child(table)
+	for entry in entries:
+		var row:=HBoxContainer.new()
+		row.custom_minimum_size=Vector2(106,21)
+		table.add_child(row)
+		var icon:=TextureRect.new()
+		icon.texture=Nautical.mark(entry[0],entry[1])
+		icon.stretch_mode=TextureRect.STRETCH_KEEP_CENTERED
+		row.add_child(icon)
+		_legend_text(row,entry[2])
+	_legend_text(legend,"南岸虚线是商船航道" if gen.island!=null else "浅褐色为未探索区域",13,Nautical.INK_BLUE)
+	var actions:=HBoxContainer.new()
+	legend.add_child(actions)
+	for action in ["定位自己","查看全图"]:
+		var b:=Button.new()
+		b.text=action
+		b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		Trim.button(b,action=="定位自己")
+		if action=="定位自己":
+			b.pressed.connect(map_canvas.center_player)
+		else:
+			b.pressed.connect(map_canvas.focus_at.bind(1.0,Vector2.ZERO))
+		actions.add_child(b)
+	var coord:=_legend_text(legend,"滚轮缩放  ·  中键拖动",14,Nautical.INK_BLUE)
+	if _atlas==null or _atlas_world!=gen.get_instance_id():
+		_atlas_world=gen.get_instance_id()
+		_atlas=Nautical.new(gen.size,gen.size)
+	map_canvas.bind(world,coord,_atlas.base_map(world))
+	_legend_text(legend,"左键插旗或换类别，右键移除。",14)
+	var clear:=Button.new()
+	Trim.button(clear)
+	legend.add_child(clear)
+	var refresh:=func():
+		clear.text="清空标记    %d / 24"%GameManager.map_markers.size()
+		clear.disabled=GameManager.map_markers.is_empty()
+	refresh.call()
+	EventBus.map_markers_changed.connect(refresh)
+	clear.tree_exiting.connect(func():
+		if EventBus.map_markers_changed.is_connected(refresh):
+			EventBus.map_markers_changed.disconnect(refresh)
 	)
-	legend.add_child(clear_m_btn)
-
-	var explored_cnt := world.explored_chunks.size()
-	var total_chunks := gen.chunk_count * gen.chunk_count
-	# 外海的纯水区块不能抵达，不计入岛屿进度。
-	if gen.island != null:
-		total_chunks = gen.island.land_chunks.size()
-		explored_cnt = 0
-		for c in gen.island.land_chunks:
-			if world.explored_chunks.has("%d,%d" % [c.x,c.y]):
-				explored_cnt += 1
-	var prog_lbl := Label.new()
-	prog_lbl.text = "当前季节：%s 第 %d/%d 天\n已探索区块：%d / %d (%.0f%%)" % [
-		TimeManager.get_season_cn(),
-		TimeManager.get_season_day(),
-		TimeManager.DAYS_PER_SEASON,
-		explored_cnt,
-		total_chunks,
-		float(explored_cnt) * 100.0 / float(total_chunks)
-	]
-	prog_lbl.add_theme_font_size_override("font_size", 12)
-	prog_lbl.add_theme_color_override("font_color", Color("#80cbc4"))
-	legend.add_child(prog_lbl)
-
-func _draw_full_map(canvas: Control) -> void:
-	canvas.draw_rect(Rect2(Vector2.ZERO, canvas.size), Color(0.08, 0.09, 0.11))
-	var world: MainWorld = GameManager.world_node
-	if world == null:
-		return
-
-	var gen := world.generator
-	var scale_px := canvas.size.x / gen.size
-	for cy in range(gen.chunk_count):
-		for cx in range(gen.chunk_count):
-			var ckey := "%d,%d" % [cx, cy]
-			if not world.explored_chunks.has(ckey):
-				continue
-			var cdata: Dictionary = world._ensure_chunk(cx, cy)
-			if cdata.is_empty():
-				continue
-			var tiles: PackedStringArray = cdata["tiles"]
-			var biomes: PackedStringArray = cdata["biomes"]
-			for ly in range(WorldGenerator.CHUNK_SIZE):
-				for lx in range(WorldGenerator.CHUNK_SIZE):
-					var idx := ly * WorldGenerator.CHUNK_SIZE + lx
-					var t := tiles[idx]
-					var col := Color("#2868a8")
-					if t != "water":
-						var bid := biomes[idx]
-						col = Color(String(ItemDB.get_biome(bid).get("map_color", "#6dbf4b")))
-						if t in ["tilled_dry", "tilled_wet"]:
-							col = Color("#8d5a2b")
-						elif t == "sand":
-							col = Color("#f4d493")
-						elif t == "mountain":
-							col = Color("#b0a4be")
-						elif t in ["bridge","pier"]:
-							col = Color("#ffd680")
-						elif t == "cliff":
-							col = Color("#805241")
-						elif t == "waterfall":
-							col = Color("#96e8f8")
-						elif t == "wood_floor":
-							col = Color("#d7a167")
-					var px := (cx * WorldGenerator.CHUNK_SIZE + lx) * scale_px
-					var py := (cy * WorldGenerator.CHUNK_SIZE + ly) * scale_px
-					if gen.island != null and t == "water" and biomes[idx] == "ocean":
-						var fog := gen.island.fog.get_pixel(cx*WorldGenerator.CHUNK_SIZE+lx,cy*WorldGenerator.CHUNK_SIZE+ly).r
-						col = col.lerp(Color("#918bbd"), smoothstep(0.25,0.85,fog))
-					canvas.draw_rect(Rect2(Vector2(px, py), Vector2(scale_px, scale_px)), col)
-
-	# 绘制玩家自定义旗帜标点
-	var font := ThemeDB.fallback_font
-	for m in GameManager.map_markers:
-		var mp := Vector2(float(m["tx"]) * scale_px, float(m["ty"]) * scale_px)
-		var mcol := Color(String(m.get("color", "#ffb74d")))
-		canvas.draw_line(mp, mp + Vector2(0, -11), Color.WHITE, 1.5)
-		canvas.draw_polygon(
-			PackedVector2Array([mp + Vector2(0, -11), mp + Vector2(8, -8), mp + Vector2(0, -5)]),
-			PackedColorArray([mcol, mcol, mcol])
+	clear.pressed.connect(func():
+		dialog.confirm("清空地图标记？","将移除你在地图上插下的全部旗帜。","全部移除",func():
+			GameManager.map_markers.clear()
+			EventBus.map_markers_changed.emit()
 		)
-		canvas.draw_string(font, mp + Vector2(-18, 9), String(m.get("label", "")), HORIZONTAL_ALIGNMENT_CENTER, 36, 9, mcol)
-
-	var total_px := Vector2.ONE * gen.size * WorldGenerator.TILE_SIZE
-	var shop_tile := gen.shop_anchor + Vector2i.ONE
-	canvas.draw_circle(Vector2(shop_tile) * scale_px, 4.5, Color("#ffd54f"))
-
-	var peak := Vector2(world.mountain.trailhead)*scale_px
-	canvas.draw_colored_polygon(PackedVector2Array([peak+Vector2(-8,0),peak+Vector2(0,-14),peak+Vector2(8,0)]),Color("#b5efff"))
-	canvas.draw_string(font,peak+Vector2(-44,13),"中央云巅 · 山门",HORIZONTAL_ALIGNMENT_CENTER,88,11,Color("#dcffff"))
-	for i in world.caves.entrances.size():
-		var door := Vector2(world.caves.entrances[i])*scale_px
-		canvas.draw_circle(door,6,Color("#22172e"))
-		canvas.draw_arc(door,5,PI,TAU,10,Color("#ebbbff"),2)
-		canvas.draw_string(font,door+Vector2(-34,15),world.caves.Layout.NAMES[i],HORIZONTAL_ALIGNMENT_CENTER,68,10,Color("#fff0bf"))
-	if GameManager.player_node != null:
-		var h_uv: Vector2 = GameManager.player_node.respawn_position / total_px
-		var p_uv: Vector2 = (world.mountain.return_pos if world.mountain.active else world.caves.return_pos if world.caves.active else world.outdoor_return_pos if world.in_interior else GameManager.player_node.global_position) / total_px
-		canvas.draw_circle(h_uv * canvas.size, 4.8, Color("#4dd0e1"))
-		canvas.draw_circle(p_uv * canvas.size, 5.2, Color.WHITE)
-		canvas.draw_circle(p_uv * canvas.size, 3.4, Color("#ff5252"))
-
-	canvas.draw_rect(Rect2(Vector2.ZERO, canvas.size), Color(0.58, 0.45, 0.28), false, 2.0)
+	)
 
 func _build_pause_panel() -> void:
 	var panel := PanelContainer.new()
@@ -530,8 +450,8 @@ func _build_pause_controls_tab(vbox: VBoxContainer) -> void:
 	_add_shortcut_group(left_col, "移动、采集与战斗", [
 		["WASD", "移动角色"],
 		["Shift", "疾跑冲刺"],
-		["Space (空格)", "闪避翻滚（短暂无敌）"],
-		["鼠标左键", "挥砍/挖矿/耕作/拉弓/蓄力农具"],
+		["Space (空格)", "闪避翻滚 / 钓大鱼时按节拍收线"],
+		["鼠标左键", "挥砍、耕作、蓄力、放置或拖动连铺"],
 		["右键 / E", "互动/采摘/吃喝/一键领取成品"],
 		["C", "潜行慢走（悄悄接近野生动物）"]
 	])
@@ -551,6 +471,7 @@ func _build_pause_controls_tab(vbox: VBoxContainer) -> void:
 		["Shift + 点商品", "货摊批量购买 ×5"],
 		["Shift / 右键卖物", "货摊整组出售背包物品"],
 		["Shift + 点熔炉", "熔炉一次连投最多 5 份烧炼"],
+		["中键拖动", "挪动建筑或家具，右键取消"],
 		["拖入垃圾桶", "直接销毁无用物品"]
 	])
 	var sys_entries := [
@@ -558,8 +479,9 @@ func _build_pause_controls_tab(vbox: VBoxContainer) -> void:
 		["R / 长按 R", "短按上下坐骑 / 长按选坐骑并召唤"],
 		["Shift / T", "坐骑疾驰撞击 / 铁犁驮牛翻耕3格"],
 		["V", "动物牧场管理、驮包与商队面板"],
-		["G", "打开四季作物图鉴"],
-		["K / M", "打开美食食谱 / 世界探索大地图"]
+		["G / L", "四季作物图鉴 / 山海图鉴（水产与林木）"],
+		["K / M", "美食手册 / 航海图（滚轮缩放）"],
+		["N", "漂流日志、商团委托与启航"]
 	]
 	if DevMode.enabled:
 		sys_entries.append(["F1 / ` / F6 / F7", "开发者面板 / 倍速 / 跳至次日"])

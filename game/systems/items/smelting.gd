@@ -38,13 +38,7 @@ func start(station: Dictionary, frec: Dictionary, times: int) -> bool:
 		return false
 	bag.consume_materials(ings, done)
 	station["fuel"] = maxf(0.0, fuel - fcost * done)
-	var total_mins := unit_mins + (done - 1) * maxi(8, unit_mins / 2)
-	station["job"] = {
-		"output": out_id,
-		"count": done * out_cnt,
-		"finish": TimeManager.game_minutes() + float(total_mins),
-		"minutes": total_mins
-	}
+	station["job"] = KitchenRules.job_for(out_id,done*out_cnt,KitchenRules.furnace_duration(unit_mins,done))
 	EventBus.inventory_changed.emit()
 	SfxManager.play("craft")
 	EventBus.toast_requested.emit("已投入烧炼：%s ×%d（合上面板后自动冶炼，完成后按 E 领取）" % [ItemDB.get_item_name(out_id), done * out_cnt], Color("#ffe082"))

@@ -7,13 +7,14 @@ const SPAWN := HOME + Vector2i(0, 6)
 const SHOP := HOME + Vector2i(6, 3)
 const DOCK := HOME + Vector2i(7, 8)
 const FOG_LIMIT := 4.5
-const BEACH_WIDTH := 4.0
+const BEACH_WIDTH := 7.2
 
 var noise: FastNoiseLite
 var phase: float
 var land_chunks := {}
 var fog: Image
 var forms: Dictionary
+var lakes := {}
 var approaches: Dictionary
 
 func _init(coast: FastNoiseLite, angle: float, landforms: Dictionary, paths: Dictionary, chunk_size: int) -> void:
@@ -53,6 +54,11 @@ func inland(tile: Vector2) -> float:
 func in_fog(tile: Vector2) -> bool:
 	return inland(tile) <= -FOG_LIMIT
 
+func beach_width_at(tile: Vector2) -> float:
+	# 家园门前耕地与初始果林保留草甸（y <= 355），两侧海湾及环岛海岸全面拓宽沙滩
+	var near_home := (1.0 - smoothstep(9.0, 18.0, absf(tile.x - float(HOME.x)))) * (1.0 - smoothstep(float(HOME.y) + 2.2, float(HOME.y) + 4.2, tile.y))
+	return lerpf(BEACH_WIDTH, 3.8, near_home)
+
 func _chart_coast(chunk_size: int) -> void:
 	# 每格一个灰度采样点，整张图只在进入世界时上传一次。
 	fog = Image.create(SIZE, SIZE, false, Image.FORMAT_R8)
@@ -74,6 +80,8 @@ func _basin(center: Vector2i, radii: Vector2, kind: String) -> void:
 				continue
 			if not approaches.has(p) and not forms.has(p):
 				forms[p] = kind
+			if kind == "water" and forms.get(p) == "water":
+				lakes[p] = true
 
 func _river(base: int, source: int, end: int, bridges: Array) -> void:
 	var x := base

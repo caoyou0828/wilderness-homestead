@@ -8,6 +8,8 @@ pig,家猪,stock,pigpen,800,1,potato|sweet_potato|spoiled,truffle:1,cow_dung,por
 goat,奶山羊,stock,barn,0,1,lettuce|salt_block|salt,goat_milk:2,manure,mutton:2|goat_hide:1,,0,48,0,1,0,0,0,,0,
 bunny,家兔,stock,hutch,0,0.5,lettuce|carrot,fur:3,manure,rabbit_meat:1|fur:1,,0,12,0,1,0,0,0,,0,
 silkie,彩羽鸡,stock,coop,0,1,wheat|corn,feather:1,manure,poultry:1|feather:2,,0,18,0,1,0,0,0,,0,
+quail,斑羽鹌鹑,stock,coop,210,0.5,wheat|rice|worm,quail_egg:2|feather:4,manure,poultry:1|feather:1,,0,14,0,1.3,0,0,0,,0,
+yak,雪肩牦牛,stock,barn,1650,2,corn|turnip|salt_block,milk:2|wool:4,cow_dung,beef:3|hide:2|wool:2,,0,140,0,0.85,0,0,0,,0,
 dog,猎犬,helper,kennel,500,1,raw_meat|bone|jerky|rabbit_meat,,,,,3,75,12,5,1,6,12,grassland,0.15,day
 cat,农庄狸花猫,helper,kennel,400,0.5,milk|stream_fish|rabbit_meat,,,,,2,30,0,3,0,0,10,deep_forest,0.18,day
 badger,寻矿岩獾,helper,kennel,0,1,potato|sweet_potato|worm,,,,,3,50,4,4,1,4,8,rocky_mine,0.3,day
@@ -27,3 +29,14 @@ beetle,掘矿萤甲虫,timid,,0,0,,,,glow_dust:1|copper_ore:1|carapace:1,,0,14,0
 wild_goat,崖壁野山羊,neutral,barn,0,1,lettuce|salt_block|salt,,,mutton:2|goat_hide:1|horn:1,goat,3,64,15,3.1,1.9,4,12,rocky_mine,0.47,day
 crab,拟态矿岩蟹,hostile,,0,0,,,,copper_ore:2|stone:2:0.65|rock_shell:1|crab_meat:1,,0,100,19,2.1,1.9,2,12,rocky_mine,0.54,all
 bat,深洞幽影蝠,hostile,,0,0,,,,bone_meal:1|shadow:1|bat_wing:2,,0,59,14,4,2.2,8,15,rocky_mine,0.52,night
+fox,赤狐,timid,,0,0,,,,fur:1,,0,30,0,4.8,0,6,13,deep_forest,0.28,day
+squirrel,蓬尾松鼠,timid,,0,0,,,,pine_cone:1|acorn:1:0.4,,0,12,0,4.5,0,4,9,deep_forest,0.52,day
+hedgehog,栗背刺猬,timid,,0,0,,,,worm:2|berry:1:0.5,,0,21,0,2.2,0,3,8,grassland,0.44,night
+egret,白羽鹭,timid,,0,0,,,,feather:2|river_prawn:1:0.35,,0,24,0,4.1,0,5,11,waterside,0.54,day
+otter,河湾水獭,timid,,0,0,,,,soft_pelt:1|stream_fish:1:0.45,,0,34,0,3.7,0,4,10,waterside,0.32,all
+bear,蜂蜜棕熊,neutral,,0,0,,,,soft_pelt:2|raw_meat:2|honey:1:0.55,,0,128,21,2.25,2.4,5,10,deep_forest,0.22,day
+lynx,芒草猞猁,hostile,,0,0,,,,soft_pelt:1|raw_meat:1|bone:1:0.5,,0,51,13,3.7,1.9,6,11,grassland,0.23,night
+scorpion,赤晶蝎,hostile,,0,0,,,,venom:1|carapace:1|copper_ore:1:0.35,,0,46,12,2.65,2.3,5,10,rocky_mine,0.37,night
+snapper,潮痕鳄龟,neutral,,0,0,,,,rock_shell:1|raw_meat:1,,0,82,16,1.9,2.2,4,8,beach,0.48,day
+forest_slime,林间史莱姆,neutral,,0,0,,,,bone_meal:1|slime_gel:1|slime_gel:1:0.5|raw_meat:1:0.5,,0,55,10,2.6,2.15,5,11,deep_forest,0.56,all
+rock_boar,矿区野猪,hostile,,0,0,,,,bone_meal:2|raw_meat:2|stone:1|stone:1:0.5|copper_ore:1:0.65,,0,115,18,3.3,2.45,6,12,rocky_mine,0.19,all

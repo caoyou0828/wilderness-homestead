@@ -3,12 +3,13 @@ extends Node2D
 const Art := preload("res://scenes/world/mountain_art.gd")
 const Beast := preload("res://scenes/entities/ridge_beast.gd")
 const AMBUSHES := [[75,57,39,22],[92,78,62,48,34,20],[]]
-const LENGTHS := [88,104,40]
+const Ridge := preload("res://scripts/ridge_layout.gd")
+const LENGTHS := Ridge.LENGTHS
 const OLD_LENGTHS := [50,56,31]
 const Spirit := preload("res://scenes/entities/tree_spirit.gd")
 const Animal := preload("res://scenes/entities/creature.gd")
 const Outlook := preload("res://scenes/world/outlook.gd")
-const TOP := Vector2i(22,7)
+const TOP := Ridge.TOP
 const NEST := Vector2i(18,10)
 const LEVELS := ["南麓松径","紫岚山腰","云海之巅"]
 const GATES := [Vector2i(21,8),Vector2i(23,8)]
@@ -27,11 +28,15 @@ var bottom: Vector2i
 var history := {}
 var state := {}
 var egg_day := 0
+var _vista_buff_day := 0
 var nest: Node2D
 var marker: Node2D
 var sky := Node2D.new()
+var _gate_lamps:Array[PointLight2D]=[]
+var weather := preload("res://scenes/world/mountain_weather.gd").new()
 var sea := ColorRect.new()
-var profile:=PackedVector4Array()
+var _slopes := {}
+var _route: Ridge
 var rockface:=ColorRect.new()
 var mist := ColorRect.new()
 var lookout := Outlook.new()
@@ -45,6 +50,14 @@ func _ready() -> void:
 	actors.z_as_relative=false
 	actors.y_sort_enabled=true
 	add_child(actors)
+	for direction in [-1,1]:
+		var lamp:=PointLight2D.new()
+		lamp.texture=ArtDB.get_light_texture()
+		lamp.texture_scale=1.14
+		lamp.color=Color("#ffb55f")
+		lamp.energy=0.0
+		_gate_lamps.append(lamp)
+		add_child(lamp)
 	sky.show_behind_parent=true
 	add_child(sky)
 	sky.draw.connect(func():
@@ -69,20 +82,30 @@ func _ready() -> void:
 	mat.shader=preload("res://scenes/world/cloud_sea.gdshader")
 	mist.material=mat
 	add_child(mist)
+	weather.mountain=self
+	add_child(weather)
 	add_child(lookout)
 	magic.mountain=self
 	add_child(routes)
 	routes.chosen.connect(_travel)
+
+var _sky_phase := ""
+var _lamp_time := 0.0
 
 func _process(_dt: float) -> void:
 	if is_instance_valid(marker):
 		marker.visible=not world.in_interior
 	if not active:
 		return
-	# 山道急弯处，面前的松冠渐隐，避免遮住角色和攻击预警。
+	# 山道急弯处，面前的松冠渐隐，避免遮住角色和攻击预警（仅检测视野附近松树以节省开销）。
+	var ppos := world.player.position
 	for p in trees:
 		var tree: Node2D=trees[p]
-		var offset:=tree.position-world.player.position
+		var offset:=tree.position-ppos
+		if absf(offset.x) > 440.0 or absf(offset.y) > 360.0:
+			if tree.modulate.a < 0.999:
+				tree.modulate.a = 1.0
+			continue
 		var hidden:=absf(offset.x)<37 and offset.y>=0 and offset.y<(145 if p in GATES else 106)
 		if not hidden and offset.length_squared()<420*420:
 			for beast in patrols:
@@ -94,18 +117,41 @@ func _process(_dt: float) -> void:
 					break
 		tree.modulate.a=move_toward(tree.modulate.a,0.33 if hidden else 1.0,_dt*5.0)
 	var view:=get_viewport_rect().size
-	var trans:=get_canvas_transform().affine_inverse()
+	var ctrans:=get_canvas_transform()
+	var trans:=ctrans.affine_inverse()
 	sky.transform=trans.scaled_local(view/Vector2(640,360))
 	mist.position=trans.origin
 	mist.size=view*trans.get_scale()
+	var mist_mat := mist.material as ShaderMaterial
+	if level >= 2:
+		var holes := world.forage.mist_clear_uniforms(ctrans, view)
+		mist_mat.set_shader_parameter("lantern_a", holes[0])
+		mist_mat.set_shader_parameter("lantern_b", holes[1])
+	else:
+		mist_mat.set_shader_parameter("lantern_a", Vector4.ZERO)
+		mist_mat.set_shader_parameter("lantern_b", Vector4.ZERO)
 	sea.size=mist.size
 	sea.position=mist.position
 	var night:=TimeManager.night_weight()
+	_lamp_time+=_dt
+	for i in 2:
+		var lamp:=_gate_lamps[i]
+		var sign_x:=i*2-1
+		lamp.position=world.tile_to_world_center(TOP)+(Vector2(sign_x*116,-56) if level==3 else Vector2(sign_x*56,-48))
+		lamp.energy=(.16+night*.94)*(.96+sin(_lamp_time*2.7+i)*.04)
 	sea.modulate=Color.WHITE.lerp(Color("#5d6494"),night)
 	mist.modulate=sea.modulate
-	sky.modulate=Color.WHITE.lerp(Color("#454c7a"),night)
+	if _sky_phase!=TimeManager.get_phase():
+		_sky_phase=TimeManager.get_phase()
+		sky.queue_redraw()
+	sky.modulate=Color.WHITE.lerp(Color("#c8d4fb"),night)
+	weather.advance(_dt)
 
 func setup(data: Dictionary) -> void:
+	_slopes.clear()
+	_route = null
+	paths = AStarGrid2D.new()
+	rockface.material.set_shader_parameter("slices", null)
 	history=data.get("history",{}).duplicate(true)
 	magic.restore(data)
 	if not data.has("route_version"):
@@ -137,7 +183,7 @@ func setup(data: Dictionary) -> void:
 		trailhead=p
 		break
 	var sp:=world.split_tile(trailhead.x,trailhead.y)
-	world.chunk_stream.ensure_chunk(sp[0],sp[1]).props.erase("%d,%d"%[sp[2],sp[3]])
+	world.chunk_stream.erase_prop(world.chunk_stream.ensure_chunk(sp[0],sp[1]), "%d,%d"%[sp[2],sp[3]])
 	marker=Node2D.new()
 	marker.position=world.tile_to_world_center(trailhead)
 	marker.draw.connect(Art.arch.bind(marker))
@@ -155,6 +201,8 @@ func snapshot() -> Dictionary:
 	return {"magic_rank":magic.rank,"charm":[magic.drop.x,magic.drop.y],"route_version":2,"level":level,"history":history.duplicate(true),"egg_day":egg_day,"outside":[return_pos.x,return_pos.y]}
 
 func _clear() -> void:
+	world.forage.reset()
+	weather.clear_tracks()
 	state.drops=DroppedItem.snapshot_all(actors)
 	for child in actors.get_children():
 		if child!=world.player:
@@ -162,7 +210,7 @@ func _clear() -> void:
 			child.queue_free()
 	patrols.clear()
 	trees.clear()
-	ground.clear()
+	ground = {}
 	props.clear()
 
 func reset() -> void:
@@ -229,12 +277,14 @@ func enter(next: int,pos:=Vector2.ZERO) -> void:
 		return
 	if next>highest_unlocked():
 		return
+	var start_us := Time.get_ticks_usec()
 	var descending:=level>next
 	if active:
 		_clear()
 	else:
 		return_pos=world.player.position
 		world.ranch.cancel_summon()
+		world.chunk_stream.suspend_attacks()
 		world.player.reparent(actors)
 		world.ysort_root.hide()
 		world.ysort_root.process_mode=PROCESS_MODE_DISABLED
@@ -245,8 +295,9 @@ func enter(next: int,pos:=Vector2.ZERO) -> void:
 	if not history.has(str(level)):
 		history[str(level)]={"hp":{},"spirits":[-1,-1],"drops":[],"animals":{}}
 	state=history[str(level)]
-	bottom=Vector2i(22,LENGTHS[level-1])
-	_build()
+	var source := _build()
+	_prepare_routes(true)
+	world.forage.on_mountain(self)
 	for drop in state.drops:
 		var safe:=world.safe_standing_position(Vector2(drop.pos[0],drop.pos[1]))
 		drop.pos=[safe.x,safe.y]
@@ -257,6 +308,7 @@ func enter(next: int,pos:=Vector2.ZERO) -> void:
 	queue_redraw()
 	_place(pos if pos!=Vector2.ZERO else world.tile_to_world_center(TOP+Vector2i.DOWN*2 if descending else bottom+Vector2i.UP))
 	_notice(title())
+	world.preparation.record_transition("山道", source, start_us)
 
 # 保留旧路线中的相对高度和横向偏移，两个关口、巨巢坐标不变。
 func _remap(pos: Vector2,n: int) -> Vector2:
@@ -266,74 +318,47 @@ func _remap(pos: Vector2,n: int) -> Vector2:
 	var t:=clampf((y-12)/(OLD_LENGTHS[n-1]-16.0),0,1)
 	var old_x: float=22.0+sin(t*TAU*(1 if n==3 else 2))*[8.0,-9.0,5.0][n-1]
 	var new_y: float=y+t*(LENGTHS[n-1]-OLD_LENGTHS[n-1])
-	return pos+Vector2(_center_at(new_y,n)-old_x,new_y-y)*32
+	return pos+Vector2(Ridge.center_at(new_y,n)-old_x,new_y-y)*32
 
 func center(y: float) -> float:
-	return _center_at(y,level)
+	return Ridge.center_at(y, level)
 
-func _center_at(y: float,n: int) -> float:
-	var t:=clampf((y-12)/(LENGTHS[n-1]-16.0),0,1)
-	var phase: float=t*TAU*[3.5,4.0,1.5][n-1]+0.26*sin(t*TAU*2)
-	var amp: float=[8.6,-9.3,5.5][n-1]
-	return 22.0+amp*sin(phase)*(0.92+0.13*sin(t*TAU*1.5))
-
-# 每两像素取一次山道横断面。绘制、落脚点、动物避崖都由这条曲线决定。
 func section(y: float) -> Vector4:
-	var x:=center(y)
-	var slope:=(center(y+0.25)-center(y-0.25))*2.0
-	var width:=6.5+0.52*sin(y*.47)+0.37*sin(y*.82)+0.55*absf(slope)
-	width=lerpf(8.0 if level==3 else 6.5,width,smoothstep(11,16,y))
-	width*=sqrt(maxf(0.0,1.0-pow(clampf((8.0-y)/3.8,0,1),2)))
-	width*=sqrt(maxf(0.0,1.0-pow(clampf((y-bottom.y)/2.85,0,1),2)))
-	var bias:=0.56*sin(y*.33)
-	return Vector4((x-width+bias+.5)*32,(x+width+bias+.5)*32,(x+.5)*32,slope)
+	return _route.section(y)
 
-func on_slope(pos: Vector2,margin: float) -> bool:
-	if pos.y<160+margin or pos.y>(bottom.y+3)*32-margin:
-		return false
-	for dy in [-margin,0.0,margin]:
-		var row:=profile[clampi(roundi((pos.y+dy)*.5),0,profile.size()-1)]
-		if pos.x<row.x+margin or pos.x>row.y-margin:
-			return false
-	return true
+func on_slope(pos: Vector2, margin: float) -> bool:
+	return _route != null and _route.on_slope(pos, margin)
 
-func _profile() -> void:
-	var rows:=(bottom.y+28)*16
-	var img:=Image.create(2,rows,false,Image.FORMAT_RGBAF)
-	profile.resize(rows)
-	for i in rows:
-		var line:=section(i/16.0-.5)
-		profile[i]=line
-		img.set_pixel(0,i,Color(line.x,line.y,line.z,line.w))
-		# 山脚向下展宽，沿整段坡面连接弯道内侧，避免路面悬空。
-		var left:=line.x
-		var right:=line.y
-		for k in range(maxi(80,i-310),i,4):
-			var extend:=(i-k)*0.68
-			left=minf(left,profile[k].x-extend)
-			right=maxf(right,profile[k].y+extend)
-		img.set_pixel(1,i,Color(left,right,0,1))
-	rockface.position=Vector2(-384,0)
-	rockface.size=Vector2(2240,rows*2)
-	rockface.material.set_shader_parameter("slices",ImageTexture.create_from_image(img))
-	rockface.material.set_shader_parameter("extent",rockface.size)
-	rockface.material.set_shader_parameter("level",float(level))
+func prepare_nearby(chunk: Vector2i) -> void:
+	var offset := trailhead / WorldGenerator.CHUNK_SIZE - chunk
+	_prepare_routes(absi(offset.x) <= 2 and absi(offset.y) <= 2)
 
-func _build() -> void:
-	_profile()
-	var rng:=RandomNumberGenerator.new()
-	rng.seed=hash(Vector2i(world.generator.seed_value,level))
-	for y in range(5,bottom.y+3):
-		var line:=section(y)
-		for x in range(3,42):
-			var p:=Vector2i(x,y)
-			var d:=absf(x-center(y))
-			if not on_slope(Vector2(p*32)+Vector2(16,16),10):
-				continue
-			ground[p]=d<2.2
-			var seedling:=rng.randf()<0.31
-			if level<3 and y>13 and y<bottom.y and d>3.2+absf(line.w)*.45 and seedling and not props.has(p+Vector2i.UP):
-				_tree(p,-1)
+func _prepare_routes(near_gate: bool) -> void:
+	var wanted: Array[int] = []
+	if near_gate:
+		for n in range(1, LENGTHS.size() + 1):
+			if not _slopes.has(n):
+				wanted.append(n)
+	world.preparation.request(TYPE_INT, wanted)
+
+func _build() -> String:
+	var source := "复用"
+	if not _slopes.has(level):
+		var prepared = world.preparation.take(level)
+		source = "预取" if prepared != null else "现场"
+		_slopes[level] = prepared if prepared != null else world.preparation.ridge_route(world.generator.seed_value, level)
+	_route = _slopes[level]
+	bottom = _route.bottom
+	ground = _route.ground
+	paths = _route.paths
+	rockface.position = Vector2(-384, 0)
+	rockface.size = Vector2(2240, _route.profile.size() * 2)
+	rockface.material.set_shader_parameter("slices", _route.texture())
+	rockface.material.set_shader_parameter("extent", rockface.size)
+	rockface.material.set_shader_parameter("level", float(level))
+	for p in _route.candidates:
+		if not props.has(p + Vector2i.UP):
+			_tree(p, -1)
 	if level<3:
 		for i in 2:
 			if int(state.spirits[i])<0:
@@ -346,13 +371,7 @@ func _build() -> void:
 		nest.position=world.tile_to_world_center(NEST)
 		nest.draw.connect(func(): Art.egg(nest,TimeManager.day>=egg_day))
 		actors.add_child(nest)
-	paths.region=Rect2i(0,0,46,bottom.y+5)
-	paths.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_NEVER
-	paths.update()
-	paths.fill_solid_region(paths.region,true)
-	for p in ground:
-		if walkable(p) and not props.has(p):
-			paths.set_point_solid(p,false)
+	_route.apply_obstacles(props, level == 3 or cleared(level))
 	for i in 2:
 		if int(state.spirits[i])>0:
 			_summon(i)
@@ -368,6 +387,7 @@ func _build() -> void:
 		mob.tree_exiting.connect(_save_animal.bind(mob,state,str(i)))
 
 	_spawn_beasts(TimeManager.day,false)
+	return source
 
 func _spawn_beasts(day: int,dawn: bool) -> void:
 	var rows: Array=AMBUSHES[level-1]
@@ -418,6 +438,20 @@ func cleared(n: int) -> bool:
 	var s: Array=history.get(str(n),{}).get("spirits",[-1,-1])
 	return int(s[0])==0 and int(s[1])==0
 
+func crash_tree_near(probe: Vector2, dir: Vector2) -> bool:
+	for p in trees:
+		var tree: Node2D = trees[p]
+		if not is_instance_valid(tree) or tree.position.distance_to(probe) > 25.0:
+			continue
+		var bend := (1.0 if dir.x >= 0.0 else -1.0) * 0.12
+		tree.rotation = bend
+		tree.create_tween().tween_property(tree, "rotation", 0.0, 0.28).set_trans(Tween.TRANS_SINE)
+		var elder: bool = props.has(p) and int(props[p].index) >= 0
+		world.spawn_hit_particles(tree.position - Vector2(0, 34), Color("#cd95ef") if elder else Color("#8ab863"), 12)
+		world.overlay_root.impact(tree.position - Vector2(0, 14), dir, "axe", false)
+		return true
+	return false
+
 func chop(p: Vector2i,tool: String,power: int,tier: int) -> bool:
 	if not props.has(p):
 		return false
@@ -430,21 +464,33 @@ func chop(p: Vector2i,tool: String,power: int,tier: int) -> bool:
 	var at:=world.tile_to_world_center(p)
 	world.spawn_hit_particles(at,Color("#cd95ef") if i>=0 else Color("#a6bc72"))
 	var tree: Node2D=trees[p]
-	tree.rotation=0.055
-	tree.create_tween().tween_property(tree,"rotation",0.0,0.16)
+	var direction:=1.0 if at.x>=world.player.position.x else -1.0
+	tree.rotation=direction*0.055
 	prop.hp-=power
 	state.hp[str(p)]=prop.hp
+	EventBus.floating_text_requested.emit(at-Vector2(0,37),"-%d"%power,Color("#ffcf8b"))
 	if prop.hp<=0:
 		trees.erase(p)
-		tree.queue_free()
 		props.erase(p)
 		paths.set_point_solid(p,false)
 		if i>=0:
+			tree.queue_free()
+			world.spawn_hit_particles(at-Vector2(0,45),Color("#e49fff"),18)
 			state.spirits[i]=Spirit.HEALTH[level-1]
 			_summon(i)
 			_notice("古木苏醒了！躲开脚下的缠根。")
 		else:
+			var fall:=tree.create_tween()
+			fall.tween_property(tree,"rotation",direction*1.38,0.36).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			fall.parallel().tween_property(tree,"modulate:a",0.0,0.15).set_delay(0.21)
+			fall.tween_callback(tree.queue_free)
 			world.spawn_dropped_item(at,"wood",3)
+			if randf() < 0.65:
+				world.spawn_dropped_item(at,"tree_seed",1)
+			if level == 2 and randf() < 0.25:
+				world.spawn_dropped_item(at,"cloud_herb",1)
+	else:
+		tree.create_tween().tween_property(tree,"rotation",0.0,0.16)
 	return true
 
 func new_day(day: int) -> void:
@@ -469,10 +515,15 @@ func hint() -> String:
 		return "[E] 拾取魔法护符"
 	if _near(bottom):
 		return "[E] 返回岛上" if level==1 else "[E] 下山一段   [Shift+E] 直返岛上"
+	var nearby := world.forage.hint()
+	if not nearby.is_empty() and not _near(TOP) and not (level==3 and _near(NEST)):
+		return nearby
 	if level==3:
 		if _near(NEST):
 			return "[E] 拾取巨隼蛋" if TimeManager.day>=egg_day else "巨巢将在 %d 天后迎来新蛋"%(egg_day-TimeManager.day)
-		return "[E] 远眺雾海外的群岛" if _near(TOP) else "西北侧有巨巢 · 沿路向北抵达望云台"
+		if _near(TOP):
+			return "[E] 远眺雾海外的群岛 · 领悟今日云巅澄明" if _vista_buff_day < TimeManager.day else "[E] 远眺雾海外的群岛"
+		return "西北侧有巨巢 · 沿路向北抵达望云台"
 	if magic.pending():
 		return "拾取浅紫树妖留下的魔法护符 · 小地图紫色标记"
 	if cleared(level):
@@ -520,12 +571,20 @@ func interact() -> bool:
 	elif _near(TOP):
 		if level==3:
 			lookout.open()
+			world.voyage.remember("peak")
+			if _vista_buff_day < TimeManager.day:
+				_vista_buff_day = TimeManager.day
+				GameManager.modify_stats(20.0, 15.0)
+				GameManager.apply_food_buff("speed", 120.0)
+				GameManager.apply_food_buff("hunger_save", 120.0)
+				SfxManager.play("intro_dawn", 0.03, -2.5)
+				EventBus.toast_requested.emit("凭栏远眺云海群岛 · 心旷神怡！恢复 20 生命、15 饱食，获得 120 秒疾步与耐饿保暖！", Color("#b5efff"))
 		elif cleared(level):
 			enter(level+1)
 		else:
 			_notice(hint())
 	else:
-		return false
+		return world.forage.interact()
 	return true
 
 func _notice(message: String) -> void:
@@ -547,10 +606,18 @@ func inspect(p: Vector2i) -> Dictionary:
 	return {"title":"山松" if t.index<0 else "浅紫封门古木" if level==1 else "森紫封门古木",
 		"detail":"耐久 %d / %d  ·  %s"%[t.hp,t.max_hp,"斧头" if t.index<0 else "铁斧及以上" if level==1 else "钻石神斧"],"hp_ratio":float(t.hp)/t.max_hp}
 
-func minimap(c: Control) -> void:
+func minimap_terrain(c: Control) -> void:
 	var scale_px:=c.size/Vector2(46,bottom.y+5)
+	var hillside: Color=[Color("#497964"),Color("#686186"),Color("#97bfde")][level-1]
 	for p in ground:
-		c.draw_rect(Rect2(Vector2(p)*scale_px,scale_px+Vector2.ONE),Color("#eac482") if ground[p] else Color("#497964"))
+		c.draw_rect(Rect2(Vector2(p)*scale_px,scale_px+Vector2.ONE),Color("#eac482") if ground[p] else hillside)
+
+func minimap_markers(c: Control) -> void:
+	var scale_px := c.size/Vector2(46,bottom.y+5)
+	world.forage.minimap(c,scale_px)
+	for beast in patrols:
+		if is_instance_valid(beast) and beast.hp>0 and beast.position.distance_to(world.player.position)<300.0:
+			c.draw_circle(beast.position/32*scale_px,2,Color("#ff745e"))
 	for p in [TOP,bottom]:
 		c.draw_circle((Vector2(p)+Vector2.ONE*0.5)*scale_px,4,Color("#f1aeff") if p==TOP else Color("#78ecfe"))
 	if level==3 and TimeManager.day>=egg_day:

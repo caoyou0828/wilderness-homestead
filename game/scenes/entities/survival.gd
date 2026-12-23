@@ -170,6 +170,8 @@ func take_damage(amount: float, knockback: Vector2 = Vector2.ZERO, is_env_damage
 	if DevMode.is_god_mode():
 		return false
 	if not is_env_damage and (invulnerable_left > 0.0 or _shelter_timer > 0.0):
+		if amount > 0.0 and _shelter_timer <= 0.0:
+			actor.movement.on_evade()
 		return false
 	var final_dmg := amount
 	if not is_env_damage:
@@ -180,7 +182,7 @@ func take_damage(amount: float, knockback: Vector2 = Vector2.ZERO, is_env_damage
 	hurt_flash = 0.22
 	if not is_env_damage:
 		invulnerable_left = 0.8
-		actor.on_action_impact(1.35)
+		actor.on_action_impact(1.35, knockback)
 		SfxManager.play("hurt")
 		EventBus.floating_text_requested.emit(actor.global_position + Vector2(0, -22), "-%d" % int(round(final_dmg)), Color("#ff5252"))
 		if knockback.length_squared() > 0.01:
@@ -192,6 +194,9 @@ func take_damage(amount: float, knockback: Vector2 = Vector2.ZERO, is_env_damage
 	return true
 
 func trigger_respawn() -> void:
+	if GameManager.world_node != null:
+		GameManager.world_node.ranch.web = 0.0
+		GameManager.world_node.ranch.poison = 0.0
 	if GameManager.world_node!=null and GameManager.world_node.mountain.active:
 		GameManager.world_node.mountain.leave()
 	if GameManager.world_node!=null and GameManager.world_node.caves.active:

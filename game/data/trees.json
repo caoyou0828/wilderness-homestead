@@ -1,0 +1,52 @@
+{
+  "oak": {
+    "name": "橡树", "product": "acorn", "seed": "acorn", "seasons": ["autumn","winter"],
+    "interval": 4, "amount": 2, "growth": 5, "wood": [4,5], "timber": {"hardwood": 2},
+    "habitat": "密林、草原林缘", "tip": "橡实可以直接种，也能烤食。伐木可得两份硬木。"
+  },
+  "pine": {
+    "name": "青松", "product": "pine_resin", "seed": "pine_cone", "seasons": ["spring","summer","autumn","winter"],
+    "interval": 4, "amount": 1, "growth": 4, "wood": [4,6], "timber": {"pine_resin": 1},
+    "habitat": "针叶林、松桦混交林", "tip": "树干的琥珀色树脂四季可收，可做火把。松果能种出青松。"
+  },
+  "maple": {
+    "name": "糖枫", "product": "maple_sap", "seed": "maple_key", "seasons": ["winter","spring"],
+    "interval": 3, "amount": 2, "growth": 5, "wood": [3,5], "timber": {"hardwood": 1},
+    "habitat": "枫树林、落叶混交林", "tip": "冬春接取树液，可在篝火旁熬糖或搭配坚果烤制。"
+  },
+  "birch": {
+    "name": "白桦", "product": "birch_bark", "seed": "birch_seed", "seasons": ["spring","summer","autumn"],
+    "interval": 3, "amount": 2, "growth": 4, "wood": [3,4], "timber": {"birch_bark": 2},
+    "habitat": "白桦林、松桦混交林", "tip": "取下自然卷起的树皮，可以搓绳。白色树干在林子里很显眼。"
+  },
+  "apple": {
+    "name": "苹果树", "product": "apple", "seed": "apple_seed", "seasons": ["summer","autumn"],
+    "interval": 3, "amount": 1, "growth": 4, "wood": [3,4], "timber": {},
+    "habitat": "家园东侧、野果混交林", "tip": "春日粉花，夏秋结红果。山苹果可以取种，也可入锅。"
+  },
+  "cherry": {
+    "name": "樱桃树", "product": "wild_cherry", "seed": "cherry_pit", "seasons": ["spring"],
+    "interval": 2, "amount": 2, "growth": 4, "wood": [2,4], "timber": {},
+    "habitat": "林缘、樱桃林、野果混交林", "tip": "春天花果同枝，成熟很快。双生的红果适合与桃子一起做果饮。"
+  },
+  "peach": {
+    "name": "蜜桃树", "product": "peach", "seed": "peach_pit", "seasons": ["summer"],
+    "interval": 3, "amount": 2, "growth": 4, "wood": [2,4], "timber": {},
+    "habitat": "暖地果林、草原林缘", "tip": "扇形树冠，春天开桃红色的花。夏日采下的桃子可以消暑。"
+  },
+  "pear": {
+    "name": "秋梨树", "product": "pear", "seed": "pear_seed", "seasons": ["autumn"],
+    "interval": 3, "amount": 2, "growth": 5, "wood": [3,4], "timber": {},
+    "habitat": "秋梨林、野果混交林", "tip": "春天开白花，入秋结金黄的梨。和蜂蜜一起熬制可恢复生命。"
+  },
+  "chestnut": {
+    "name": "板栗树", "product": "chestnut", "seed": "chestnut_seed", "seasons": ["autumn"],
+    "interval": 4, "amount": 3, "growth": 6, "wood": [4,5], "timber": {"hardwood": 1},
+    "habitat": "密林深处、橡栗混交林", "tip": "秋天的带刺果苞一丛能剥出三枚栗子。配糖枫树液制成糖烤栗。"
+  },
+  "mandarin": {
+    "name": "霜橘树", "product": "mandarin", "seed": "mandarin_seed", "seasons": ["autumn","winter"],
+    "interval": 4, "amount": 2, "growth": 5, "wood": [2,3], "timber": {},
+    "habitat": "暖地果林、草原林缘", "tip": "冬天树冠依然青绿。果皮可以给烤海鲜添香，果肉可直接食用。"
+  }
+}

@@ -117,19 +117,27 @@ func open_shop() -> void:
 func close_modal() -> void:
 	if not visible:
 		return
+	var refresh_yard := String(_active_struct_data.get("yard_key", ""))
+	var is_chest_struct: bool = mode == "chest" and not bool(_active_struct_data.get("mount_bag", false)) and not bool(_active_struct_data.get("feed_trough", false))
 	storage_panel.close()
 	furnace_panel.close()
 	visible = false
 	mode = "none"
 	_active_struct_data = {}
 	GameManager.ui_modal_open = false
+	if GameManager.world_node != null:
+		if not refresh_yard.is_empty():
+			var yt: Vector2i = GameManager.world_node.ranch.tile(refresh_yard)
+			GameManager.world_node.views.refresh_at(yt.x, yt.y, "structure")
+		elif is_chest_struct:
+			GameManager.world_node.refresh_interior_visuals() if GameManager.world_node.in_interior else GameManager.world_node.refresh_all_active_visuals()
 
 func refresh() -> void:
 	_refresh_pending = false
 	_view.clear_columns(mode == "cookpot", mode == "shop")
 	match mode:
 		"chest":
-			storage_panel.build(_active_struct_data.inventory, false, _active_struct_data.get("mount_bag", false))
+			storage_panel.build(_active_struct_data.inventory, false, _active_struct_data.get("mount_bag", false), _active_struct_data)
 		"shipping":
 			storage_panel.build(GameManager.shipping_bin, true)
 		"cookpot":

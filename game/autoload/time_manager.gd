@@ -11,6 +11,7 @@ const SEASONS := ["spring", "summer", "autumn", "winter"]
 var day: int = 1
 var time_of_day: float = 0.05 # 0.0 = 清晨 06:00
 var weather: String = "sunny" # "sunny" | "rainy" | "snowy"
+var prev_weather: String = "sunny"
 var paused: bool = true
 var speed_multiplier: float = 1.0
 
@@ -21,6 +22,7 @@ func reset_for_new_game() -> void:
 	day = 1
 	time_of_day = 0.05
 	weather = "sunny"
+	prev_weather = "sunny"
 	speed_multiplier = 1.0
 	_last_phase = get_phase()
 	_last_season = get_season()
@@ -32,6 +34,7 @@ func load_state(d: Dictionary) -> void:
 	day = maxi(1, int(d.get("day", 1)))
 	time_of_day = clampf(float(d.get("time_of_day", 0.05)), 0.0, 0.999)
 	weather = String(d.get("weather", "sunny"))
+	prev_weather = String(d.get("prev_weather", "sunny"))
 	speed_multiplier = 1.0
 	_last_phase = get_phase()
 	_last_season = get_season()
@@ -44,7 +47,8 @@ func serialize() -> Dictionary:
 		"day": day,
 		"days_per_season": DAYS_PER_SEASON,
 		"time_of_day": time_of_day,
-		"weather": weather
+		"weather": weather,
+		"prev_weather": prev_weather
 	}
 
 func _process(delta: float) -> void:
@@ -117,6 +121,9 @@ func is_snowing() -> bool:
 func is_wet_weather() -> bool:
 	# 春夏秋降雨、冬季融雪均视为自然湿润农田
 	return weather == "rainy" or weather == "snowy"
+
+func was_wet_yesterday() -> bool:
+	return prev_weather == "rainy" or prev_weather == "snowy"
 
 func is_night() -> bool:
 	return get_phase() == "night"
@@ -199,6 +206,7 @@ func advance_to_next_morning(slept_in_tent: bool) -> bool:
 	if season_switched:
 		_last_season = cur_season
 		EventBus.season_changed.emit(cur_season)
+	prev_weather = weather
 	weather = _roll_weather_for_season(cur_season)
 	EventBus.weather_changed.emit(weather)
 	EventBus.time_updated.emit(day, time_of_day, _last_phase)
@@ -224,6 +232,7 @@ func jump_to_day_dev(target_day: int) -> void:
 	if season_switched:
 		_last_season = cur_season
 		EventBus.season_changed.emit(cur_season)
+	prev_weather = weather
 	weather = _roll_weather_for_season(cur_season)
 	EventBus.weather_changed.emit(weather)
 	EventBus.time_updated.emit(day, time_of_day, _last_phase)

@@ -3,6 +3,8 @@ render_mode unshaded;
 uniform float altitude = 1.0;
 uniform bool vista = false;
 uniform vec4 hue : source_color = vec4(0.94,0.98,1.,1.);
+uniform vec4 lantern_a = vec4(0.0);
+uniform vec4 lantern_b = vec4(0.0);
 float hash2(vec2 p){
 	vec3 a=fract(vec3(p.xyx)*vec3(0.1031,0.1030,0.0973));
 	a+=dot(a,a.yzx+33.33);
@@ -30,5 +32,21 @@ void fragment(){
 		density=.8+density*.2;
 	}
 	vec3 shade=mix(vec3(.52,.66,.85),hue.rgb,smoothstep(.26,.66,b*.3+a*.7));
+	if(!vista){
+		if(lantern_a.w > 0.001){
+			float da = length((uv - lantern_a.xy) * vec2(1.778, 1.0));
+			float ca = 1.0 - smoothstep(lantern_a.z * 0.30, lantern_a.z, da);
+			mask *= mix(1.0, 0.08, ca * lantern_a.w);
+			float rim_a = (1.0 - smoothstep(lantern_a.z * 0.55, lantern_a.z * 1.12, da)) * ca;
+			shade = mix(shade, vec3(1.0, 0.90, 0.68), rim_a * 0.35 * lantern_a.w);
+		}
+		if(lantern_b.w > 0.001){
+			float db = length((uv - lantern_b.xy) * vec2(1.778, 1.0));
+			float cb = 1.0 - smoothstep(lantern_b.z * 0.30, lantern_b.z, db);
+			mask *= mix(1.0, 0.08, cb * lantern_b.w);
+			float rim_b = (1.0 - smoothstep(lantern_b.z * 0.55, lantern_b.z * 1.12, db)) * cb;
+			shade = mix(shade, vec3(1.0, 0.90, 0.68), rim_b * 0.35 * lantern_b.w);
+		}
+	}
 	COLOR*=vec4(shade,clamp(mask*density,0.,.95));
 }

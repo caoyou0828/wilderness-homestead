@@ -1,6 +1,83 @@
 {
   "items": [
     {
+      "id": "tide_lamp", "name": "雾铃航灯", "category": "structure", "structure_id": "tide_lamp",
+      "size": [1, 1], "blocks": true, "max_stack": 10, "sellable": false,
+      "desc": "雾铃浅礁的归航礼物。放置后照亮周围 4.5 格，无需添柴。不能取暖，用斧头可整件收回。"
+    },
+    {
+      "id": "moon_roll", "name": "月光鱿鱼卷", "category": "food", "max_stack": 20, "sellable": true, "sell_price": 44,
+      "hunger": 31, "hp": 9, "buff": "seaglow", "buff_duration": 95,
+      "sea_dish": "roll", "visual_color": "#67cfbe",
+      "desc": "卷进海带里的月光，吃下去还在发亮。恢复 31 饱食、9 生命。照亮周围 4.5 格，持续 95 秒。"
+    },
+    {
+      "id": "glass_soup", "name": "琉光鳗汤", "category": "food", "max_stack": 20, "sellable": true, "sell_price": 57,
+      "hunger": 35, "hp": 16, "buff": "seaglow", "buff_duration": 160,
+      "sea_dish": "soup", "visual_color": "#96d4f4",
+      "desc": "清汤中游着点点萤光。恢复 35 饱食、16 生命。照亮周围 4.5 格，持续 160 秒。"
+    },
+    {
+      "id": "snow_skewer", "name": "盐烤冰晶鱼", "category": "food", "max_stack": 20, "sellable": true, "sell_price": 34,
+      "hunger": 28, "hp": 9, "buff": "cool", "buff_duration": 150,
+      "sea_dish": "skewer", "visual_color": "#7fd1ef",
+      "desc": "鱼皮裹着细盐，入口清凉。恢复 28 饱食、9 生命。消暑，持续 150 秒。"
+    },
+    {
+      "id": "honey_salmon", "name": "蜜汁霞纹鲑", "category": "food", "max_stack": 20, "sellable": true, "sell_price": 74,
+      "hunger": 43, "hp": 19, "buff": "angler", "buff_duration": 160,
+      "sea_dish": "steak", "visual_color": "#ff8f65",
+      "desc": "甜香留在指尖，鱼漂一动就能察觉。恢复 43 饱食、19 生命。垂钓等待缩短三成、收竿窗口延长 0.8 秒，持续 160 秒。"
+    },
+    {
+      "id": "tuna_pocket", "name": "金带鲔饭团", "category": "food", "max_stack": 20, "sellable": true, "sell_price": 88,
+      "hunger": 56, "hp": 14, "buff": "hunger_save", "buff_duration": 155,
+      "sea_dish": "roll", "visual_color": "#ffbf5f",
+      "desc": "厚切鲔鱼藏在热饭里，适合带上远航。恢复 56 饱食、14 生命。耐饿保暖，持续 155 秒。"
+    },
+    {
+      "id": "ginger_mitten", "name": "姜香河蟹", "category": "food", "max_stack": 20, "sellable": true, "sell_price": 75,
+      "hunger": 42, "hp": 16, "buff": "warm", "buff_duration": 175,
+      "sea_dish": "soup", "visual_color": "#f58354",
+      "desc": "蟹肉带着姜汁的辛香。恢复 42 饱食、16 生命。暖身，持续 175 秒。"
+    },
+    {
+      "id": "pond_pot", "name": "田螺泥鳅煲", "category": "food", "max_stack": 20, "sellable": true, "sell_price": 23,
+      "hunger": 25, "hp": 6, "buff": "angler", "buff_duration": 70,
+      "sea_dish": "soup", "visual_color": "#b6c67e",
+      "desc": "池塘边就能凑齐的小煲。恢复 25 饱食、6 生命。垂钓等待缩短三成、收竿窗口延长 0.8 秒，持续 70 秒。"
+    },
+    {
+      "id": "rain_broth", "name": "雨塘双鲜汤", "category": "food", "max_stack": 20, "sellable": true, "sell_price": 45,
+      "hunger": 34, "hp": 11, "buff": "angler", "buff_duration": 110,
+      "sea_dish": "soup", "visual_color": "#8bbada",
+      "desc": "落雨的河湾最适合煮这锅汤。恢复 34 饱食、11 生命。垂钓等待缩短三成、收竿窗口延长 0.8 秒，持续 110 秒。"
+    },
+    {
+      "id": "prawn_roll", "name": "虾仁鲽鱼卷", "category": "food", "max_stack": 20, "sellable": true, "sell_price": 42,
+      "hunger": 31, "hp": 9, "buff": "speed", "buff_duration": 110,
+      "sea_dish": "roll", "visual_color": "#ff956a",
+      "desc": "鲜虾藏在薄切的鲽鱼片里。恢复 31 饱食、9 生命。移速提升，持续 110 秒。"
+    },
+    {
+      "id": "octo_skewer", "name": "鲭鱼章鱼串", "category": "food", "max_stack": 20, "sellable": true, "sell_price": 53,
+      "hunger": 36, "hp": 14, "buff": "feast", "buff_duration": 80,
+      "sea_dish": "skewer", "visual_color": "#dc7e98",
+      "desc": "焦香的鱼肉与脆弹的章鱼足交替穿成串。恢复 36 饱食、14 生命。攻击和移速提升，持续 80 秒。"
+    },
+    {
+      "id": "urchin_bream", "name": "海胆鲷鱼盅", "category": "food", "max_stack": 20, "sellable": true, "sell_price": 69,
+      "hunger": 46, "hp": 21, "buff": "feast", "buff_duration": 125,
+      "sea_dish": "steak", "visual_color": "#e8ac43",
+      "desc": "细嫩海胆铺在珊瑚真鲷上。恢复 46 饱食、21 生命。攻击和移速提升，持续 125 秒。"
+    },
+    {
+      "id": "eel_shrimp", "name": "双水夜行煲", "category": "food", "max_stack": 20, "sellable": true, "sell_price": 63,
+      "hunger": 40, "hp": 19, "buff": "seaglow", "buff_duration": 180,
+      "sea_dish": "soup", "visual_color": "#aa8deb",
+      "desc": "地上的鳗与地下的虾在锅里相遇。恢复 40 饱食、19 生命。照亮周围 4.5 格，持续 180 秒。"
+    },
+    {
       "id": "fishing_rod",
       "name": "木鱼竿",
       "category": "tool",
@@ -8,7 +85,151 @@
       "max_stack": 1,
       "durability": 45,
       "sellable": false,
-      "desc": "左键向 5 格内的水面抛竿。鱼漂下沉、出现叹号时再次左键收线，移动可取消。"
+      "desc": "朝 5 格内水面左键抛竿，见叹号再点收线。Shift + 左键可消耗一份香草鱼饵，缩短等待并吸引珍稀鱼。"
+    },
+    {
+      "id": "cast_net", "name": "坠石撒网", "category": "tool", "tool_type": "cast_net",
+      "max_stack": 1, "durability": 28, "sellable": false,
+      "desc": "左键向 4 格内成群的鱼影撒网，自动收回 2～4 份渔获。鱼群次日回来。"
+    },
+    {
+      "id": "crab_pot", "name": "浮标蟹笼", "category": "structure", "structure_id": "crab_pot",
+      "max_stack": 20, "size": [1,1], "blocks": false, "sellable": true, "sell_price": 16,
+      "desc": "左键放在紧邻陆地、木桥或栈桥的水格。手持鱼饵、蚯蚓、溪鱼、花蛤或海带按 E 投饵，等 4～6 个游戏小时（常速 60～90 秒）收笼。Shift + E 收回空笼。"
+    },
+    {
+      "id": "fish_bait", "name": "香草鱼饵", "category": "material", "max_stack": 60, "sellable": true, "sell_price": 2,
+      "desc": "用浆果和干草揉成。可喂蟹笼，或持鱼竿按 Shift + 左键挂饵抛竿。抛竿时就会消耗。"
+    },
+    {
+      "id": "crucian", "name": "银背鲫", "category": "material", "max_stack": 30, "sellable": true, "sell_price": 10,
+      "can_cookpot": true, "cook_tags": {"meat": 1}, "source": "池塘、内陆湖垂钓或撒网",
+      "desc": "春天清晨常在池塘和湖边的水草间觅食。可做葱香鲫鱼汤。"
+    },
+    {
+      "id": "reed_carp", "name": "芦花鲤", "category": "material", "max_stack": 30, "sellable": true, "sell_price": 14,
+      "can_cookpot": true, "cook_tags": {"meat": 1}, "source": "河湖、池塘垂钓",
+      "desc": "鳞片像金色芦花，夏日白天活跃，湖里尤其多。"
+    },
+    {
+      "id": "brook_trout", "name": "斑点溪鳟", "category": "material", "max_stack": 30, "sellable": true, "sell_price": 15,
+      "can_cookpot": true, "cook_tags": {"meat": 1}, "source": "河道或瀑下急潭",
+      "desc": "喜欢清冽的活水，清晨或雨天去瀑布下寻找。可在篝火旁熏制。"
+    },
+    {
+      "id": "fall_salmon", "name": "霞纹鲑", "category": "material", "max_stack": 30, "sellable": true, "sell_price": 28,
+      "can_cookpot": true, "cook_tags": {"meat": 1}, "source": "瀑下急潭、内陆湖垂钓",
+      "desc": "逆流而上的橘红大鱼。秋雨中在瀑下用香草鱼饵更容易钓到。"
+    },
+    {
+      "id": "ice_smelt", "name": "冰晶公鱼", "category": "material", "max_stack": 30, "sellable": true, "sell_price": 24,
+      "can_cookpot": true, "cook_tags": {"meat": 1}, "source": "冬季河湖垂钓或撒网",
+      "desc": "只在冬季的河湖和瀑下现身，雪天更常见。"
+    },
+    {
+      "id": "rain_catfish", "name": "雨须鲶", "category": "material", "max_stack": 30, "sellable": true, "sell_price": 19,
+      "can_cookpot": true, "cook_tags": {"meat": 1}, "source": "淡水垂钓",
+      "desc": "长须能感觉到水面涟漪，雨天和黄昏以后容易上钩。"
+    },
+    {
+      "id": "river_eel", "name": "青花鳗", "category": "material", "max_stack": 30, "sellable": true, "sell_price": 27,
+      "can_cookpot": true, "cook_tags": {"meat": 1}, "source": "黄昏和夜间河湖垂钓或下笼",
+      "desc": "暮色降临后才钻出石缝。河湖中可钓，瀑下也能用蚯蚓下笼。"
+    },
+    {
+      "id": "pond_loach", "name": "花尾泥鳅", "category": "material", "max_stack": 30, "sellable": true, "sell_price": 8,
+      "can_cookpot": true, "cook_tags": {"meat": 1}, "source": "池塘垂钓、河道撒网或下笼",
+      "desc": "常躲在河塘底泥中。雨后最活跃，喜欢蚯蚓。"
+    },
+    {
+      "id": "river_prawn", "name": "长臂河虾", "category": "material", "max_stack": 30, "sellable": true, "sell_price": 11,
+      "can_cookpot": true, "cook_tags": {"meat": 1}, "source": "淡水鱼群撒网或下笼",
+      "desc": "夏天常成群游过河岸。用撒网或投了蚯蚓的蟹笼捕捉。"
+    },
+    {
+      "id": "mitten_crab", "name": "绒螯河蟹", "category": "material", "max_stack": 30, "sellable": true, "sell_price": 21,
+      "can_cookpot": true, "cook_tags": {"meat": 1}, "source": "淡水蟹笼",
+      "desc": "秋季湖里的河蟹最肥美。用溪鱼下笼更容易捕到。"
+    },
+    {
+      "id": "pond_snail", "name": "田螺", "category": "material", "max_stack": 30, "sellable": true, "sell_price": 7,
+      "can_cookpot": true, "cook_tags": {"meat": 1}, "source": "池塘、湖泊撒网或下笼",
+      "desc": "在淡水水草丛间缓慢爬行，也会爬进装有海带的蟹笼。"
+    },
+    {
+      "id": "sardine", "name": "蓝线沙丁鱼", "category": "material", "max_stack": 30, "sellable": true, "sell_price": 10,
+      "can_cookpot": true, "cook_tags": {"meat": 1}, "source": "沙湾海钓或沿海撒网",
+      "desc": "清晨在沙湾聚成大片银蓝鱼群。可在篝火上烤鱼串。"
+    },
+    {
+      "id": "flatfish", "name": "沙纹鲽", "category": "material", "max_stack": 30, "sellable": true, "sell_price": 15,
+      "can_cookpot": true, "cook_tags": {"meat": 1}, "source": "海岸垂钓",
+      "desc": "扁平的身体藏在浅海沙底，低潮更爱咬钩。"
+    },
+    {
+      "id": "mackerel", "name": "青纹鲭", "category": "material", "max_stack": 30, "sellable": true, "sell_price": 16,
+      "can_cookpot": true, "cook_tags": {"meat": 1}, "source": "海湾和外礁垂钓、撒网",
+      "desc": "背上有波浪状深蓝纹路，秋日清晨常游经外礁。"
+    },
+    {
+      "id": "red_bream", "name": "珊瑚真鲷", "category": "material", "max_stack": 30, "sellable": true, "sell_price": 26,
+      "can_cookpot": true, "cook_tags": {"meat": 1}, "source": "外礁深水垂钓",
+      "desc": "粉红色礁鱼，春季涨潮时在栈桥远端挂饵抛竿更容易遇到。"
+    },
+    {
+      "id": "striped_tuna", "name": "金带鲔", "category": "material", "max_stack": 30, "sellable": true, "sell_price": 46,
+      "can_cookpot": true, "cook_tags": {"meat": 1}, "source": "涨潮时外礁深水垂钓",
+      "desc": "涨潮才会靠近外礁的洄游大鱼。夏季用香草鱼饵寻找。"
+    },
+    {
+      "id": "moon_squid", "name": "月灯鱿", "category": "material", "max_stack": 30, "sellable": true, "sell_price": 29,
+      "can_cookpot": true, "cook_tags": {"meat": 1}, "source": "黄昏和夜间海钓或外礁撒网",
+      "desc": "入暮后循光游来，在夜光水母附近挂饵抛竿试试。"
+    },
+    {
+      "id": "tiger_prawn", "name": "斑节海虾", "category": "material", "max_stack": 30, "sellable": true, "sell_price": 15,
+      "can_cookpot": true, "cook_tags": {"meat": 1}, "source": "沿海撒网或下笼",
+      "desc": "尾壳上有鲜明条纹，夏天靠岸。可撒网，或用蚯蚓作饵下笼。"
+    },
+    {
+      "id": "blue_crab", "name": "蓝花梭子蟹", "category": "material", "max_stack": 30, "sellable": true, "sell_price": 24,
+      "can_cookpot": true, "cook_tags": {"meat": 1}, "source": "海岸蟹笼",
+      "desc": "涨潮时嗅着鱼腥味靠岸。投放溪鱼更易捕到。"
+    },
+    {
+      "id": "rock_lobster", "name": "赤岩龙虾", "category": "material", "max_stack": 30, "sellable": true, "sell_price": 52,
+      "can_cookpot": true, "cook_tags": {"meat": 1}, "source": "海湾、外礁蟹笼",
+      "desc": "礁岩深处的珍馐。趁傍晚涨潮，带溪鱼到海边下笼。"
+    },
+    {
+      "id": "oyster", "name": "银壳牡蛎", "category": "material", "max_stack": 30, "sellable": true, "sell_price": 12,
+      "can_cookpot": true, "cook_tags": {"meat": 1}, "source": "近海沙湾蟹笼",
+      "desc": "沙湾浅水的贝类。海带下笼易得，可与大蒜同烤。"
+    },
+    {
+      "id": "sea_urchin", "name": "紫刺海胆", "category": "material", "max_stack": 30, "sellable": true, "sell_price": 25,
+      "can_cookpot": true, "cook_tags": {"meat": 1}, "source": "海岸蟹笼",
+      "desc": "喜欢海藻的礁栖小生物。低潮时用海带下笼。"
+    },
+    {
+      "id": "little_octopus", "name": "墨点章鱼", "category": "material", "max_stack": 30, "sellable": true, "sell_price": 23,
+      "can_cookpot": true, "cook_tags": {"meat": 1}, "source": "沿海撒网或下笼",
+      "desc": "黄昏以后活跃，会钻进放有花蛤的蟹笼。"
+    },
+    {
+      "id": "glass_eel", "name": "琉璃鳗", "category": "material", "max_stack": 30, "sellable": true, "sell_price": 34,
+      "can_cookpot": true, "cook_tags": {"meat": 1}, "source": "地下湖垂钓",
+      "desc": "通体透明，能感受到晶簇共鸣。探矿光波出现时更容易上钩。"
+    },
+    {
+      "id": "cave_shrimp", "name": "幽蓝盲虾", "category": "material", "max_stack": 30, "sellable": true, "sell_price": 20,
+      "can_cookpot": true, "cook_tags": {"meat": 1}, "source": "地下湖垂钓",
+      "desc": "用极长的触须在暗河里寻食，浅层洞湖尤其多。"
+    },
+    {
+      "id": "firefin", "name": "烬火鳍鱼", "category": "material", "max_stack": 30, "sellable": true, "sell_price": 49,
+      "can_cookpot": true, "cook_tags": {"meat": 1}, "source": "矿洞 B6～B10 地热湖垂钓",
+      "desc": "深层矿脉间的暖水鱼。敲碎回声晶簇后挂饵垂钓更易遇到。"
     },
     {
       "id": "stream_fish",
@@ -21,7 +242,105 @@
       "cook_tags": {
         "meat": 1.0
       },
-      "desc": "从水中钓到的小鱼，可放入烹饪锅或出售。"
+      "desc": "从河流、池塘或湖泊钓到的小鱼，可放入烹饪锅或出售。"
+    },
+    {
+      "id": "fan_shell", "name": "彩扇贝壳", "category": "material",
+      "max_stack": 50, "sellable": true, "sell_price": 5,
+      "desc": "海滩上泛着珠光的贝壳。配上海带做贝藻肥，也能镶进潮光戒。"
+    },
+    {
+      "id": "kelp", "name": "鲜海带", "category": "material",
+      "max_stack": 50, "sellable": true, "sell_price": 3,
+      "can_cookpot": true, "cook_tags": {"veggie": 1},
+      "desc": "潮水带来的长叶海藻。可与贝壳制肥，也可在篝火旁煮花蛤汤。"
+    },
+    {
+      "id": "surf_clam", "name": "花蛤", "category": "material",
+      "max_stack": 30, "sellable": true, "sell_price": 7,
+      "can_cookpot": true, "cook_tags": {"meat": 1},
+      "desc": "低潮时从浅滩的潮池中摸到。搭配海带，在篝火旁按 Tab 煮汤。"
+    },
+    {
+      "id": "fiddler_crab", "name": "招潮蟹", "category": "material",
+      "max_stack": 30, "sellable": true, "sell_price": 9,
+      "can_cookpot": true, "cook_tags": {"meat": 1},
+      "desc": "爱在潮池旁挥动大钳的小蟹。按住 C 慢走，靠近后按 E 捉取。可在篝火旁做青椰焗蟹。"
+    },
+    {
+      "id": "coconut", "name": "青椰", "category": "food",
+      "max_stack": 30, "sellable": true, "sell_price": 8,
+      "hunger": 12, "hp": 2, "buff": "cool", "buff_duration": 45,
+      "can_cookpot": true, "cook_tags": {"fruit": 1},
+      "desc": "海边椰树每 3 天结果。可做青椰焗蟹，直接吃恢复 12 饱食、2 生命，消暑 45 秒。"
+    },
+    {
+      "id": "sea_bass", "name": "银鳍海鲈", "category": "material",
+      "max_stack": 30, "sellable": true, "sell_price": 13,
+      "can_cookpot": true, "cook_tags": {"meat": 1}, "roast_to": "grilled_bass",
+      "desc": "近海的银鳍鱼。涨潮时对准鱼影能钓到两条，放上篝火即可烤制。"
+    },
+    {
+      "id": "crystal_fish", "name": "水晶盲鱼", "category": "material",
+      "max_stack": 30, "sellable": true, "sell_price": 27,
+      "can_cookpot": true, "cook_tags": {"meat": 1},
+      "desc": "矿洞地下湖里的透明小鱼。与洞里采到的荧光菇同煮，格外鲜甜。"
+    },
+    {
+      "id": "cloud_herb", "name": "云岚草", "category": "material",
+      "max_stack": 50, "sellable": true, "sell_price": 12,
+      "desc": "中央云巅山道旁开着紫色小花的药草。徒手调配云岚茶，或用来编结潮光戒。"
+    },
+    {
+      "id": "glowcap", "name": "荧光菇", "category": "food",
+      "max_stack": 30, "sellable": true, "sell_price": 9, "hunger": 7, "hp": 4,
+      "can_cookpot": true, "cook_tags": {"veggie": 1},
+      "desc": "矿洞岩壁下发着青光的菌簇。恢复 7 饱食、4 生命，也可煮鲜鱼汤。"
+    },
+    {
+      "id": "echo_shard", "name": "回声晶片", "category": "material",
+      "max_stack": 50, "sellable": true, "sell_price": 22,
+      "desc": "矿洞中带有青色晶簇的岩石里藏着晶片。可在工作台镶嵌潮光戒。"
+    },
+    {
+      "id": "shell_compost", "name": "贝藻肥", "category": "material",
+      "max_stack": 50, "sellable": true, "sell_price": 12, "fertility_bonus": 22,
+      "desc": "碾碎的贝壳和海带。手持对耕地左键施肥，地力 +22，最高 100。"
+    },
+    {
+      "id": "clam_broth", "name": "海带花蛤汤", "category": "food",
+      "max_stack": 20, "sellable": true, "sell_price": 23, "hunger": 30, "hp": 9,
+      "buff": "warm", "buff_duration": 90,
+      "desc": "赶海后的热汤。恢复 30 饱食、9 生命，暖身 90 秒。"
+    },
+    {
+      "id": "coconut_crab", "name": "青椰焗蟹", "category": "food",
+      "max_stack": 20, "sellable": true, "sell_price": 24, "hunger": 32, "hp": 10,
+      "buff": "cool", "buff_duration": 100,
+      "desc": "把招潮蟹和椰肉装进青椰壳，埋在炭火旁慢焗。恢复 32 饱食、10 生命，消暑 100 秒。"
+    },
+    {
+      "id": "grilled_bass", "name": "炭烤海鲈", "category": "food",
+      "max_stack": 20, "sellable": true, "sell_price": 18, "hunger": 24, "hp": 5,
+      "desc": "篝火烤脆了银色鱼皮。恢复 24 饱食、5 生命。"
+    },
+    {
+      "id": "cloud_tea", "name": "云岚茶", "category": "food",
+      "max_stack": 20, "sellable": true, "sell_price": 28, "hunger": 10, "hp": 15,
+      "buff": "speed", "buff_duration": 90,
+      "desc": "将云岚草揉出清香，冷泡成茶。恢复 10 饱食、15 生命，移速提高 15% 持续 90 秒。"
+    },
+    {
+      "id": "cavern_bisque", "name": "荧菇鲜鱼汤", "category": "food",
+      "max_stack": 20, "sellable": true, "sell_price": 44, "hunger": 42, "hp": 18,
+      "buff": "hunger_save", "buff_duration": 100,
+      "desc": "地下湖的鱼和洞菇熬成的汤。恢复 42 饱食、18 生命，节饥 100 秒。"
+    },
+    {
+      "id": "tide_ring", "name": "潮光戒", "category": "equipment", "equip_slot": "ring",
+      "max_stack": 1, "sellable": false, "defense": 1, "glow_radius": 4.5, "speed_bonus": 0.06,
+      "visual_color": "#8ffbea",
+      "desc": "贝母包裹着回声晶片，指环缠着云岚草。防御 +1，移速 +6%，照亮周围 4.5 格。"
     },
     {
       "id": "apple",
@@ -203,6 +522,198 @@
       "desc": "木弓与铁弓使用的箭矢，放在背包中即可在拉弓时自动装填。"
     },
     {
+      "id": "pine_cone", "name": "松果", "category": "seed",
+      "max_stack": 50, "sellable": true, "sell_price": 3,
+      "plant_tree": true, "tree_species": "pine",
+      "desc": "在草地或林地种出青松。生长 4 天，冬季休眠。"
+    },
+    {
+      "id": "acorn", "name": "橡实", "category": "seed",
+      "max_stack": 50, "sellable": true, "sell_price": 5,
+      "plant_tree": true, "tree_species": "oak", "roast_to": "toasted_acorn", "source": "秋冬采集橡树",
+      "desc": "在草地或林地种出橡树。生长 5 天，冬季休眠。也可在篝火上烤熟。"
+    },
+    {
+      "id": "maple_key", "name": "枫翅果", "category": "seed",
+      "max_stack": 50, "sellable": true, "sell_price": 3,
+      "plant_tree": true, "tree_species": "maple",
+      "desc": "在草地或林地种出糖枫。生长 5 天，冬季休眠。"
+    },
+    {
+      "id": "birch_seed", "name": "白桦种", "category": "seed",
+      "max_stack": 50, "sellable": true, "sell_price": 3,
+      "plant_tree": true, "tree_species": "birch",
+      "desc": "在草地或林地种出白桦。生长 4 天，冬季休眠。"
+    },
+    {
+      "id": "apple_seed", "name": "苹果籽", "category": "seed",
+      "max_stack": 50, "sellable": true, "sell_price": 3,
+      "plant_tree": true, "tree_species": "apple",
+      "desc": "在草地或林地种出苹果树。生长 4 天，冬季休眠。"
+    },
+    {
+      "id": "cherry_pit", "name": "樱桃核", "category": "seed",
+      "max_stack": 50, "sellable": true, "sell_price": 3,
+      "plant_tree": true, "tree_species": "cherry",
+      "desc": "在草地或林地种出樱桃树。生长 4 天，冬季休眠。"
+    },
+    {
+      "id": "peach_pit", "name": "蜜桃核", "category": "seed",
+      "max_stack": 50, "sellable": true, "sell_price": 3,
+      "plant_tree": true, "tree_species": "peach",
+      "desc": "在草地或林地种出蜜桃树。生长 4 天，冬季休眠。"
+    },
+    {
+      "id": "pear_seed", "name": "秋梨籽", "category": "seed",
+      "max_stack": 50, "sellable": true, "sell_price": 3,
+      "plant_tree": true, "tree_species": "pear",
+      "desc": "在草地或林地种出秋梨树。生长 5 天，冬季休眠。"
+    },
+    {
+      "id": "chestnut_seed", "name": "板栗种", "category": "seed",
+      "max_stack": 50, "sellable": true, "sell_price": 3,
+      "plant_tree": true, "tree_species": "chestnut",
+      "desc": "在草地或林地种出板栗树。生长 6 天，冬季休眠。"
+    },
+    {
+      "id": "mandarin_seed", "name": "霜橘籽", "category": "seed",
+      "max_stack": 50, "sellable": true, "sell_price": 3,
+      "plant_tree": true, "tree_species": "mandarin",
+      "desc": "在草地或林地种出霜橘树。生长 5 天，冬季休眠。"
+    },
+    {
+      "id": "pine_resin", "name": "松脂", "category": "material",
+      "max_stack": 60, "sellable": true, "sell_price": 11,
+      "fuel_value": 70, "source": "青松四季采脂",
+      "desc": "松香味的琥珀树脂，可作燃料、扎制火把或防水处理鱼竿。"
+    },
+    {
+      "id": "maple_sap", "name": "糖枫树液", "category": "material",
+      "max_stack": 60, "sellable": true, "sell_price": 7,
+      "source": "冬春采集糖枫",
+      "desc": "冰凉清甜的树液，可在篝火旁熬糖或烤栗子。"
+    },
+    {
+      "id": "birch_bark", "name": "白桦皮", "category": "material",
+      "max_stack": 60, "sellable": true, "sell_price": 4,
+      "fuel_value": 25, "source": "春夏秋采集白桦",
+      "desc": "薄而柔韧的白色外皮，可直接搓绳，也能作为引火物。"
+    },
+    {
+      "id": "hardwood", "name": "硬木", "category": "material",
+      "max_stack": 60, "sellable": true, "sell_price": 9,
+      "source": "砍伐橡树、板栗树或糖枫",
+      "desc": "紧密坚实的木料，可制作硬木海竿，或劈成普通木头。"
+    },
+    {
+      "id": "wild_cherry", "name": "野樱桃", "category": "food",
+      "max_stack": 40, "sellable": true, "sell_price": 6,
+      "hunger": 8, "hp": 3, "can_cookpot": true, "cook_tags": {"fruit": 1}, "source": "春季采摘樱桃树",
+      "desc": "鲜红成对的小樱桃，可与蜜桃调制果饮。恢复 8 饱食、3 生命。"
+    },
+    {
+      "id": "peach", "name": "蜜桃", "category": "food",
+      "max_stack": 40, "sellable": true, "sell_price": 10,
+      "hunger": 14, "hp": 3, "buff": "cool", "buff_duration": 50, "can_cookpot": true, "cook_tags": {"fruit": 1}, "source": "夏季采摘蜜桃树",
+      "desc": "软甜的桃子，直接吃可消暑 50 秒。恢复 14 饱食、3 生命。"
+    },
+    {
+      "id": "pear", "name": "秋梨", "category": "food",
+      "max_stack": 40, "sellable": true, "sell_price": 9,
+      "hunger": 12, "hp": 4, "can_cookpot": true, "cook_tags": {"fruit": 1}, "source": "秋季采摘秋梨树",
+      "desc": "清脆的金黄果肉，可以搭配蜂蜜煮梨汤。恢复 12 饱食、4 生命。"
+    },
+    {
+      "id": "chestnut", "name": "山板栗", "category": "food",
+      "max_stack": 40, "sellable": true, "sell_price": 7,
+      "hunger": 9, "hp": 2, "can_cookpot": true, "cook_tags": {"fruit": 1}, "source": "秋季采摘板栗树",
+      "desc": "坚果仁香甜绵密，可和糖枫树液一同烤制。恢复 9 饱食、2 生命。"
+    },
+    {
+      "id": "mandarin", "name": "霜橘", "category": "food",
+      "max_stack": 40, "sellable": true, "sell_price": 9,
+      "hunger": 10, "hp": 4, "can_cookpot": true, "cook_tags": {"fruit": 1}, "source": "秋冬采摘霜橘树",
+      "desc": "冬季的橙色鲜果，既可直接吃，也能给虾蟹提味。恢复 10 饱食、4 生命。"
+    },
+    {
+      "id": "hardwood_rod", "name": "硬木海竿", "category": "tool",
+      "max_stack": 1, "sellable": false,
+      "tool_type": "fishing_rod", "visual_base": "fishing_rod", "durability": 100, "cast_tiles": 7, "bite_bonus": 0.6,
+      "desc": "工作台制作。可抛至 7 格内的清澈水面，收线时机延长 0.6 秒。Shift + 左键可挂饵。"
+    },
+    {
+      "id": "toasted_acorn", "name": "烤橡实", "category": "food",
+      "max_stack": 20, "sellable": true, "sell_price": 8,
+      "hunger": 12, "hp": 2,
+      "desc": "带着焦香的坚果。恢复 12 饱食、2 生命。"
+    },
+    {
+      "id": "maple_chestnut", "name": "枫糖烤栗", "category": "food",
+      "max_stack": 20, "sellable": true, "sell_price": 36,
+      "hunger": 34, "hp": 10, "buff": "warm", "buff_duration": 90,
+      "desc": "糖浆在栗壳上结成琥珀薄脆。恢复 34 饱食、10 生命，保暖 90 秒。"
+    },
+    {
+      "id": "cherry_peach", "name": "樱桃蜜桃饮", "category": "food",
+      "max_stack": 20, "sellable": true, "sell_price": 26,
+      "hunger": 23, "hp": 7, "buff": "cool", "buff_duration": 100,
+      "desc": "挤碎果肉拌匀，酸甜解暑。恢复 23 饱食、7 生命，消暑 100 秒。"
+    },
+    {
+      "id": "honey_pear", "name": "蜂蜜炖梨", "category": "food",
+      "max_stack": 20, "sellable": true, "sell_price": 36,
+      "hunger": 20, "hp": 27, "buff": "warm", "buff_duration": 80,
+      "desc": "文火煨软的梨肉吸饱了蜂蜜。恢复 20 饱食、27 生命，保暖 80 秒。"
+    },
+    {
+      "id": "carp_broth", "name": "葱香鲫鱼汤", "category": "food",
+      "max_stack": 20, "sellable": true, "sell_price": 24,
+      "hunger": 28, "hp": 10, "buff": "warm", "buff_duration": 65,
+      "desc": "煎香银背鲫和洋葱，再加水煮成浓汤。恢复 28 饱食、10 生命，保暖 65 秒。"
+    },
+    {
+      "id": "trout_smoke", "name": "烟熏溪鳟", "category": "food",
+      "max_stack": 20, "sellable": true, "sell_price": 29,
+      "hunger": 31, "hp": 9, "buff": "hunger_save", "buff_duration": 85,
+      "desc": "用木火慢熏，适合带上山。恢复 31 饱食、9 生命，节饥 85 秒。"
+    },
+    {
+      "id": "sardine_skewer", "name": "沙丁鱼串", "category": "food",
+      "max_stack": 20, "sellable": true, "sell_price": 25,
+      "hunger": 30, "hp": 7,
+      "desc": "烤得边缘酥脆的鱼串。恢复 30 饱食、7 生命。"
+    },
+    {
+      "id": "prawn_rice", "name": "河虾焖饭", "category": "food",
+      "max_stack": 20, "sellable": true, "sell_price": 38,
+      "hunger": 44, "hp": 12, "buff": "hunger_save", "buff_duration": 100,
+      "desc": "让河虾的鲜汁渗入米饭。恢复 44 饱食、12 生命，节饥 100 秒。"
+    },
+    {
+      "id": "citrus_crab", "name": "霜橘焗梭蟹", "category": "food",
+      "max_stack": 20, "sellable": true, "sell_price": 43,
+      "hunger": 38, "hp": 16, "buff": "speed", "buff_duration": 100,
+      "desc": "用橘皮给蟹肉添一缕清香。恢复 38 饱食、16 生命，加速 100 秒。"
+    },
+    {
+      "id": "garlic_oyster", "name": "蒜香烤牡蛎", "category": "food",
+      "max_stack": 20, "sellable": true, "sell_price": 33,
+      "hunger": 32, "hp": 11,
+      "desc": "蒜末在银色贝壳里滋滋作响。恢复 32 饱食、11 生命。"
+    },
+    {
+      "id": "lobster_feast", "name": "黄油龙虾盅", "category": "food",
+      "max_stack": 20, "sellable": true, "sell_price": 84,
+      "hunger": 60, "hp": 28, "buff": "feast", "buff_duration": 125,
+      "desc": "铜红虾壳里浇满金黄蒜香黄油。恢复 60 饱食、28 生命，攻击与移速提升 125 秒。"
+    },
+    {
+      "id": "ember_stew", "name": "烬鳍菌菇煲", "category": "food",
+      "max_stack": 20, "sellable": true, "sell_price": 77,
+      "hunger": 52, "hp": 24, "buff": "feast", "buff_duration": 115,
+      "desc": "洞底暖鱼和发光的菌盖一同煨熟。恢复 52 饱食、24 生命，攻击与移速提升 115 秒。"
+    },
+    {
       "id": "tree_seed",
       "name": "树种",
       "category": "seed",
@@ -210,7 +721,7 @@
       "sellable": true,
       "sell_price": 1,
       "plant_tree": true,
-      "desc": "左键种在草地或林地上，经过 4 天长成大树。"
+      "desc": "随当地林木种类生长。左键种在草地或林地上，生长 4 天，冬季休眠。"
     },
     {
       "id": "trellis",
@@ -1261,7 +1772,7 @@
       "max_stack": 30,
       "sellable": true,
       "sell_price": 137,
-      "desc": "可出售。盛开时留在田间，能给周围的瓜果、豆荚等增产。"
+      "desc": "云海之巅也有野生雪莲，每 5 天再生。田间种植的雪莲盛开时能给周围的瓜果、豆荚增产。"
     },
     {
       "id": "lavender_seed",
@@ -2455,7 +2966,22 @@
       "max_stack": 50,
       "sellable": false,
       "sell_price": 0,
-      "desc": "【不可出售】阻挡野怪。靠近按 E 可切换为可通行的木门状态。"
+      "desc": "【不可出售】与相邻栅栏自动拼接阻挡野怪（Shift+E 可临时开口，日常通行推荐使用木栅栏门）。"
+    },
+    {
+      "id": "wood_gate",
+      "name": "木栅栏门",
+      "category": "structure",
+      "structure_id": "wood_gate",
+      "size": [
+        1,
+        1
+      ],
+      "blocks": true,
+      "max_stack": 20,
+      "sellable": false,
+      "sell_price": 0,
+      "desc": "【不可出售】与木栅栏自动衔接的专属木门，靠近按 E 轻松开关通行。"
     },
     {
       "id": "wood_floor",

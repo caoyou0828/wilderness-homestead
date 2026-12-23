@@ -27,17 +27,15 @@ func setup() -> void:
 	world.player._camera.force_update_scroll()
 	farm = world.ranch
 	ui = game.pasture
-	for x in range(89,104):
-		for y in range(92,101):
-			var sp = world._split_tile(x,y)
-			var ch = world._ensure_chunk(sp[0],sp[1])
-			if ch.props.erase("%d,%d"%[sp[2],sp[3]]):
-				world._remove_view(Vector2i(x,y),"prop")
+	clear_test_props(84,84,125,115)
+	for x in range(84,126):
+		for y in range(84,116):
 			world.set_outdoor_tile_type(x,y,"grass")
-	for x in range(90,93):
-		for y in range(95,98):
+	for x in range(85,88):
+		for y in range(95,99):
 			world.set_outdoor_tile_type(x,y,"water")
-	for row in [["coop",93,95],["barn",96,93],["kennel",99,94],["stable",101,96],["pigpen",93,99],["hutch",98,99]]:
+	# 大型露天畜舍布局（避开出生点 96,96 与商店 102..103,92..93）
+	for row in [["coop",88,95],["barn",90,84],["kennel",101,84],["stable",106,92],["pigpen",88,102],["hutch",98,102]]:
 		check(world.place_structure(row[1],row[2],row[0]),"build "+row[0])
 		farm.yards["%d,%d"%[row[1],row[2]]].auto = false
 
@@ -62,11 +60,28 @@ func next_day(n:=1) -> void:
 		tm.day += 1
 		world.on_new_day(tm.day,false,tm.get_season())
 
+func draw_grazing_poses() -> void:
+	# 固定采样整段吃草动作，覆盖原先马颈轮廓交叉的姿态。
+	var painter = load("res://scenes/entities/mount_painter.gd")
+	var strip := Node2D.new()
+	strip.position = Vector2(-2000,-2000)
+	strip.draw.connect(func():
+		for i in 32:
+			strip.draw_set_transform(Vector2((i%8)*80,(i/8)*80))
+			painter._draw_quadruped_side(strip,"horse",i*TAU/32.0,false,false,"",Color.WHITE,false,true)
+	)
+	root.add_child(strip)
+	await settle()
+	strip.queue_free()
+
 func run() -> void:
 	setup()
 	await settle()
+	await draw_grazing_poses()
 	var art = root.get_node("ArtDB")
-	check(db.animals.size()==28,"species count")
+	check(db.animals.size()==41,"species count")
+	check(db.animals.has("fox") and db.animals.fox.category == "timid" and db.animals.fox.zone == "deep_forest", "red fox is a shy forest animal")
+	check(art.animals.has("fox2") and art.animals.has("fox3"), "fox forage and sleep art")
 	for id in db.animals:
 		var c: Dictionary = db.animals[id]
 		check(art.animals.has(id+"0") and art.animals.has(id+"1"),"art "+id)
@@ -92,18 +107,19 @@ func run() -> void:
 	key(KEY_ESCAPE)
 	for id in ["duck","goose","cow","sheep","pig","dog","cat","horse"]:
 		check(farm.buy(id),"buy "+id)
-	check(not world.dismantle_structure(93,95),"occupied building protected")
+	check(not world.dismantle_structure(88,95),"occupied building protected")
 	gm.add_item("wheat",2)
 	check(farm.feed(farm.herd.a1,"wheat"),"feed favorite")
 	check(not farm.feed(farm.herd.a1,"wheat") and gm.count_item("wheat")==1,"no double feed")
 	next_day(4)
 	check(farm.herd.a1.clock==4,"four days")
-	farm.collect("93,95")
-	farm.collect("96,93")
+	farm.collect("88,95")
+	farm.collect("90,84")
 	check(gm.count_item("egg")==4 and gm.count_item("duck_egg")==2 and gm.count_item("goose_egg")==1,"egg cycles")
 	check(gm.count_item("cow_dung")==8 and gm.count_item("milk")==4,"cow cycles")
 	check(gm.count_item("manure")>=12,"consolidated manure output")
 	check(gm.count_item("duck_down")==1 and gm.count_item("goose_down")==1,"down cycles")
+	clear_test_props(97,96,97,96)
 	world.till_tile(97,96)
 	check(world.fertilize(97,96,"wet_dung") and world.get_fertility(97,96)==62 and world.get_tile_type(97,96)=="tilled_wet","wet manure")
 	game.hud._toast_box.hide()
@@ -112,23 +128,25 @@ func run() -> void:
 	farm._process(0.4)
 	await settle()
 	await snap("pasture")
-	world.player._interact_with_structure(Vector2i(96,93),{"id":"barn"})
+	world.player.global_position = farm.pos("90,84")
+	world.player._interact_with_structure(Vector2i(90,84),{"id":"barn"})
 	await hit("graze")
-	check(not farm.yards["96,93"].pasture,"barn toggle")
+	check(not farm.yards["90,84"].pasture,"barn toggle")
 	key(KEY_ESCAPE)
 	next_day()
 	check(farm.herd.a4.clock==4,"missed feed pauses")
-	check(world.place_structure(95,95,"silo") and world.place_structure(96,95,"trough") and world.place_structure(98,95,"collector"),"automation")
+	clear_test_props(96,92,99,95)
+	check(world.place_structure(96,92,"silo") and world.place_structure(98,92,"trough") and world.place_structure(98,94,"collector"),"automation")
 	gm.add_item("fiber",30)
-	farm.deposit("95,95",30)
+	farm.deposit("96,92",30)
 	next_day()
-	check(farm.herd.a4.clock==5 and farm.yards["95,95"].feed==27,"automated feed")
-	check(farm.yards["98,95"].goods.size()>0,"automated output")
-	farm.requested.emit("home","98,95")
+	check(farm.herd.a4.clock==5 and farm.yards["96,92"].feed==27,"automated feed")
+	check(farm.yards["98,94"].goods.size()>0,"automated output")
+	farm.requested.emit("home","98,94")
 	await snap("collector")
 	key(KEY_ESCAPE)
 	gm.add_item("owl_egg")
-	check(farm.hatch("99,94","owl_egg"),"owl hatch starts")
+	check(farm.hatch("101,84","owl_egg"),"owl hatch starts")
 	var owl = farm.herd.a10
 	next_day(3)
 	check(owl.state=="DOMESTICATED","owl hatch complete")
@@ -153,7 +171,7 @@ func run() -> void:
 	farm.stop_ride()
 	check(farm.riding=="" and horse.mode=="stay","stop_ride parks mount")
 	gm.add_item("falcon_egg")
-	check(farm.hatch("101,96","falcon_egg"),"falcon egg")
+	check(farm.hatch("106,92","falcon_egg"),"falcon egg")
 	next_day(4)
 	var falcon = farm.herd.a11
 	check(falcon.age==0 and falcon.state=="DOMESTICATED","juvenile")
@@ -166,9 +184,10 @@ func run() -> void:
 	gm.add_item("falcon_saddle")
 	farm.equip(falcon,"falcon_saddle")
 	check(farm.mount(falcon.uid) and farm.flying,"falcon flight")
-	world.player.global_position = farm.pos("91,96")
+	world.player.global_position = world.tile_to_world_center(Vector2i(86,96))
 	check(not farm.mount(falcon.uid) and farm.flying,"reject lake landing")
-	world.player.global_position = farm.pos("96,96")
+	clear_test_props(97,98,97,98)
+	world.player.global_position = world.tile_to_world_center(Vector2i(97,98))
 	check(farm.mount(falcon.uid) and not farm.flying,"safe landing")
 	var before: Dictionary = JSON.parse_string(JSON.stringify(farm.snapshot()))
 	var data = JSON.parse_string(JSON.stringify({"world":world.serialize_world_deltas(),"time":tm.serialize(),"player":gm.serialize_player()}))
@@ -192,7 +211,7 @@ func run() -> void:
 	next_day(1)
 	check(farm.herd.a12.progress==1 and farm.herd.a12.state=="TAMING","taming day 1")
 	# Without manual feeding, sunny pasture must NOT advance taming for free
-	farm.yards["96,93"].pasture = true
+	farm.yards["90,84"].pasture = true
 	next_day(1)
 	check(farm.herd.a12.progress==1,"missed taming feed pauses even on sunny pasture")
 	# Feeding preferred food completes taming over remaining 2 days
@@ -201,22 +220,24 @@ func run() -> void:
 		next_day(1)
 	check(farm.herd.has("a12") and farm.herd.a12.id=="goat","goat domesticated")
 	# Test multi-silo fallback (nearest silo empty, second silo within 10 tiles has feed)
-	check(world.place_structure(94,95,"silo"),"second silo")
-	farm.yards["95,95"].feed = 0.0
-	farm.yards["94,95"].feed = 20.0
-	farm.yards["96,93"].pasture = false
+	clear_test_props(99,96,100,97)
+	check(world.place_structure(99,96,"silo"),"second silo: "+world.placement_error(99,96,"silo"))
+	farm.yards["96,92"].feed = 0.0
+	farm.yards["99,96"].feed = 20.0
+	farm.yards["90,84"].pasture = false
 	var cow_clock_before: int = farm.herd.a4.clock
 	next_day(1)
-	check(farm.herd.a4.clock==cow_clock_before+1 and farm.yards["94,95"].feed<20.0,"multi-silo fallback")
+	check(farm.herd.a4.clock==cow_clock_before+1 and farm.yards["99,96"].feed<20.0,"multi-silo fallback")
 	# Test relocate & dismiss (with mount gear refund) and dismantle after emptying
 	horse = farm.herd.a9
 	falcon = farm.herd.a11
-	check(world.place_structure(101,94,"stable"),"second stable")
-	check(farm.relocate(horse.uid,"101,94") and horse.home=="101,94","relocate mount")
+	clear_test_props(106,101,115,107)
+	check(world.place_structure(106,101,"stable"),"second stable: "+world.placement_error(106,101,"stable"))
+	check(farm.relocate(horse.uid,"106,101") and horse.home=="106,101","relocate mount")
 	check(farm.dismiss(horse.uid) and not farm.herd.has(horse.uid),"dismiss mount")
-	check(farm.yards["101,94"].goods.any(func(s): return s.id=="horse_saddle"),"dismiss refunds saddle")
-	farm.collect("101,94")
-	check(world.dismantle_structure(101,94),"dismantle emptied stable")
+	check(farm.yards["106,101"].goods.any(func(s): return s.id=="horse_saddle"),"dismiss refunds saddle")
+	farm.collect("106,101")
+	check(world.dismantle_structure(106,101),"dismantle emptied stable")
 	# Test mount injury cannot be bypassed by food, heals with bandage or 3 days rest
 	farm.injure(falcon,100)
 	check(falcon.injury==3,"mount injury 3 days")

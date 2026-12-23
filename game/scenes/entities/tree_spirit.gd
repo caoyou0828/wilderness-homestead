@@ -1,6 +1,7 @@
 extends Node2D
 const HEALTH := [180,360]
 const OUTLINE := Color("#1c0d26")
+const DEATH_DUR := 0.38
 var mount
 var index: int
 var hp: int
@@ -19,6 +20,10 @@ var _move_blend := 0.0
 var _facing_x := 1.0
 var _squash := 0.0
 var _squash_vel := 0.0
+var _kb_vel := Vector2.ZERO
+var _jitter := 0.0
+var _dying := 0.0
+var _hit_dir := Vector2.RIGHT
 var target: Vector2
 var next: Vector2
 var route_timer := 0.0
@@ -36,21 +41,31 @@ static func _ease_in_out_cubic(t: float) -> float:
 
 func _ready() -> void:
 	add_to_group("creatures")
+	add_to_group("expedition_creatures")
 	max_hp=HEALTH[mount.level-1]
 	hp=int(mount.state.spirits[index])
 	display_name="浅紫树妖" if mount.level==1 else "森紫树妖"
 	tint=Color("#dbabff") if mount.level==1 else Color("#9e4ad1")
 	next=position
 
-func take_damage(amount: int,_direction: Vector2,_tool: String="") -> void:
+func take_damage(amount: int, direction: Vector2, tool: String = "") -> void:
 	if hp<=0:
 		return
 	hp=maxi(0,hp-amount)
 	mount.state.spirits[index]=hp
 	flash=0.14
+	_jitter=0.14
 	_squash_vel = clampf(_squash_vel - 2.3, -4.5, 4.5)
+	if direction.length_squared() > 0.001:
+		_hit_dir = direction.normalized()
+		_kb_vel = _hit_dir * (96.0 if tool in ["arrow_power", "spear"] else 74.0)
+	SfxManager.play_hit(tool)
 	EventBus.floating_text_requested.emit(position-Vector2(0,50),"-%d"%amount,Color("#ffcb97"))
 	if hp==0:
+		remove_from_group("creatures")
+		windup = 0.0
+		_dying = DEATH_DUR
+		SfxManager.play("enemy_shatter", 0.06, -1.0)
 		mount.world.spawn_hit_particles(position,tint,22)
 		mount.world.spawn_dropped_item(position,"wood",5)
 		if mount.cleared(mount.level):
@@ -59,13 +74,37 @@ func take_damage(amount: int,_direction: Vector2,_tool: String="") -> void:
 					mount.paths.set_point_solid(p,false)
 			mount.queue_redraw()
 			mount.magic.reward(position)
-		hide()
-		queue_free()
+	queue_redraw()
+
+func _slide_knockback(fdt: float) -> void:
+	if _kb_vel.length_squared() <= 1.0:
+		return
+	var step_v := _kb_vel * fdt
+	for d in [Vector2(step_v.x, 0.0), Vector2(0.0, step_v.y)]:
+		if mount.world.is_circle_walkable(position + d, 7.0):
+			position += d
+	_kb_vel = _kb_vel.move_toward(Vector2.ZERO, 500.0 * fdt)
 
 func _physics_process(dt: float) -> void:
-	if TimeManager.paused or GameManager.ui_modal_open or not GameManager.in_game or hp<=0:
+	if TimeManager.paused or GameManager.ui_modal_open or not GameManager.in_game:
 		return
 	var fdt := minf(dt, 0.05)
+	if _dying > 0.0:
+		_dying = maxf(0.0, _dying - dt)
+		_jitter = maxf(0.0, _jitter - fdt)
+		flash = maxf(0.0, flash - dt)
+		elapsed += dt
+		_slide_knockback(fdt)
+		modulate.a = clampf(_dying / DEATH_DUR, 0.0, 1.0)
+		queue_redraw()
+		if _dying <= 0.0:
+			hide()
+			queue_free()
+		return
+	if hp<=0:
+		return
+	_jitter = maxf(0.0, _jitter - fdt)
+	_slide_knockback(fdt)
 	var hero=mount.world.player
 	var dist:=position.distance_to(hero.position)
 	delay-=dt
@@ -197,8 +236,11 @@ func _draw() -> void:
 
 	var sx := 1.0 - _squash * 0.48
 	var sy := 1.0 + _squash * 0.56
+	var death_u := (1.0 - _dying / DEATH_DUR) if _dying > 0.0 else 0.0
+	var jit_x := sin(_jitter * 92.0) * 2.8 * (_jitter / 0.14) if _jitter > 0.0 else 0.0
+	var death_off := Vector2(jit_x + _hit_dir.x * 6.0 * death_u, death_u * death_u * 14.0)
 	var bob := -absf(walk_s) * 2.1 + sway * 1.5 - cast_u * 3.8 + rel_push * 2.2
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2(sx, sy))
+	draw_set_transform(death_off, (1.0 if _hit_dir.x >= 0.0 else -1.0) * 0.32 * death_u, Vector2(sx * (1.0 - death_u * 0.16), sy * (1.0 - death_u * 0.28)))
 
 	# 1. 多关节古树根腿（远侧先绘，含膝弯苔藓与张开抓地爪根）
 	for order: int in [0, 1]:
@@ -220,9 +262,9 @@ func _draw() -> void:
 			draw_line(foot, toe, OUTLINE, 3.6)
 			draw_line(foot, toe, lc, 1.7)
 
-	var waist := Vector2(face_s * rel_push * 2.0, -17.5 + bob)
-	var torso_tilt := sway * 0.035 + walk_s * 0.042 + face_s * (0.06 * mb - 0.14 * cast_u + 0.16 * rel_push)
-	draw_set_transform(waist, torso_tilt, Vector2(sx, sy))
+	var waist := death_off + Vector2(face_s * rel_push * 2.0, -17.5 + bob)
+	var torso_tilt := sway * 0.035 + walk_s * 0.042 + face_s * (0.06 * mb - 0.14 * cast_u + 0.16 * rel_push) + (1.0 if _hit_dir.x >= 0.0 else -1.0) * 0.38 * death_u
+	draw_set_transform(waist, torso_tilt, Vector2(sx * (1.0 - death_u * 0.18), sy * (1.0 - death_u * 0.28)))
 
 	# 2. 多股滞后波浪藤蔓披风（末端垂挂发光灵蕾）
 	for k in range(-2, 3):
@@ -357,5 +399,13 @@ func _draw() -> void:
 		draw_circle(fp, 1.2, glow)
 
 	draw_set_transform(Vector2.ZERO)
-	draw_rect(Rect2(-22,-70,44,5),Color("#241531"))
-	draw_rect(Rect2(-21,-69,42.0*hp/max_hp,3),tint)
+	if _dying > 0.0:
+		var du := 1.0 - _dying / DEATH_DUR
+		for k in range(8):
+			var ka := elapsed * 4.2 + float(k) * TAU / 8.0
+			var rad := 10.0 + du * (22.0 + float(k % 3) * 6.0)
+			var lp := Vector2(cos(ka) * rad, -22.0 - du * 28.0 + sin(ka * 1.5) * 6.0)
+			_leaf_bough(lp, (6.0 - float(k % 2) * 1.4) * (1.0 - du * 0.35), ka, tint)
+	elif hp > 0:
+		draw_rect(Rect2(-22,-70,44,5),Color("#241531"))
+		draw_rect(Rect2(-21,-69,42.0*hp/max_hp,3),tint)

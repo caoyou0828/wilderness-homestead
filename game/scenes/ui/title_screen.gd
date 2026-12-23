@@ -19,139 +19,135 @@ func _ready() -> void:
 	add_child(dialog)
 	EventBus.save_slots_changed.connect(_on_save_slots_changed)
 
+const Trim:=preload("res://assets/chart_trim.gd")
+var _cover:=VBoxContainer.new()
+var _deck:=PanelContainer.new()
+var _form:=VBoxContainer.new()
+var _file_box:=VBoxContainer.new()
+var _continue:=Button.new()
+var _new_button:=Button.new()
+var _recent:=0
+var _caption:=Label.new()
+var _recent_label:=Label.new()
+
 func _build_ui() -> void:
-	var bg := TextureRect.new()
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	bg.texture = ArtDB.meadow_background
-	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	var bg:=preload("res://scenes/ui/title_coast.gd").new()
 	add_child(bg)
-
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(center)
-
-	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(780, 568) if SaveManager.is_web() else Vector2(680, 540)
-	card.add_theme_stylebox_override("panel", UIHelper.make_panel_style(Color("#512c2afb"), Color("#ffbf62"), 5))
-	center.add_child(card)
-
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 12)
-	card.add_child(vbox)
-
-	var title := Label.new()
-	title.text = "裂 雾 群 岛 漂 流 录"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 30)
-	title.add_theme_color_override("font_color", Color("#ffe082"))
-	vbox.add_child(title)
-
-	var sub := Label.new()
-	sub.text = "奇幻海岛漂流  ·  四季农牧  ·  灯火远航"
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_font_size_override("font_size", 13)
-	sub.add_theme_color_override("font_color", Color("#a5d6a7"))
-	vbox.add_child(sub)
-
-	# 新建世界区块
-	var new_panel := PanelContainer.new()
-	new_panel.add_theme_stylebox_override("panel", UIHelper.make_panel_style(Color("#703927"), Color("#d7803b"), 6))
-	vbox.add_child(new_panel)
-
-	var new_vbox := VBoxContainer.new()
-	new_vbox.add_theme_constant_override("separation", 8)
-	new_panel.add_child(new_vbox)
-
-	var nl := Label.new()
-	nl.text = "开启新世界"
-	nl.add_theme_font_size_override("font_size", 15)
-	nl.add_theme_color_override("font_color", Color("#fff59d"))
-	new_vbox.add_child(nl)
-
-	var form_row := HBoxContainer.new()
-	form_row.add_theme_constant_override("separation", 10)
-	new_vbox.add_child(form_row)
-
-	var seed_lbl := Label.new()
-	seed_lbl.text = "地图种子："
-	form_row.add_child(seed_lbl)
-
-	_seed_input = LineEdit.new()
-	_seed_input.placeholder_text = "留空则随机生成新种子"
-	_seed_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	form_row.add_child(_seed_input)
-
-	_slot_select = OptionButton.new()
-	form_row.add_child(_slot_select)
-
-	var start_btn := Button.new()
-	start_btn.text = "开始新游戏"
-	start_btn.custom_minimum_size.x = 120
-	UIHelper.style_button(start_btn, Color(0.22, 0.42, 0.24), Color(0.28, 0.54, 0.30))
-	start_btn.pressed.connect(_on_start_new_pressed)
-	form_row.add_child(start_btn)
-
-	# 已有存档列表
-	var load_title := Label.new()
-	load_title.text = "读取本地存档（浏览器本地存储，支持 JSON 导入导出）" if SaveManager.is_web() else "读取本地存档"
-	load_title.add_theme_font_size_override("font_size", 15)
-	load_title.add_theme_color_override("font_color", Color("#fff59d"))
-	vbox.add_child(load_title)
-
-	_slots_box = VBoxContainer.new()
-	_slots_box.add_theme_constant_override("separation", 8)
-	vbox.add_child(_slots_box)
-
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_cover)
+	_cover.add_theme_constant_override("separation",10)
+	_cover.add_child(preload("res://scenes/ui/title_crest.gd").new())
+	_recent_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	_recent_label.add_theme_color_override("font_color",Color("#fff3ce"))
+	_recent_label.add_theme_color_override("font_outline_color",Color("#39243c"))
+	_recent_label.add_theme_constant_override("outline_size",5)
+	_recent_label.add_theme_font_size_override("font_size",16)
+	_cover.add_child(_recent_label)
+	var inset:=MarginContainer.new()
+	for side in ["margin_left","margin_right"]:
+		inset.add_theme_constant_override(side,42)
+	_cover.add_child(inset)
+	var actions:=VBoxContainer.new()
+	actions.add_theme_constant_override("separation",9)
+	inset.add_child(actions)
+	_menu_action(actions,_continue,"继续漂流","ship",func():
+		if _recent>0:
+			load_game_requested.emit(_recent,0)
+	,true)
+	_menu_action(actions,_new_button,"开始新游戏","sun",_page.bind("new"))
+	_menu_action(actions,Button.new(),"航海存档","book",_page.bind("files"))
+	var secondary:=HBoxContainer.new()
+	secondary.add_theme_constant_override("separation",8)
+	actions.add_child(secondary)
+	_menu_action(secondary,Button.new(),"重温序章","",replay_intro_requested.emit)
 	if SaveManager.is_web():
-		_web_status_label = Label.new()
-		_web_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_web_status_label.add_theme_font_size_override("font_size", 12)
-		_web_status_label.add_theme_color_override("font_color", Color("#ffe082"))
-		_web_status_label.text = "网页版提示：存档保存在当前浏览器本地，清理缓存可能丢失；随时可点「导出」备份 JSON（与桌面版存档互通）。"
-		vbox.add_child(_web_status_label)
-
-	# 开局指南
-	var guide := Label.new()
-	guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	guide.add_theme_font_size_override("font_size", 12)
-	guide.add_theme_color_override("font_color", Color("#b0bec5"))
-	guide.text = "新手提示：开局先捡取身旁的【散落树枝】与【碎石】，按 Tab/B 手搓【石斧】【石锄】与【篝火】；从海滩向北可开垦草地，西边是淡水池塘，东边的月影商店每天清晨有商船送货；夜晚来临前记得点亮篝火或手举火把！" if SaveManager.is_web() else "新手提示：开局先捡取身旁的【散落树枝】与【碎石】，按 Tab 手搓【石斧】【石锄】与【篝火】；从海滩向北可开垦草地，西边是淡水池塘，东边的月影商店每天清晨有商船送货；夜晚来临前记得点亮篝火或手举火把！"
-	vbox.add_child(guide)
-
-	var bottom_row := HBoxContainer.new()
-	bottom_row.add_theme_constant_override("separation", 10)
-	vbox.add_child(bottom_row)
-
-	var intro_btn := Button.new()
-	intro_btn.text = "序章预览"
-	intro_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	UIHelper.style_button(intro_btn, Color("#3a4d5c"), Color("#4f687a"))
-	intro_btn.pressed.connect(func():
-		SfxManager.play("ui_click")
-		replay_intro_requested.emit()
-	)
-	bottom_row.add_child(intro_btn)
-
-	if SaveManager.is_web():
-		var fs_btn := Button.new()
-		fs_btn.text = "切换全屏显示"
-		fs_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		UIHelper.style_button(fs_btn, Color("#3a4d3b"), Color("#4b644d"))
-		fs_btn.pressed.connect(func():
-			SfxManager.play("ui_click")
-			GameManager.toggle_web_fullscreen()
-		)
-		bottom_row.add_child(fs_btn)
+		_menu_action(secondary,Button.new(),"切换全屏","",GameManager.toggle_web_fullscreen)
 	else:
-		var quit_desktop := Button.new()
-		quit_desktop.text = "退出游戏"
-		quit_desktop.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		UIHelper.style_button(quit_desktop)
-		quit_desktop.pressed.connect(func(): get_tree().quit())
-		bottom_row.add_child(quit_desktop)
-
+		_menu_action(secondary,Button.new(),"退出游戏","",func(): get_tree().quit())
+	add_child(_deck)
+	_deck.add_theme_stylebox_override("panel",Trim.panel_style("panel",24))
+	var inside:=VBoxContainer.new()
+	inside.add_theme_constant_override("separation",16)
+	_deck.add_child(inside)
+	_caption.add_theme_font_size_override("font_size",25)
+	_caption.add_theme_color_override("font_color",Trim.LIT)
+	_caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	inside.add_child(_caption)
+	inside.add_child(_form)
+	_form.add_theme_constant_override("separation",13)
+	_slot_select=OptionButton.new()
+	_slot_select.custom_minimum_size.y=44
+	Trim.button(_slot_select)
+	_form.add_child(_slot_select)
+	_seed_input=LineEdit.new()
+	_seed_input.placeholder_text="地图种子   ·   留空随机生成"
+	_seed_input.custom_minimum_size.y=46
+	_seed_input.add_theme_stylebox_override("normal",Trim.panel_style("dim",12))
+	_seed_input.text_submitted.connect(func(_txt:String): _on_start_new_pressed())
+	_form.add_child(_seed_input)
+	var guide:=Label.new()
+	guide.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	guide.text="靠岸后先捡树枝和碎石，按 Tab 制作石斧、石锄和篝火。往西能找到淡水，向东是月影商店与栈桥。"
+	guide.add_theme_color_override("font_color",Color("#c6ddd4"))
+	guide.add_theme_font_size_override("font_size",15)
+	_form.add_child(guide)
+	_menu_action(_form,Button.new(),"启程","ship",_on_start_new_pressed,true)
+	inside.add_child(_file_box)
+	_slots_box=VBoxContainer.new()
+	_slots_box.add_theme_constant_override("separation",10)
+	_file_box.add_child(_slots_box)
+	if SaveManager.is_web():
+		_web_status_label=Label.new()
+		_web_status_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		_web_status_label.add_theme_font_size_override("font_size",14)
+		_web_status_label.add_theme_color_override("font_color",Trim.LIT)
+		_web_status_label.text="进度保存在本浏览器，清理缓存前请先导出 JSON 备份。"
+		_file_box.add_child(_web_status_label)
+	_menu_action(inside,Button.new(),"返回标题","",_page.bind("title"))
+	resized.connect(_layout)
+	visibility_changed.connect(func():
+		if is_visible_in_tree():
+			_page("title")
+	)
 	refresh_slots()
+	_page("title")
+
+func _menu_action(parent:Container,b:Button,caption:String,icon:String,action:Callable,bright:=false) -> void:
+	b.text=caption
+	var small:=parent is HBoxContainer
+	b.add_theme_font_size_override("font_size",17 if small else 21)
+	b.custom_minimum_size.y=44 if small else 54
+	b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	if icon!="":
+		b.icon=Trim.icon_for(icon)
+		b.icon_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	Trim.button(b,bright)
+	b.pressed.connect(func():
+		SfxManager.play("ui_click")
+		action.call()
+	)
+	parent.add_child(b)
+
+func _page(page:String) -> void:
+	_cover.visible=page=="title"
+	_deck.visible=not _cover.visible
+	_form.visible=page=="new"
+	_file_box.visible=page=="files"
+	_caption.text="开启新世界" if _form.visible else "航海存档"
+	_layout()
+	_layout.call_deferred()
+
+func _layout() -> void:
+	_cover.size=Vector2(390,0)
+	_cover.position=Vector2(maxf(12,size.x*.055),maxf(4,(size.y-_cover.size.y)*.47)).round()
+	_deck.custom_minimum_size.x=(770 if SaveManager.is_web() else 670) if _file_box.visible else 445
+	_deck.size=Vector2(_deck.custom_minimum_size.x,0)
+	_deck.position=Vector2(maxf(10,minf(size.x*.065,(size.x-_deck.size.x)*.5)),maxf(4,(size.y-_deck.size.y)*.5)).round()
+
+func _unhandled_input(event:InputEvent) -> void:
+	if is_visible_in_tree() and _deck.visible and not dialog.visible and event.is_action_pressed("pause_menu"):
+		_page("title")
+		get_viewport().set_input_as_handled()
 
 func refresh_slots() -> void:
 	if _slots_box == null:
@@ -160,15 +156,21 @@ func refresh_slots() -> void:
 		_slots_box.remove_child(c)
 		c.queue_free()
 	_slot_select.clear()
+	_recent=0
+	var newest:=""
+	_recent_label.text="翠汐初岛   ·   南岸黄昏"
 	var first_empty := -1
 	for s in range(1, SaveManager.MAX_SLOTS + 1):
 		var sum := SaveManager.get_slot_summary(s)
+		if sum.exists and (_recent==0 or String(sum.saved_at)>newest):
+			newest=sum.saved_at
+			_recent=s
+			_recent_label.text="槽位 %d   ·   第 %d 天   ·   %d 金%s"%[s,sum.day,sum.gold,"   ·   历史备份" if sum.copy>0 else ""]
 		if not sum.occupied and first_empty < 0:
 			first_empty = s - 1
 		_slot_select.add_item("槽位 %d · %s" % [s, "已占用" if sum.occupied else "空"], s)
 		var row_p := PanelContainer.new()
-		var st := UIHelper.make_panel_style(Color("#40252a"), Color("#985338"), 6)
-		st.set_content_margin_all(8)
+		var st := Trim.panel_style("button",10)
 		row_p.add_theme_stylebox_override("panel", st)
 		_slots_box.add_child(row_p)
 
@@ -179,10 +181,11 @@ func refresh_slots() -> void:
 		var lbl := Label.new()
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		lbl.add_theme_font_size_override("font_size", 13)
+		lbl.clip_text=true
 		var exists := bool(sum.get("exists", false))
 		if exists:
 			var recovery := " [备份 %d]" % sum.copy if sum.copy > 0 else ""
-			lbl.text = "槽位 %d%s   第 %d 天 · %d 金   %s" % [s, recovery, sum.day, sum.gold, sum.saved_at]
+			lbl.text = "槽位 %d%s   第 %d 天 · %d 金\n%s" % [s, recovery, sum.day, sum.gold, sum.saved_at]
 			lbl.tooltip_text = "地图种子 %d" % sum.seed
 			lbl.add_theme_color_override("font_color", Color("#ffe082") if sum.copy > 0 else Color("#e8f5e9"))
 		else:
@@ -240,6 +243,9 @@ func refresh_slots() -> void:
 			"永久删除", _delete_slot.bind(slot_idx)))
 		hb.add_child(del_btn)
 	_slot_select.select(maxi(0, first_empty))
+	_continue.visible=_recent>0
+	Trim.button(_new_button,_recent==0)
+	_layout.call_deferred()
 
 func _delete_slot(slot: int) -> void:
 	if not SaveManager.delete_save(slot):
@@ -255,7 +261,6 @@ func _on_save_slots_changed(_slot: int, message: String, ok: bool) -> void:
 		dialog.alert(message)
 
 func _on_start_new_pressed() -> void:
-	SfxManager.play("ui_click")
 	var raw_txt := _seed_input.text.strip_edges()
 	var chosen_seed := 0
 	if raw_txt.is_empty():

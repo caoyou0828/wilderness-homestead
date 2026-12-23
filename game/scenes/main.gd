@@ -11,6 +11,9 @@ var title_screen: TitleScreen
 var pasture := preload("res://scenes/ui/pasture.gd").new()
 var cookbook := preload("res://scenes/ui/cookbook.gd").new()
 var almanac := preload("res://scenes/ui/crop_almanac.gd").new()
+var nature_guide := preload("res://scenes/ui/nature_guide.gd").new()
+var home_book := preload("res://scenes/ui/home_book.gd").new()
+var journal := preload("res://scenes/ui/drift_journal.gd").new()
 var intro_cards := preload("res://scenes/ui/intro_cards.gd").new()
 var transition := preload("res://scenes/ui/transition_overlay.gd").new()
 var mount_picker := preload("res://scenes/ui/mount_picker.gd").new()
@@ -44,9 +47,20 @@ func _ready() -> void:
 	map_pause_modal.request_return_to_title.connect(_return_to_title)
 	map_pause_modal.request_load_slot.connect(_on_load_game)
 	map_pause_modal.request_replay_intro.connect(_on_replay_intro_in_game)
-	ui_layer.attach(map_pause_modal, Vector2(760, 584))
+	ui_layer.attach(map_pause_modal, Vector2(856, 608))
 
 	ui_layer.attach(almanac, Vector2(1140, 656))
+	ui_layer.attach(nature_guide, Vector2(1140, 656))
+	ui_layer.attach(journal, Vector2(1140, 656))
+	ui_layer.attach(home_book, Vector2(1140, 656))
+	EventBus.open_home_book.connect(func(id: String, at: Vector2i, data: Dictionary):
+		if not GameManager.in_game or TimeManager.paused or transition.is_active():
+			return
+		_close_all_modals()
+		home_book.open_modal(world,id,at,data)
+	)
+	journal.closed.connect(hud.refresh_journal)
+	EventBus.open_journal_requested.connect(_toggle_journal)
 	container_shop_modal.seed_info_requested.connect(almanac.open_modal)
 	almanac.closed.connect(container_shop_modal.resume_shop)
 
@@ -57,6 +71,11 @@ func _ready() -> void:
 	)
 	ui_layer.attach(cookbook, Vector2(1140, 656))
 	cookbook.closed.connect(container_shop_modal.resume_kitchen)
+	cookbook.fire_craft_requested.connect(func(dish: String):
+		_close_all_modals()
+		inv_modal.open_modal("roast")
+		inv_modal.catalog.find_output(dish)
+	)
 	EventBus.open_recipe_requested.connect(_read_recipe)
 
 	title_screen = TitleScreen.new()
@@ -148,6 +167,16 @@ func _reset_r_hold() -> void:
 	if world != null and world.player != null:
 		world.player.r_hold_progress = 0.0
 
+func _toggle_journal(prefer_chart := false) -> void:
+	if not GameManager.in_game or TimeManager.paused or transition.is_active() or intro_cards.is_active() or map_pause_modal.dialog.visible:
+		return
+	SfxManager.play("ui_click")
+	if journal.visible:
+		journal.close_modal()
+	else:
+		_close_all_modals()
+		journal.open_modal(world,prefer_chart)
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not GameManager.in_game or map_pause_modal.dialog.visible:
 		return
@@ -184,12 +213,37 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_N:
+			_toggle_journal()
+			get_viewport().set_input_as_handled()
+			return
+		if journal.visible and journal.steer(event.keycode):
+			get_viewport().set_input_as_handled()
+			return
+		if event.keycode==KEY_L:
+			SfxManager.play("ui_click")
+			if nature_guide.visible:
+				nature_guide.close_modal()
+			else:
+				var inspect := not GameManager.ui_modal_open
+				var recent:=String(hud.fish_card.record.get("id","")) if inspect else ""
+				_close_all_modals()
+				nature_guide.open_modal(world,inspect,recent)
+				if not recent.is_empty():
+					hud.fish_card.record.clear()
+					hud.fish_card.queue_redraw()
+			get_viewport().set_input_as_handled()
+			return
 		if event.keycode==KEY_V:
 			if pasture.visible:
 				pasture.close_modal()
 			else:
 				var shopping := container_shop_modal.visible and container_shop_modal.mode=="shop"
-				world.ranch.requested.emit("shop" if shopping else world.ranch.roster_page(),"")
+				var mob = world.player.interaction_hints.hovered_creature() if not GameManager.ui_modal_open and not world.in_interior else null
+				if not shopping and mob != null and ItemDB.animals.has(mob.creature_id):
+					world.ranch.requested.emit("guide", mob.creature_id)
+				else:
+					world.ranch.requested.emit("shop" if shopping else world.ranch.roster_page(),"")
 			get_viewport().set_input_as_handled()
 			return
 		if not GameManager.ui_modal_open and not TimeManager.paused:
@@ -258,7 +312,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("debug_next_day"):
 		if not DevMode.enabled:
 			return
-		if almanac.visible or cookbook.visible or pasture.visible:
+		if almanac.visible or nature_guide.visible or cookbook.visible or pasture.visible or journal.visible or home_book.visible:
 			_close_all_modals()
 		DevMode.skip_days(1)
 		hud.refresh_all()
@@ -314,7 +368,7 @@ func _toggle_dev_panel() -> void:
 		dev_panel.open_modal()
 
 func _is_any_modal_open() -> bool:
-	return dev_panel.visible or inv_modal.visible or container_shop_modal.visible or map_pause_modal.visible or almanac.visible or cookbook.visible or pasture.visible or mount_picker.visible or (transition != null and transition._dialog_open)
+	return dev_panel.visible or inv_modal.visible or container_shop_modal.visible or map_pause_modal.visible or almanac.visible or nature_guide.visible or cookbook.visible or pasture.visible or journal.visible or home_book.visible or mount_picker.visible or (transition != null and transition._dialog_open)
 
 func _close_all_modals() -> void:
 	_reset_r_hold()
@@ -324,6 +378,9 @@ func _close_all_modals() -> void:
 	mount_picker.close_modal()
 	pasture.close_modal()
 	cookbook.close_modal()
+	nature_guide.close_modal()
+	journal.close_modal()
+	home_book.close_modal()
 	almanac.close_modal()
 	inv_modal.close_modal()
 	container_shop_modal.close_modal()
@@ -358,7 +415,7 @@ func _on_start_new_game(seed_val: int, save_slot: int) -> void:
 		GameManager.ui_modal_open = false
 		hud.refresh_all()
 		dev_hud.refresh_visibility()
-		EventBus.toast_requested.emit("欢迎来到翠汐初岛！先捡取身旁的树枝碎石，按 Tab 手搓工具，入夜前记得点亮篝火。", Color("#ffe082"))
+		EventBus.toast_requested.emit("捡树枝和碎石，按 Tab 制作篝火。按 N 翻开漂流日志，寻找出海的线索。", Color("#ffe082"))
 	, false)
 
 func _on_replay_intro_from_title() -> void:
@@ -412,6 +469,7 @@ func _return_to_title() -> void:
 	_close_all_modals()
 	GameManager.in_game = false
 	TimeManager.paused = true
+	world.preparation.stop()
 	world.visible = false
 	hud.visible = false
 	dev_hud.refresh_visibility()

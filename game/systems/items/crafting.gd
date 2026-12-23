@@ -1,13 +1,21 @@
 extends RefCounted
-## 制作只依赖配方表、背包和当前站点。一次点击先计算实际份数，再统一扣料和入包。
+## 制作只依赖配方表、背包（及附近联动木箱）和当前站点。一次点击先计算实际份数，再统一扣料和入包。
 const Inventory := preload("res://systems/items/inventory.gd")
 var bag: Inventory
 
 func _init(inventory: Inventory) -> void:
 	bag = inventory
 
-func can_craft(recipe: Dictionary, nearby_stations: Dictionary) -> bool:
-	return available_batches(recipe, nearby_stations, bag.counts(), 1) > 0
+static func combined_counts(bag_counts: Dictionary, extra_containers: Array = []) -> Dictionary:
+	var totals := bag_counts.duplicate()
+	for arr in extra_containers:
+		for item in arr:
+			if item != null:
+				totals[item.id] = int(totals.get(item.id, 0)) + int(item.count)
+	return totals
+
+func can_craft(recipe: Dictionary, nearby_stations: Dictionary, extra_containers: Array = []) -> bool:
+	return available_batches(recipe, nearby_stations, combined_counts(bag.counts(), extra_containers), 1) > 0
 
 static func available_batches(recipe: Dictionary, stations: Dictionary, totals: Dictionary, requested: int) -> int:
 	var output := String(recipe.get("output", ""))
@@ -23,8 +31,25 @@ static func available_batches(recipe: Dictionary, stations: Dictionary, totals: 
 		return 0
 	return Inventory.batch_limit(recipe.get("ingredients", {}), totals, batches)
 
-func craft_recipe(recipe: Dictionary, nearby_stations: Dictionary, times: int = 1) -> bool:
-	var batches := available_batches(recipe, nearby_stations, bag.counts(), times)
+func _consume_from_extra(extra_containers: Array, item_id: String, need: int) -> void:
+	var rem := need
+	for arr in extra_containers:
+		if rem <= 0:
+			break
+		for i in range(arr.size() - 1, -1, -1):
+			var slot = arr[i]
+			if slot != null and String(slot["id"]) == item_id:
+				var take := mini(int(slot["count"]), rem)
+				slot["count"] = int(slot["count"]) - take
+				rem -= take
+				if int(slot["count"]) <= 0:
+					arr[i] = null
+				if rem <= 0:
+					break
+
+func craft_recipe(recipe: Dictionary, nearby_stations: Dictionary, times: int = 1, extra_containers: Array = []) -> bool:
+	var totals := combined_counts(bag.counts(), extra_containers)
+	var batches := available_batches(recipe, nearby_stations, totals, times)
 	if batches <= 0:
 		SfxManager.play("error")
 		return false
@@ -32,7 +57,15 @@ func craft_recipe(recipe: Dictionary, nearby_stations: Dictionary, times: int = 
 	var total := int(recipe.get("count", 1)) * batches
 	var ingredients: Dictionary = recipe.get("ingredients", {})
 	if not DevMode.is_free_craft():
-		bag.consume_materials(ingredients, batches)
+		for id in ingredients:
+			var need := int(ingredients[id]) * batches
+			var in_bag := bag.count_item(String(id))
+			var from_bag := mini(in_bag, need)
+			if from_bag > 0:
+				bag.remove_item(String(id), from_bag, false)
+			var rem := need - from_bag
+			if rem > 0:
+				_consume_from_extra(extra_containers, String(id), rem)
 	var extra := bag.add_or_drop(output, total)
 	var message := "制作成功：%s ×%d" % [ItemDB.get_item_name(output), total]
 	if extra > 0:

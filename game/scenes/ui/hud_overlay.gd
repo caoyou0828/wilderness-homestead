@@ -2,16 +2,20 @@ class_name HUDOverlay
 extends Control
 ## 常驻 HUD v0.3：左上生命/饱食/金币/装备属性与料理 Buff，右上季节/天数/天气/标点小地图，鼠标悬停详情浮窗，底部 8 格快捷栏
 
-var _hp_bar: ProgressBar
+const Trim:=preload("res://assets/chart_trim.gd")
+const Meter:=preload("res://scenes/ui/vital_meter.gd")
+var _hp_bar: Meter
 var _hp_label: Label
 var _hunger_tag: Label
-var _hunger_bar: ProgressBar
-var _hunger_fg: StyleBoxFlat
+var _hunger_bar: Meter
 var _hunger_label: Label
 var _gold_label: Label
 var _equip_summary_label: Label
 var _buff_label: Label
 var _biome_label: Label
+var _journal_link := Button.new()
+var _region_help: Label
+var _default_help := ""
 
 var _status_vignette: Control
 var _alert_banner: Label
@@ -20,6 +24,10 @@ var _alert_pulse: float = 0.0
 var _season_label: Label
 var _time_label: Label
 var _weather_label: Label
+var _tide_ctrl: Control
+var fish_card:=preload("res://scenes/ui/fish_card.gd").new()
+var _pocket:=preload("res://scenes/ui/pocket_chart.gd").new()
+var _minimap_base: Control
 var _minimap_ctrl: Control
 
 var _hover_panel: PanelContainer
@@ -41,6 +49,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	_build_ui()
+	add_child(fish_card)
 
 	EventBus.player_stats_changed.connect(_on_stats_changed)
 	EventBus.inventory_changed.connect(_refresh_hotbar)
@@ -52,9 +61,17 @@ func _ready() -> void:
 	EventBus.interaction_prompt_changed.connect(_on_prompt_changed)
 	EventBus.hover_info_changed.connect(_on_hover_info_changed)
 	EventBus.toast_requested.connect(_on_toast)
-	EventBus.chunk_explored.connect(func(_c: Vector2i): _minimap_ctrl.queue_redraw())
+	EventBus.chunk_explored.connect(func(_c: Vector2i): _refresh_minimap())
+	EventBus.world_ready.connect(_refresh_minimap)
+	EventBus.interior_changed.connect(func(_enter: bool): _refresh_minimap())
+	EventBus.minimap_terrain_changed.connect(_refresh_minimap)
 	EventBus.map_markers_changed.connect(func(): _minimap_ctrl.queue_redraw())
 	EventBus.game_saved.connect(_on_game_saved)
+	EventBus.world_ready.connect(refresh_journal)
+
+func refresh_journal() -> void:
+	if GameManager.world_node != null and GameManager.world_node.generator != null:
+		_journal_link.text = "[N] " + GameManager.world_node.voyage.objective()
 
 func _process(delta: float) -> void:
 	if not visible or not GameManager.in_game:
@@ -83,24 +100,66 @@ func _process(delta: float) -> void:
 	_minimap_timer -= delta
 	if _minimap_timer <= 0.0:
 		_minimap_timer = 0.25
+		var world=GameManager.world_node
+		if world!=null and world.generator!=null and world.player!=null:
+			var surface:bool=not world.in_interior and not world.on_expedition
+			_minimap_base.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND if surface else Control.CURSOR_ARROW
+			_minimap_base.tooltip_text=("单击查看全岛 · M 打开航海图" if _pocket.local_view else "单击切回附近 · M 打开航海图") if surface else ""
+			if surface and _pocket.area!=_pocket.bounds(world):
+				_minimap_base.queue_redraw()
 		_minimap_ctrl.queue_redraw()
+		if _tide_ctrl != null:
+			var show_tide: bool = GameManager.world_node != null and GameManager.world_node.generator != null and GameManager.world_node.generator.island != null and not GameManager.world_node.on_expedition
+			_tide_ctrl.visible = show_tide
+			if show_tide:
+				_tide_ctrl.queue_redraw()
 		_refresh_equip_summary()
 		if GameManager.world_node != null and GameManager.player_node != null:
+			refresh_journal()
+			var guide := _default_help
 			if GameManager.world_node.mountain.active:
 				_biome_label.text=GameManager.world_node.mountain.title()
+				guide = "金点听风灯  ·  紫点云岚草\n[E] 点灯或采集  [Tab] 制茶"
 				if GameManager.world_node.mountain.level>=2:
 					_biome_label.text+="    [X] 快速下山"
+				if GameManager.world_node.mountain.level==3:
+					guide = "青点雪莲  ·  金点听风灯与巨巢\n[E] 采集或远眺  [X] 下山"
 			elif GameManager.world_node.caves.active:
 				_biome_label.text=GameManager.world_node.caves.title()
+				var cave = GameManager.world_node.caves
+				guide = "青晶探矿 · 彩色标记是机关\n青梯上行 · 金标" + cave.passage_name()
+				if cave.next_bell() >= 0:
+					guide = "石钟依次敲响 · 蓝、绿、金\n下一座「%s」" % cave.Layout.BELLS[cave.next_bell()]
+				if GameManager.world_node.caves.depth==10:
+					guide = "青晶探矿 · 红点是魔物\n清场后去中央祭坛领宝藏"
+				var seconds := ceili(GameManager.world_node.caves.effects.echo_left)
+				if seconds>0:
+					_biome_label.text+="  ·  探矿 %d秒"%seconds
+					guide = "矿脉  ·  绿铜  橙铁  黄金  蓝钻\n[左键] 用镐开采  [E] 采菇"
 			elif GameManager.world_node.in_interior:
-				_biome_label.text = "区域：温馨农舍（室内恒温明亮）"
+				_biome_label.text = "温馨农舍 · 室内恒温"
+				guide = "[Tab] 家园装扮  [E] 互动\n金色设备可收取 · 南侧出门"
 			else:
 				var pt: Vector2i = GameManager.world_node.world_to_tile(GameManager.player_node.global_position)
 				var bid: String = GameManager.world_node.get_biome_at(pt.x, pt.y)
 				var bname := String(ItemDB.get_biome(bid).get("name", "海洋边界"))
-				if GameManager.world_node.get_tile_type(pt.x, pt.y) == "sand":
-					bname = "海滩"
+				if GameManager.world_node.get_tile_type(pt.x, pt.y) in ["sand","pier"]:
+					bname = "海滩 · " + WorldGenerator.Shore.tide_text()
+					var tip := "低潮摸花蛤  ·  按住 C 靠近招潮蟹" if WorldGenerator.Shore.low_tide() else "涨潮对准鱼影抛竿  ·  一竿两条"
+					guide = "[E] 赶海  [Tab] 制作  [M] 地图\n"+tip
+				if GameManager.world_node.harbor.docked():
+					guide = "老潮在南岸栈桥 · 08:30 离港\n[E] 聊天与交付本周委托"
 				_biome_label.text = "区域：%s (%d, %d)" % [bname, pt.x, pt.y]
+			_region_help.text = guide
+
+func _badge(id:String,parent:Container) -> void:
+	var icon:=TextureRect.new()
+	icon.texture=Trim.icon_for(id)
+	icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.custom_minimum_size=Vector2(22,22)
+	icon.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	parent.add_child(icon)
 
 func _build_ui() -> void:
 	# 0. 全屏低饱食与黑暗逼近边缘视觉预警层（完全不拦截鼠标）
@@ -126,9 +185,9 @@ func _build_ui() -> void:
 
 	# 1. 左上角角色状态面板
 	var tl_panel := PanelContainer.new()
-	tl_panel.add_theme_stylebox_override("panel", UIHelper.make_panel_style())
+	tl_panel.add_theme_stylebox_override("panel", Trim.panel_style())
 	tl_panel.position = Vector2(14, 14)
-	tl_panel.custom_minimum_size = Vector2(252, 142)
+	tl_panel.custom_minimum_size = Vector2(276, 142)
 	add_child(tl_panel)
 
 	var tl_vbox := VBoxContainer.new()
@@ -137,22 +196,19 @@ func _build_ui() -> void:
 
 	var hp_row := HBoxContainer.new()
 	tl_vbox.add_child(hp_row)
+	_badge("heart",hp_row)
 	var hp_tag := Label.new()
 	hp_tag.text = "生命"
 	hp_tag.custom_minimum_size.x = 38
 	hp_tag.add_theme_font_size_override("font_size", 13)
 	hp_row.add_child(hp_tag)
 
-	_hp_bar = ProgressBar.new()
+	_hp_bar = Meter.new()
 	_hp_bar.max_value = 100
 	_hp_bar.value = 100
 	_hp_bar.show_percentage = false
 	_hp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hp_bar.custom_minimum_size.y = 17
-	var hp_fg := StyleBoxFlat.new()
-	hp_fg.bg_color = Color("#e53935")
-	hp_fg.set_corner_radius_all(4)
-	_hp_bar.add_theme_stylebox_override("fill", hp_fg)
 	hp_row.add_child(_hp_bar)
 
 	_hp_label = Label.new()
@@ -164,22 +220,20 @@ func _build_ui() -> void:
 
 	var hg_row := HBoxContainer.new()
 	tl_vbox.add_child(hg_row)
+	_badge("wheat",hg_row)
 	_hunger_tag = Label.new()
 	_hunger_tag.text = "饱食"
 	_hunger_tag.custom_minimum_size.x = 38
 	_hunger_tag.add_theme_font_size_override("font_size", 13)
 	hg_row.add_child(_hunger_tag)
 
-	_hunger_bar = ProgressBar.new()
+	_hunger_bar = Meter.new()
 	_hunger_bar.max_value = 150
 	_hunger_bar.value = 150
 	_hunger_bar.show_percentage = false
 	_hunger_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hunger_bar.custom_minimum_size.y = 17
-	_hunger_fg = StyleBoxFlat.new()
-	_hunger_fg.bg_color = Color("#fb8c00")
-	_hunger_fg.set_corner_radius_all(4)
-	_hunger_bar.add_theme_stylebox_override("fill", _hunger_fg)
+	_hunger_bar.tint=Color("#fb9821")
 	hg_row.add_child(_hunger_bar)
 
 	_hunger_label = Label.new()
@@ -191,6 +245,7 @@ func _build_ui() -> void:
 
 	var info_row := HBoxContainer.new()
 	tl_vbox.add_child(info_row)
+	_badge("coin",info_row)
 	_gold_label = Label.new()
 	_gold_label.text = "金币：50"
 	_gold_label.add_theme_color_override("font_color", Color("#ffd54f"))
@@ -220,15 +275,22 @@ func _build_ui() -> void:
 	_biome_label.add_theme_color_override("font_color", Color("#b2dfdb"))
 	_biome_label.add_theme_font_size_override("font_size", 12)
 	tl_vbox.add_child(_biome_label)
+	_journal_link.text = "[N] 漂流日志"
+	_journal_link.tooltip_text = "漂流日志 · 雾海回信、航海图与岛上手记"
+	_journal_link.focus_mode = Control.FOCUS_NONE
+	_journal_link.add_theme_font_size_override("font_size",12)
+	Trim.button(_journal_link,true)
+	_journal_link.pressed.connect(func(): EventBus.open_journal_requested.emit(false))
+	tl_vbox.add_child(_journal_link)
 
 	# 2. 右上角季节、时间、天气与小地图面板
 	var tr_panel := PanelContainer.new()
-	tr_panel.add_theme_stylebox_override("panel", UIHelper.make_panel_style())
+	tr_panel.add_theme_stylebox_override("panel", Trim.panel_style())
 	tr_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	tr_panel.offset_left = -208
+	tr_panel.offset_left = -212
 	tr_panel.offset_top = 14
 	tr_panel.offset_right = -14
-	tr_panel.offset_bottom = 290 if GameManager.is_web() else 258
+	tr_panel.offset_bottom = 312 if GameManager.is_web() else 280
 	add_child(tr_panel)
 
 	var tr_vbox := VBoxContainer.new()
@@ -251,19 +313,33 @@ func _build_ui() -> void:
 	_weather_label.add_theme_font_size_override("font_size", 12)
 	tr_vbox.add_child(_weather_label)
 
+	_tide_ctrl = Control.new()
+	_tide_ctrl.custom_minimum_size = Vector2(174, 18)
+	_tide_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tide_ctrl.draw.connect(_draw_tide_indicator)
+	tr_vbox.add_child(_tide_ctrl)
+
 	var map_center := CenterContainer.new()
 	tr_vbox.add_child(map_center)
+	_minimap_base = Control.new()
+	_minimap_base.custom_minimum_size = Vector2(124, 124)
+	_minimap_base.draw.connect(_draw_minimap_terrain)
+	_minimap_base.clip_contents=true
+	_minimap_base.gui_input.connect(_minimap_input)
+	map_center.add_child(_minimap_base)
 	_minimap_ctrl = Control.new()
-	_minimap_ctrl.custom_minimum_size = Vector2(124, 124)
+	_minimap_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_minimap_ctrl.draw.connect(_draw_minimap)
-	map_center.add_child(_minimap_ctrl)
+	_minimap_base.add_child(_minimap_ctrl)
+	_minimap_ctrl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	var shortcut_lbl := Label.new()
-	shortcut_lbl.text = "[Tab/B]包 [M]图 [G]作物 [K]食谱 [V]牧场\n[H]吃药 [J]干粮 [Q]丢弃 [右键栏]整理" if GameManager.is_web() else "[Tab]包 [M]图 [G]作物 [K]食谱 [V]牧场\n[H]吃药 [J]干粮 [Q]丢弃 [右键栏]整理"
-	shortcut_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	shortcut_lbl.add_theme_font_size_override("font_size", 10)
-	shortcut_lbl.add_theme_color_override("font_color", Color(0.8, 0.76, 0.68))
-	tr_vbox.add_child(shortcut_lbl)
+	_region_help = Label.new()
+	_default_help = ("[Tab/B]" if GameManager.is_web() else "[Tab]")+"包 [M]图 [G]作物 [L]山海 [K]食谱\n[V]牧场 [H]药 [J]粮 [Q]丢 [右键栏]整理"
+	_region_help.text = _default_help
+	_region_help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_region_help.add_theme_font_size_override("font_size", 10)
+	_region_help.add_theme_color_override("font_color", Color(0.8, 0.76, 0.68))
+	tr_vbox.add_child(_region_help)
 
 	if GameManager.is_web():
 		var web_bar := HBoxContainer.new()
@@ -334,10 +410,11 @@ func _build_ui() -> void:
 	# 4. 底部快捷栏 + 提示 + 吐司
 	var bottom_vbox := VBoxContainer.new()
 	bottom_vbox.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	bottom_vbox.grow_vertical=Control.GROW_DIRECTION_BEGIN
 	bottom_vbox.offset_top = -155
 	bottom_vbox.offset_bottom = -12
 	bottom_vbox.alignment = BoxContainer.ALIGNMENT_END
-	bottom_vbox.mouse_filter = Control.MOUSE_FILTER_PASS
+	bottom_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bottom_vbox)
 
 	_toast_box = VBoxContainer.new()
@@ -365,7 +442,7 @@ func _build_ui() -> void:
 	bottom_vbox.add_child(hb_center)
 
 	var hb_panel := PanelContainer.new()
-	hb_panel.add_theme_stylebox_override("panel", UIHelper.make_panel_style())
+	hb_panel.add_theme_stylebox_override("panel", Trim.panel_style())
 	hb_center.add_child(hb_panel)
 
 	var hb_row := HBoxContainer.new()
@@ -421,19 +498,19 @@ func _update_status_alerts() -> void:
 	var h := GameManager.hunger
 	var pulse := 0.5 + 0.5 * sin(_alert_pulse * 5.2)
 	var fast_pulse := 0.5 + 0.5 * sin(_alert_pulse * 9.5)
-	if _hunger_fg != null:
+	if _hunger_bar != null:
 		if h <= 20.0:
-			_hunger_fg.bg_color = Color("#e53935").lerp(Color("#ff8a65"), fast_pulse * 0.45)
+			_hunger_bar.tint = Color("#e53935").lerp(Color("#ff8a65"), fast_pulse * 0.45)
 			_hunger_tag.text = "饥饿"
 			_hunger_tag.add_theme_color_override("font_color", Color("#ff8a80"))
 			_hunger_label.add_theme_color_override("font_color", Color("#ff8a80"))
 		elif h <= 45.0:
-			_hunger_fg.bg_color = Color("#ff7043").lerp(Color("#ffb74d"), pulse)
+			_hunger_bar.tint = Color("#ff7043").lerp(Color("#ffb74d"), pulse)
 			_hunger_tag.text = "偏饿"
 			_hunger_tag.add_theme_color_override("font_color", Color("#ffcc80"))
 			_hunger_label.add_theme_color_override("font_color", Color("#ffe082"))
 		else:
-			_hunger_fg.bg_color = Color("#fb8c00")
+			_hunger_bar.tint = Color("#fb8c00")
 			_hunger_tag.text = "饱食"
 			_hunger_tag.remove_theme_color_override("font_color")
 			_hunger_label.remove_theme_color_override("font_color")
@@ -515,7 +592,7 @@ func refresh_all() -> void:
 	_refresh_equip_summary()
 	_on_stats_changed(GameManager.hp, GameManager.max_hp, GameManager.hunger, GameManager.max_hunger, GameManager.gold)
 	_update_time_header()
-	_minimap_ctrl.queue_redraw()
+	_refresh_minimap()
 
 func _refresh_equip_summary() -> void:
 	var eq := GameManager.get_equip_totals()
@@ -548,7 +625,7 @@ func _on_stats_changed(hp: float, max_hp: float, hunger: float, max_hunger: floa
 	_hunger_bar.max_value = max_hunger
 	_hunger_bar.value = hunger
 	_hunger_label.text = "%d/%d" % [int(ceil(hunger)), int(max_hunger)]
-	_gold_label.text = "金币：%d  (箭:%d)" % [gold, GameManager.count_item("arrow")]
+	_gold_label.text = "%d 金    ·    箭 %d" % [gold, GameManager.count_item("arrow")]
 
 func _on_time_updated(_day: int, _tod: float, _phase: String) -> void:
 	_update_time_header()
@@ -566,13 +643,36 @@ func _update_time_header() -> void:
 	var spd := "" if TimeManager.speed_multiplier <= 1.05 else " (%.0fx)" % TimeManager.speed_multiplier
 	_time_label.text = "总第 %d 天  %s%s" % [TimeManager.day, TimeManager.get_clock_string(), spd]
 	_weather_label.text = "%s · %s" % [TimeManager.get_phase_cn(), "地下" if GameManager.world_node!=null and GameManager.world_node.caves.active else TimeManager.get_weather_cn()]
+	if _tide_ctrl != null and _tide_ctrl.visible:
+		_tide_ctrl.queue_redraw()
+
+func _draw_tide_indicator() -> void:
+	var sz := _tide_ctrl.size
+	if sz.x < 10.0:
+		return
+	var st := WorldGenerator.Shore.tide_status()
+	var is_low := bool(st["low"])
+	var prog := float(st["progress"])
+	var bg := Color(0.08, 0.14, 0.20, 0.86)
+	var fill_c := Color(0.24, 0.78, 0.72, 0.55) if is_low else Color(0.20, 0.56, 0.88, 0.58)
+	var border_c := Color("#80cbc4") if is_low else Color("#64b5f6")
+	_tide_ctrl.draw_rect(Rect2(Vector2.ZERO, sz), bg, true)
+	var fill_w := clampf((sz.x - 2.0) * prog, 2.0, sz.x - 2.0)
+	_tide_ctrl.draw_rect(Rect2(Vector2(1.0, 1.0), Vector2(fill_w, sz.y - 2.0)), fill_c, true)
+	# 小潮头高亮线
+	_tide_ctrl.draw_line(Vector2(1.0 + fill_w, 2.0), Vector2(1.0 + fill_w, sz.y - 2.0), Color(1.0, 1.0, 1.0, 0.75), 1.4)
+	_tide_ctrl.draw_rect(Rect2(Vector2.ZERO, sz), Color(border_c, 0.75), false, 1.1)
+	var font := ThemeDB.fallback_font
+	var txt := "≈ " + String(st["label"])
+	var text_col := Color("#e0f7fa") if is_low else Color("#e3f2fd")
+	_tide_ctrl.draw_string(font, Vector2(0.0, 13.0), txt, HORIZONTAL_ALIGNMENT_CENTER, sz.x, 10, text_col)
 
 func _refresh_hotbar() -> void:
 	for i in range(_hotbar_panels.size()):
 		var sdata = GameManager.inventory[i] if i < GameManager.inventory.size() else null
 		UIHelper.populate_slot_visual(_hotbar_panels[i], sdata, str(i + 1), i == GameManager.selected_slot)
 
-	_gold_label.text = "金币：%d  (箭:%d)" % [GameManager.gold, GameManager.count_item("arrow")]
+	_gold_label.text = "%d 金    ·    箭 %d" % [GameManager.gold, GameManager.count_item("arrow")]
 	var sel = GameManager.get_selected_item()
 	if sel == null:
 		_held_name_label.text = "手持：空手（按住左键可连续采集树枝、碎石、野果）"
@@ -592,7 +692,9 @@ func _on_prompt_changed(txt: String) -> void:
 
 func _on_toast(txt: String, col: Color) -> void:
 	if _toast_box.get_child_count() >= 4:
-		_toast_box.get_child(0).queue_free()
+		var oldest:=_toast_box.get_child(0)
+		_toast_box.remove_child(oldest)
+		oldest.queue_free()
 	var lbl := Label.new()
 	lbl.text = txt
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -600,67 +702,54 @@ func _on_toast(txt: String, col: Color) -> void:
 	lbl.add_theme_color_override("font_color", col)
 	lbl.add_theme_color_override("font_outline_color", Color.BLACK)
 	lbl.add_theme_constant_override("outline_size", 4)
+	lbl.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	_toast_box.add_child(lbl)
-	var tw := create_tween()
+	var tw := lbl.create_tween()
 	tw.tween_interval(2.8)
 	tw.tween_property(lbl, "modulate:a", 0.0, 0.6)
 	tw.tween_callback(lbl.queue_free)
 
-func _draw_minimap() -> void:
-	var sz := _minimap_ctrl.size
-	_minimap_ctrl.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.07, 0.08, 0.10, 1.0))
+func _minimap_input(ev:InputEvent) -> void:
+	var world=GameManager.world_node
+	if world==null or world.in_interior or world.on_expedition or GameManager.ui_modal_open:
+		return
+	if ev is InputEventMouseButton and ev.button_index==MOUSE_BUTTON_LEFT and ev.pressed:
+		_pocket.local_view=not _pocket.local_view
+		_refresh_minimap()
+		_minimap_base.accept_event()
+
+func _refresh_minimap() -> void:
+	_minimap_base.queue_redraw()
+	_minimap_ctrl.queue_redraw()
+
+# 地形保留在父控件，定时器只更新玩家、动物、任务和捕捞设备等动态图标。
+func _draw_minimap_terrain() -> void:
+	var sz := _minimap_base.size
+	_minimap_base.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.07, 0.08, 0.10, 1.0))
 	var world = GameManager.world_node
 	var player = GameManager.player_node
 	if world == null or player == null:
 		return
 
 	if world.mountain.active:
-		world.mountain.minimap(_minimap_ctrl)
+		world.mountain.minimap_terrain(_minimap_base)
 		return
 	if world.caves.active:
-		world.caves.Art.minimap(_minimap_ctrl,world.caves)
+		world.caves.Art.minimap_terrain(_minimap_base,world.caves)
 		return
-	var gen: WorldGenerator = world.generator
-	var cell_w := sz.x / gen.chunk_count
-	var cell_h := sz.y / gen.chunk_count
+	if world.in_interior or world.generator==null:
+		return
+	_pocket.terrain(_minimap_base,world)
 
-	for cy in range(gen.chunk_count):
-		for cx in range(gen.chunk_count):
-			var ckey := "%d,%d" % [cx, cy]
-			var rect := Rect2(Vector2(cx * cell_w, cy * cell_h), Vector2(cell_w + 0.5, cell_h + 0.5))
-			if not world.explored_chunks.has(ckey):
-				_minimap_ctrl.draw_rect(rect, Color(0.12, 0.12, 0.14))
-				continue
-			if gen.minimap != null:
-				var span := Vector2.ONE * (WorldGenerator.CHUNK_SIZE / 2)
-				var src := Rect2(Vector2(cx,cy)*span,span)
-				_minimap_ctrl.draw_texture_rect_region(gen.minimap,rect,src)
-				continue
-			var bid: String = world.get_biome_at(cx * WorldGenerator.CHUNK_SIZE + 8, cy * WorldGenerator.CHUNK_SIZE + 8)
-			var col := Color("#235a94")
-			if bid != "ocean":
-				col = Color(String(ItemDB.get_biome(bid).get("map_color", "#5ca846")))
-			_minimap_ctrl.draw_rect(rect, col)
-
-	var total_tiles := Vector2.ONE * gen.size
-	for m in GameManager.map_markers:
-		var m_uv := Vector2(float(m["tx"]), float(m["ty"])) / total_tiles
-		_minimap_ctrl.draw_circle(m_uv * sz, 2.5, Color(String(m.get("color", "#ffb74d"))))
-
-	var total_px := total_tiles * WorldGenerator.TILE_SIZE
-	var home_uv: Vector2 = player.respawn_position / total_px
-	var shop_tile := gen.shop_anchor + Vector2i.ONE
-	var shop_uv := Vector2(shop_tile) / total_tiles
-	var eff_player_pos: Vector2 = world.outdoor_return_pos if world.in_interior else player.global_position
-	var p_uv: Vector2 = eff_player_pos / total_px
-
-	_minimap_ctrl.draw_circle(shop_uv * sz, 3.0, Color("#ffd54f"))
-	_minimap_ctrl.draw_circle(home_uv * sz, 3.2, Color("#4dd0e1"))
-	_minimap_ctrl.draw_circle(p_uv * sz, 3.2, Color("#ffffff"))
-	_minimap_ctrl.draw_circle(p_uv * sz, 2.0, Color("#ff5252"))
-
-	if player.global_position.distance_to(player.respawn_position) > 22.0 * WorldGenerator.TILE_SIZE:
-		var dir_home: Vector2 = (home_uv * sz - p_uv * sz).normalized()
-		_minimap_ctrl.draw_line(p_uv * sz, p_uv * sz + dir_home * 12.0, Color("#80deea"), 1.6)
-
-	_minimap_ctrl.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.55, 0.42, 0.26), false, 1.5)
+func _draw_minimap() -> void:
+	var world=GameManager.world_node
+	if world==null or world.player==null:
+		return
+	if world.mountain.active:
+		world.mountain.minimap_markers(_minimap_ctrl)
+	elif world.caves.active:
+		world.caves.Art.minimap_markers(_minimap_ctrl,world.caves)
+	elif world.in_interior:
+		_pocket.room(_minimap_ctrl,world)
+	elif world.generator!=null:
+		_pocket.markers(_minimap_ctrl,world)

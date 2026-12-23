@@ -12,8 +12,32 @@ var _glow: Texture2D
 
 var valley: Dictionary = {}
 var coast: Dictionary = {}
+var expedition: Dictionary = {}
+var woodland: Dictionary = {}
 var kitchen: Dictionary = {}
+var homestead: Dictionary = {}
 var animals := {}
+var _overrides := {}
+
+# 源码目录中可能只留下 .import 而没有对应的 .ctex。导出包仍走引擎的资源重映射。
+func _sheet_ready(path: String) -> bool:
+	if not ResourceLoader.exists(path):
+		return false
+	if FileAccess.file_exists(path) and FileAccess.file_exists(path + ".import"):
+		var metadata := ConfigFile.new()
+		if metadata.load(path + ".import") == OK:
+			var remap := String(metadata.get_value("remap", "path", ""))
+			if not remap.is_empty() and not FileAccess.file_exists(remap):
+				return false
+	return true
+
+func _load_sheet(path: String) -> Texture2D:
+	if _sheet_ready(path):
+		var tex := load(path) as Texture2D
+		if tex != null:
+			return tex
+	var img := Image.load_from_file(ProjectSettings.globalize_path(path))
+	return ImageTexture.create_from_image(img) if img != null else null
 
 func _load_atlas(sheet: Texture2D, regions: Dictionary) -> Dictionary:
 	var out := {}
@@ -81,8 +105,18 @@ func _ready() -> void:
 			"prop": _prop_textures[key.get_file()] = kitchen[key]
 			"item": _item_textures[key.get_file()] = kitchen[key]
 	animals = _load_atlas(preload("res://assets/animals.png"),preload("res://assets/animals.gd").REGIONS)
+	var fox_sheet := _load_sheet("res://assets/fox.png")
+	if fox_sheet != null:
+		animals.merge(_load_atlas(fox_sheet, preload("res://assets/fox.gd").REGIONS))
+	var wildlife_sheet := _load_sheet("res://assets/wildlife.png")
+	if wildlife_sheet != null:
+		animals.merge(_load_atlas(wildlife_sheet, preload("res://assets/wildlife.gd").REGIONS))
+	var turns := _load_sheet("res://assets/wildlife_turns.png")
+	if turns != null:
+		animals.merge(_load_atlas(turns, preload("res://assets/wildlife_turns.gd").REGIONS))
+	# 出招动作也含分层路径，仅把道具和地物加入对应图标表。
 	for key: String in animals:
-		if key.contains("/"):
+		if key.begins_with("item/") or key.begins_with("prop/"):
 			kitchen[key] = animals[key]
 			if key.begins_with("prop/"):
 				_prop_textures[key.get_file()] = animals[key]
@@ -101,10 +135,50 @@ func _ready() -> void:
 	coast = _load_atlas(preload("res://assets/coast.png"),preload("res://assets/coast.gd").REGIONS)
 	_prop_textures["shop_stall"] = coast.shop_stall
 	_item_textures["apple"] = valley.item_apple
+	expedition = _load_atlas(_load_sheet("res://assets/expedition.png"), preload("res://assets/expedition.gd").REGIONS)
+	for key: String in expedition:
+		match key.get_slice("/", 0):
+			"prop": _prop_textures[key.get_file()] = expedition[key]
+			"item": _item_textures[key.get_file()] = expedition[key]
 	var sprites := _load_atlas(preload("res://assets/farmer.png"), preload("res://assets/farmer.gd").REGIONS)
 	farmer = preload("res://scenes/entities/farmer_painter.gd").new(sprites)
 	for key in ["fishing_rod","stream_fish"]:
 		_item_textures[key] = sprites["icon_" + key]
+	woodland = _load_atlas(_load_sheet("res://assets/woodland.png"),preload("res://assets/woodland.gd").REGIONS)
+	for key: String in woodland:
+		match key.get_slice("/",0):
+			"prop": _prop_textures[key.get_file()] = woodland[key]
+			"item": _item_textures[key.get_file()] = woodland[key]
+	var h_sheet := _load_sheet("res://assets/homestead.png")
+	if h_sheet != null:
+		homestead = _load_atlas(h_sheet, preload("res://assets/homestead.gd").REGIONS)
+		for key: String in homestead:
+			match key.get_slice("/", 0):
+				"prop":
+					var pid := key.get_file()
+					_prop_textures[pid] = homestead[key]
+					if animals.has(key):
+						animals[key] = homestead[key]
+				"item":
+					var iid := key.get_file()
+					_item_textures[iid] = homestead[key]
+					if animals.has(key):
+						animals[key] = homestead[key]
+
+	preload("res://assets/fauna_art.gd").install(self)
+	preload("res://assets/decor_art.gd").install(self)
+	preload("res://assets/prize_crop_art.gd").install(self)
+
+func tree_texture(species: String, season: String) -> Texture2D:
+	var key := species + "_" + season
+	if species == "oak":
+		return get_prop_texture("tree" if season == "spring" else "tree_" + season)
+	if valley.has(key):
+		return valley[key]
+	return woodland["tree/" + key]
+
+func tree_yield(species: String) -> Texture2D:
+	return valley.apple_cluster if species == "apple" else woodland["yield/" + species]
 
 func get_light_texture() -> Texture2D:
 	if _light_texture == null:
@@ -122,10 +196,19 @@ func get_tile_texture(tile_type: String, variant: int = 0) -> Texture2D:
 		return _tile_textures[key]
 	return _tile_textures.get("grass_0")
 
+# 包括找不到替换图的情况也缓存，避免每棵树、每帧物品提示都重新查找文件。
+func _override_texture(path: String) -> Texture2D:
+	if not _overrides.has(path):
+		_overrides[path] = _load_sheet(path) if ResourceLoader.exists(path) or FileAccess.file_exists(path) else null
+	return _overrides[path]
+
+func has_prop_override(id: String) -> bool:
+	return _override_texture("res://assets/props/%s.png" % id) != null
+
 func get_prop_texture(prop_id: String) -> Texture2D:
-	var custom := "res://assets/props/%s.png" % prop_id
-	if ResourceLoader.exists(custom):
-		return load(custom)
+	var custom := _override_texture("res://assets/props/%s.png" % prop_id)
+	if custom != null:
+		return custom
 	return _prop_textures.get(prop_id, _prop_textures.get("rock"))
 
 func get_crop_texture(crop_id: String, stage_bucket: int) -> Texture2D:
@@ -136,15 +219,15 @@ func get_root_texture(crop_id: String, bucket: int) -> Texture2D:
 	return _root_textures.get("%s_%d" % [crop_id, bucket])
 
 func get_entity_texture(entity_id: String) -> Texture2D:
-	var custom := "res://assets/entities/%s.png" % entity_id
-	if ResourceLoader.exists(custom):
-		return load(custom)
+	var custom := _override_texture("res://assets/entities/%s.png" % entity_id)
+	if custom != null:
+		return custom
 	return _entity_textures.get(entity_id, _entity_textures.get("wild_rabbit"))
 
 func get_item_icon(item_id: String) -> Texture2D:
-	var custom := "res://assets/items/%s.png" % item_id
-	if ResourceLoader.exists(custom):
-		return load(custom)
+	var custom := _override_texture("res://assets/items/%s.png" % item_id)
+	if custom != null:
+		return custom
 	if not _item_textures.has(item_id):
 		_item_textures[item_id] = _build_item_icon(item_id)
 	return _item_textures[item_id]
@@ -495,35 +578,123 @@ func _generate_props() -> void:
 	_fill_rect(fence_open, 3, 4, 9, 4, Color("#b57d47"))
 	_prop_textures["wood_fence_open"] = ImageTexture.create_from_image(fence_open)
 
+	# 沉船漂流箱（带铜箍、海藻与藤壶的海水浸润木箱）
+	var fchest := Image.create(32, 28, false, Image.FORMAT_RGBA8)
+	_draw_circle(fchest, 16, 23, 11, Color(0.18, 0.14, 0.10, 0.30))
+	_fill_rect(fchest, 4, 7, 24, 17, Color("#3b261c"))
+	_fill_rect(fchest, 5, 8, 22, 15, Color("#6e4b34"))
+	_fill_rect(fchest, 5, 8, 22, 5, Color("#875e42"))
+	_fill_rect(fchest, 4, 13, 24, 2, Color("#2b1b13"))
+	for bx in [6, 23]:
+		_fill_rect(fchest, bx, 8, 3, 15, Color("#b89548"))
+		_fill_rect(fchest, bx + 1, 8, 1, 15, Color("#ffe082"))
+	_fill_rect(fchest, 14, 12, 4, 5, Color("#ffd54f"))
+	_fill_rect(fchest, 15, 13, 2, 3, Color("#fff8e1"))
+	# 缠绕海藻与藤壶细节
+	_fill_rect(fchest, 7, 7, 5, 2, Color("#3d8c62"))
+	_fill_rect(fchest, 9, 9, 3, 4, Color("#4ead78"))
+	_fill_rect(fchest, 19, 20, 3, 2, Color("#d7e4e0"))
+	_prop_textures["flotsam_chest"] = ImageTexture.create_from_image(fchest)
+
+	# 海潮漂流瓶（斜卧沙中的青玻璃信瓶与软木塞羊皮卷）
+	var dbottle := Image.create(28, 24, false, Image.FORMAT_RGBA8)
+	_draw_circle(dbottle, 14, 18, 8.5, Color(0.20, 0.15, 0.10, 0.26))
+	for step_i in range(11):
+		var bx2 := 7 + step_i
+		var by2 := 14 - step_i / 2
+		_fill_rect(dbottle, bx2, by2 - 3, 5, 6, Color(0.20, 0.58, 0.62, 0.88))
+		_fill_rect(dbottle, bx2 + 1, by2 - 2, 3, 4, Color(0.52, 0.92, 0.90, 0.82))
+	# 瓶中羊皮纸卷
+	_fill_rect(dbottle, 10, 11, 6, 3, Color("#f5e1a4"))
+	_fill_rect(dbottle, 12, 11, 1, 3, Color("#c67c4e"))
+	# 瓶颈与软木塞
+	_fill_rect(dbottle, 18, 7, 4, 4, Color("#2b7a7e"))
+	_fill_rect(dbottle, 21, 6, 3, 3, Color("#b87a44"))
+	# 玻璃高光
+	_fill_rect(dbottle, 9, 10, 6, 1, Color(0.92, 1.0, 1.0, 0.95))
+	_prop_textures["drift_bottle"] = ImageTexture.create_from_image(dbottle)
+
 
 func _generate_entities() -> void:
 	var rab := Image.create(24, 24, false, Image.FORMAT_RGBA8)
-	_draw_circle(rab, 12, 16, 5.5, Color("#f5efe6"))
-	_draw_circle(rab, 16, 13, 3.8, Color("#ffffff"))
-	_fill_rect(rab, 14, 5, 2, 6, Color("#f5efe6"))
-	_fill_rect(rab, 17, 5, 2, 6, Color("#f5efe6"))
-	rab.set_pixel(17, 12, Color("#d81b60"))
+	_draw_circle(rab, 7, 16, 2.4, Color("#fffaf0"))
+	_draw_circle(rab, 12, 16, 5.2, Color("#dfd0ba"))
+	_draw_circle(rab, 12, 15, 4.4, Color("#fff8ec"))
+	_draw_circle(rab, 16, 13, 3.8, Color("#fff8ec"))
+	_draw_circle(rab, 15, 12, 2.2, Color("#ffffff"))
+	_fill_rect(rab, 13, 4, 2, 7, Color("#fff8ec"))
+	_fill_rect(rab, 16, 4, 2, 7, Color("#fff8ec"))
+	_fill_rect(rab, 14, 6, 1, 4, Color("#f7b2b5"))
+	_fill_rect(rab, 17, 6, 1, 4, Color("#f7b2b5"))
+	_fill_rect(rab, 17, 12, 2, 2, Color("#261629"))
+	rab.set_pixel(17, 12, Color("#fffef2"))
+	rab.set_pixel(19, 13, Color("#f28588"))
+	_outline_icon(rab)
 	_entity_textures["wild_rabbit"] = ImageTexture.create_from_image(rab)
 
-	var slm := Image.create(28, 24, false, Image.FORMAT_RGBA8)
-	_draw_circle(slm, 14, 15, 8.5, Color(0.18, 0.72, 0.36, 0.9))
-	_draw_circle(slm, 13, 14, 6.5, Color(0.32, 0.88, 0.48, 0.95))
-	_fill_rect(slm, 10, 13, 2, 3, Color("#1b1b1b"))
-	_fill_rect(slm, 16, 13, 2, 3, Color("#1b1b1b"))
-	_fill_rect(slm, 6, 21, 16, 3, Color(0, 0, 0, 0))
+	# 林间史莱姆：晶莹果冻质感 + 头顶嫩芽小叶 + 内部气泡与高光 + 暖梅色描边
+	var slm := Image.create(28, 26, false, Image.FORMAT_RGBA8)
+	_draw_circle(slm, 14, 17, 8.8, Color("#1c783c"))
+	_draw_circle(slm, 14, 16, 7.6, Color("#2eb857"))
+	_draw_circle(slm, 13, 14.5, 5.8, Color("#57e073"))
+	_fill_rect(slm, 6, 22, 16, 4, Color(0, 0, 0, 0))
+	_fill_rect(slm, 7, 20, 14, 2, Color("#165e30"))
+	# 内部凝核与小气泡
+	_draw_circle(slm, 14, 17, 2.8, Color("#218c46"))
+	_fill_rect(slm, 9, 11, 3, 2, Color("#d4ffdb"))
+	slm.set_pixel(8, 13, Color("#ebffef"))
+	slm.set_pixel(19, 15, Color("#a8f7b8"))
+	# 头顶嫩绿小叶芽
+	_fill_rect(slm, 13, 5, 2, 4, Color("#257a3e"))
+	_fill_rect(slm, 10, 4, 3, 2, Color("#6ee667"))
+	_fill_rect(slm, 15, 3, 4, 2, Color("#96f77e"))
+	# 灵动双眼与腮红
+	_fill_rect(slm, 10, 15, 2, 3, Color("#201824"))
+	_fill_rect(slm, 16, 15, 2, 3, Color("#201824"))
+	slm.set_pixel(10, 15, Color("#ffffff"))
+	slm.set_pixel(16, 15, Color("#ffffff"))
+	slm.set_pixel(8, 17, Color("#7ef7a8"))
+	slm.set_pixel(19, 17, Color("#7ef7a8"))
+	_outline_icon(slm)
 	_entity_textures["forest_slime"] = ImageTexture.create_from_image(slm)
 
-	var boar := Image.create(36, 28, false, Image.FORMAT_RGBA8)
-	_draw_circle(boar, 18, 24, 12, Color(0, 0, 0, 0.25))
-	_draw_circle(boar, 17, 15, 10, Color("#5d4037"))
-	_draw_circle(boar, 24, 16, 7, Color("#4e342e"))
-	_fill_rect(boar, 10, 21, 3, 5, Color("#3e2723"))
-	_fill_rect(boar, 21, 21, 3, 5, Color("#3e2723"))
-	_fill_rect(boar, 29, 17, 4, 2, Color("#fff8e1"))
-	boar.set_pixel(26, 14, Color("#ff5252"))
+	# 矿区岩甲野猪：背覆碎岩与铜矿晶簇、深色刚毛、弯曲白獠牙与凶悍橙眸
+	var boar := Image.create(38, 30, false, Image.FORMAT_RGBA8)
+	_fill_rect(boar, 10, 22, 3, 5, Color("#3b231e"))
+	_fill_rect(boar, 14, 23, 3, 5, Color("#52312a"))
+	_fill_rect(boar, 22, 22, 3, 5, Color("#3b231e"))
+	_fill_rect(boar, 25, 23, 3, 5, Color("#52312a"))
+	_draw_circle(boar, 17, 16, 9.5, Color("#4a2e28"))
+	_draw_circle(boar, 17, 15, 8.2, Color("#6b443b"))
+	_draw_circle(boar, 24.5, 16.5, 6.6, Color("#5c3931"))
+	_draw_circle(boar, 23.5, 15.2, 5.0, Color("#7a4e43"))
+	# 背部岩石甲片与铜矿晶点
+	_fill_rect(boar, 10, 7, 5, 4, Color("#6e737d"))
+	_fill_rect(boar, 11, 7, 3, 2, Color("#a3aab5"))
+	_fill_rect(boar, 15, 6, 6, 4, Color("#5d626b"))
+	_fill_rect(boar, 16, 6, 4, 2, Color("#969da8"))
+	_fill_rect(boar, 18, 8, 2, 2, Color("#e07c3e"))
+	boar.set_pixel(18, 8, Color("#ffc478"))
+	_fill_rect(boar, 21, 8, 4, 3, Color("#472924"))
+	# 鼻盘、双獠牙与怒目
+	_fill_rect(boar, 29, 16, 4, 4, Color("#9c6258"))
+	boar.set_pixel(31, 17, Color("#361a17"))
+	_fill_rect(boar, 29, 18, 3, 2, Color("#fff8e3"))
+	_fill_rect(boar, 31, 15, 2, 3, Color("#fff8e3"))
+	boar.set_pixel(32, 15, Color("#ffffff"))
+	_fill_rect(boar, 26, 14, 2, 2, Color("#ff6e40"))
+	boar.set_pixel(26, 14, Color("#fff5cc"))
+	_fill_rect(boar, 6, 15, 3, 2, Color("#3b231e"))
+	_outline_icon(boar)
 	_entity_textures["rock_boar"] = ImageTexture.create_from_image(boar)
 
+const SeaIcons := preload("res://assets/sea_icons.gd")
+
 func _generate_item_icons() -> void:
+	var lamp := Image.create(30,45,false,Image.FORMAT_RGBA8)
+	SeaIcons.lantern(lamp,true)
+	_outline_icon(lamp)
+	_prop_textures["tide_lamp"] = ImageTexture.create_from_image(lamp)
 	for id in ItemDB.items.keys():
 		_item_textures[id] = _build_item_icon(String(id))
 
@@ -548,6 +719,14 @@ func _build_item_icon(id: String) -> Texture2D:
 	var img := Image.create(24, 24, false, Image.FORMAT_RGBA8)
 	var idef := ItemDB.get_item(id)
 	var cat := String(idef.get("category", ""))
+
+	if id == "tide_lamp" or idef.has("sea_dish"):
+		if id == "tide_lamp":
+			SeaIcons.lantern(img,false)
+		else:
+			SeaIcons.dish(self,img,idef.sea_dish,Color(idef.visual_color))
+		_outline_icon(img)
+		return ImageTexture.create_from_image(img)
 
 	# 1. 穿戴防具与饰品（按 6 大部位生成对应像素造型）
 	if cat == "equipment":

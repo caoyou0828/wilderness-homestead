@@ -30,6 +30,18 @@
       "category": "tool", "station": "hand", "ingredients": { "wood": 2, "fiber": 3 }
     },
     {
+      "id": "craft_cast_net", "output": "cast_net", "count": 1,
+      "category": "tool", "station": "hand", "ingredients": {"rope": 3, "fiber": 4, "stone": 2}
+    },
+    {
+      "id": "craft_crab_pot", "output": "crab_pot", "count": 1,
+      "category": "structure", "station": "hand", "ingredients": {"wood": 4, "rope": 2, "stone": 3}
+    },
+    {
+      "id": "craft_fish_bait", "output": "fish_bait", "count": 4,
+      "category": "material", "station": "hand", "ingredients": {"berry": 1, "fiber": 1}
+    },
+    {
       "id": "craft_stone_axe",
       "output": "stone_axe",
       "count": 1,
@@ -196,6 +208,14 @@
       "category": "structure",
       "station": "workbench",
       "ingredients": { "wood": 4 }
+    },
+    {
+      "id": "craft_wood_gate",
+      "output": "wood_gate",
+      "count": 1,
+      "category": "structure",
+      "station": "hand",
+      "ingredients": { "wood": 2 }
     },
     {
       "id": "craft_wood_floor",
@@ -547,6 +567,48 @@
     {"id": "craft_kneading_board", "output": "kneading_board", "count": 1, "category": "structure", "station": "hand", "ingredients": {"wood": 5, "stone": 2}},
     {"id": "craft_fryer", "output": "fryer", "count": 1, "category": "structure", "station": "workbench", "ingredients": {"iron_ingot": 1, "stone": 4, "wood": 3}},
     {"id": "craft_bakery", "output": "bakery", "count": 1, "category": "structure", "station": "workbench", "ingredients": {"stone": 10, "wood": 4, "charcoal": 1}},
-    {"id": "craft_sickle", "output": "sickle", "count": 1, "category": "tool", "station": "hand", "ingredients": {"stone": 2, "wood": 1, "fiber": 1}}
+    {"id": "craft_sickle", "output": "sickle", "count": 1, "category": "tool", "station": "hand", "ingredients": {"stone": 2, "wood": 1, "fiber": 1}},
+    {"id": "craft_shell_compost", "output": "shell_compost", "count": 1, "category": "material", "station": "hand", "ingredients": {"fan_shell": 1, "kelp": 2}},
+    {"id": "craft_clam_broth", "output": "clam_broth", "count": 1, "category": "roast", "station": "campfire", "ingredients": {"surf_clam": 2, "kelp": 1}},
+    {"id": "craft_coconut_crab", "output": "coconut_crab", "count": 1, "category": "roast", "station": "campfire", "ingredients": {"fiddler_crab": 1, "coconut": 1}},
+    {"id": "roast_sea_bass", "output": "grilled_bass", "count": 1, "category": "roast", "station": "campfire", "ingredients": {"sea_bass": 1}},
+    {"id": "craft_cloud_tea", "output": "cloud_tea", "count": 1, "category": "supply", "station": "hand", "ingredients": {"cloud_herb": 2}},
+    {"id": "craft_cavern_bisque", "output": "cavern_bisque", "count": 1, "category": "roast", "station": "campfire", "ingredients": {"glowcap": 1, "crystal_fish": 1}},
+    {"id": "craft_toasted_acorn", "output": "toasted_acorn", "count": 1, "category": "roast", "station": "campfire", "ingredients": {"acorn": 1}},
+    {"id": "craft_maple_chestnut", "output": "maple_chestnut", "count": 1, "category": "roast", "station": "campfire", "ingredients": {"chestnut": 3, "maple_sap": 1}},
+    {"id": "craft_cherry_peach", "output": "cherry_peach", "count": 1, "category": "supply", "station": "hand", "ingredients": {"wild_cherry": 2, "peach": 1}},
+    {"id": "craft_honey_pear", "output": "honey_pear", "count": 1, "category": "roast", "station": "campfire", "ingredients": {"pear": 1, "honey": 1}},
+    {"id": "craft_carp_broth", "output": "carp_broth", "count": 1, "category": "roast", "station": "campfire", "ingredients": {"crucian": 1, "onion": 1}},
+    {"id": "craft_trout_smoke", "output": "trout_smoke", "count": 1, "category": "roast", "station": "campfire", "ingredients": {"brook_trout": 1, "wood": 1}},
+    {"id": "craft_sardine_skewer", "output": "sardine_skewer", "count": 1, "category": "roast", "station": "campfire", "ingredients": {"sardine": 2, "wood": 1}},
+    {"id": "craft_prawn_rice", "output": "prawn_rice", "count": 1, "category": "roast", "station": "campfire", "ingredients": {"river_prawn": 2, "rice": 1}},
+    {"id": "craft_citrus_crab", "output": "citrus_crab", "count": 1, "category": "roast", "station": "campfire", "ingredients": {"blue_crab": 1, "mandarin": 1}},
+    {"id": "craft_garlic_oyster", "output": "garlic_oyster", "count": 1, "category": "roast", "station": "campfire", "ingredients": {"oyster": 2, "garlic": 1}},
+    {"id": "craft_lobster_feast", "output": "lobster_feast", "count": 1, "category": "roast", "station": "campfire", "ingredients": {"rock_lobster": 1, "butter": 1, "garlic": 1}},
+    {"id": "craft_ember_stew", "output": "ember_stew", "count": 1, "category": "roast", "station": "campfire", "ingredients": {"firefin": 1, "glowcap": 2}},
+    {"id": "craft_hardwood_rod", "output": "hardwood_rod", "count": 1, "category": "tool", "station": "workbench", "ingredients": {"hardwood": 3, "pine_resin": 1, "rope": 2, "copper_ingot": 1}},
+    {"id": "split_hardwood", "output": "wood", "count": 3, "category": "material", "station": "hand", "ingredients": {"hardwood": 1}},
+    {"id": "twist_birch_rope", "output": "rope", "count": 1, "category": "material", "station": "hand", "ingredients": {"birch_bark": 2}},
+    {"id": "craft_resin_torch", "output": "torch", "count": 2, "category": "tool", "station": "hand", "ingredients": {"wood": 1, "pine_resin": 1}},
+    {"id": "boil_maple_sugar", "output": "sugar", "count": 2, "category": "roast", "station": "campfire", "ingredients": {"maple_sap": 2}},
+    {"id": "save_apple_seed", "output": "apple_seed", "count": 1, "category": "material", "station": "hand", "ingredients": {"apple": 1}},
+    {"id": "save_cherry_pit", "output": "cherry_pit", "count": 1, "category": "material", "station": "hand", "ingredients": {"wild_cherry": 1}},
+    {"id": "save_peach_pit", "output": "peach_pit", "count": 1, "category": "material", "station": "hand", "ingredients": {"peach": 1}},
+    {"id": "save_pear_seed", "output": "pear_seed", "count": 1, "category": "material", "station": "hand", "ingredients": {"pear": 1}},
+    {"id": "save_chestnut_seed", "output": "chestnut_seed", "count": 1, "category": "material", "station": "hand", "ingredients": {"chestnut": 1}},
+    {"id": "save_mandarin_seed", "output": "mandarin_seed", "count": 1, "category": "material", "station": "hand", "ingredients": {"mandarin": 1}},
+    {"id": "craft_moon_roll", "output": "moon_roll", "count": 1, "category": "roast", "station": "campfire", "ingredients": {"moon_squid": 1, "kelp": 1}},
+    {"id": "craft_glass_soup", "output": "glass_soup", "count": 1, "category": "roast", "station": "campfire", "ingredients": {"glass_eel": 1, "glowcap": 1}},
+    {"id": "craft_snow_skewer", "output": "snow_skewer", "count": 1, "category": "roast", "station": "campfire", "ingredients": {"ice_smelt": 1, "salt": 1}},
+    {"id": "craft_honey_salmon", "output": "honey_salmon", "count": 1, "category": "roast", "station": "campfire", "ingredients": {"fall_salmon": 1, "honey": 1}},
+    {"id": "craft_tuna_pocket", "output": "tuna_pocket", "count": 1, "category": "roast", "station": "campfire", "ingredients": {"striped_tuna": 1, "rice": 1}},
+    {"id": "craft_ginger_mitten", "output": "ginger_mitten", "count": 1, "category": "roast", "station": "campfire", "ingredients": {"mitten_crab": 1, "ginger": 1}},
+    {"id": "craft_pond_pot", "output": "pond_pot", "count": 1, "category": "roast", "station": "campfire", "ingredients": {"pond_snail": 1, "pond_loach": 1}},
+    {"id": "craft_rain_broth", "output": "rain_broth", "count": 1, "category": "roast", "station": "campfire", "ingredients": {"reed_carp": 1, "rain_catfish": 1}},
+    {"id": "craft_prawn_roll", "output": "prawn_roll", "count": 1, "category": "roast", "station": "campfire", "ingredients": {"tiger_prawn": 1, "flatfish": 1}},
+    {"id": "craft_octo_skewer", "output": "octo_skewer", "count": 1, "category": "roast", "station": "campfire", "ingredients": {"mackerel": 1, "little_octopus": 1}},
+    {"id": "craft_urchin_bream", "output": "urchin_bream", "count": 1, "category": "roast", "station": "campfire", "ingredients": {"sea_urchin": 1, "red_bream": 1}},
+    {"id": "craft_eel_shrimp", "output": "eel_shrimp", "count": 1, "category": "roast", "station": "campfire", "ingredients": {"river_eel": 1, "cave_shrimp": 1}},
+    {"id": "craft_tide_ring", "output": "tide_ring", "count": 1, "category": "equip", "station": "workbench", "ingredients": {"fan_shell": 3, "cloud_herb": 2, "echo_shard": 3}}
   ]
 }

@@ -60,7 +60,19 @@ func _ready() -> void:
 	disp_title.text = "显示模式"
 	disp_title.add_theme_font_size_override("font_size", 14)
 	disp_title.add_theme_color_override("font_color", Color("#fff59d"))
-	add_child(disp_title)
+	var display_header:=HBoxContainer.new()
+	add_child(display_header)
+	disp_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	display_header.add_child(disp_title)
+	var light:=CheckBox.new()
+	light.text="柔光与场景调色"
+	light.tooltip_text="关闭可减少全屏渲染开销，灯火和夜间保护保持有效。"
+	light.button_pressed=Preferences.soft_light
+	light.toggled.connect(func(on:bool):
+		Preferences.soft_light=on
+		Preferences.queue_save()
+	)
+	display_header.add_child(light)
 
 	var disp_row := HBoxContainer.new()
 	disp_row.add_theme_constant_override("separation", 8)
