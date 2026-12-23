@@ -99,7 +99,10 @@ func _draw_entry(c: Dictionary) -> void:
 	_center(652,175,234,CropRules.repeat_text(c),17,LEAF)
 	_center(886,175,197,"基础产量  %s 个" % CropRules.yield_text(c),16,INK)
 	_draw_stages(c)
-	_label(482,382,604,c.tip,14,INK)
+	var tip:String=c.tip
+	if SoilRules.GIANTS.has(c.id):
+		tip="丰收奖  ·  同种 2×2 每株生长平均地力 ≥%d，全部成熟后首采加送三星%s。"%[SoilRules.GIANT_MIN,ItemDB.get_item_name(SoilRules.GIANTS[c.id])]
+	_label(482,382,604,tip,14,INK)
 	_label(482,402,604,_tip(c),13,LEAF)
 	_label(482,422,604,SoilRules.crop_requirements(c),14,INK)
 	draw_rect(Rect2(480,436,600,2),Color("#d9ac71"))

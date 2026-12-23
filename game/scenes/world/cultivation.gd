@@ -40,7 +40,7 @@ func set_fertility(tx: int, ty: int, amount: int) -> void:
 	var value := clampi(amount,0,100)
 	chunk.fertility[key] = value
 	chunk.dirty = true
-	if world.chunk_stream.is_chunk_active(sp[0],sp[1]) and SoilRules.band(before) != SoilRules.band(value):
+	if SoilRules.band(before) != SoilRules.band(value):
 		world.views.redraw_terrain("%d,%d" % [sp[0],sp[1]])
 
 func fertilize(tx: int, ty: int, item_id: String) -> bool:
@@ -116,6 +116,7 @@ func flower_bonus(tx: int, ty: int, cdef: Dictionary) -> bool:
 func remove_crop(tx: int, ty: int, cdata: Dictionary, key: String) -> void:
 	var plant: Dictionary = cdata.crops[key]
 	cdata.crops.erase(key)
+	cdata.erase("_habitats")
 	cdata["dirty"] = true
 	world.views.remove(Vector2i(tx, ty), "crop")
 	if plant.get("trellis", false) and GameManager.add_item("trellis", 1) > 0:
@@ -155,6 +156,11 @@ func sowing_error(tx: int, ty: int, cdef: Dictionary) -> String:
 		return "需要 1 座藤架。按 Tab 用木头 ×2 和干草 ×1 制作，或去货摊购买。"
 	return ""
 
+func can_plant_tree(tx: int, ty: int) -> bool:
+	if world.in_interior or world.on_expedition or world.get_tile_type(tx,ty) not in ["grass","savanna_grass","forest_floor"]:
+		return false
+	return not world.is_tile_blocked(tx,ty,true)
+
 func plant_seed(tx: int, ty: int, seed_item_id: String) -> bool:
 	if world.in_interior:
 		EventBus.toast_requested.emit("农舍室内地板上无法播种，请前往室外农田。", Color("#ffb74d"))
@@ -167,14 +173,17 @@ func plant_seed(tx: int, ty: int, seed_item_id: String) -> bool:
 	var lkey := "%d,%d" % [sp[2], sp[3]]
 
 	if bool(idef.get("plant_tree", false)):
-		var ttype := world.get_tile_type(tx, ty)
-		if not (ttype in ["grass", "savanna_grass", "forest_floor"]):
-			EventBus.toast_requested.emit("树种需要种在草地或林地上。", Color("#ffb74d"))
-			return false
-		if world.is_tile_blocked(tx, ty, true):
+		if not can_plant_tree(tx,ty):
+			EventBus.toast_requested.emit("树种需要种在空旷的草地或林地上。", Color("#ffb74d"))
 			return false
 		var sapling := WorldGenerator.make_prop_dict("tree_sapling")
-		cdata["props"][lkey] = sapling
+		var species := String(idef.get("tree_species",""))
+		if species.is_empty():
+			species = world.generator.tree_species(Vector2i(tx,ty),world.get_biome_at(tx,ty))
+		sapling.species = species
+		sapling.planted = true
+		sapling.growth = 4 if seed_item_id == "tree_seed" else int(ItemDB.trees[species].growth)
+		world.chunk_stream.set_prop(cdata, lkey, sapling)
 		cdata["dirty"] = true
 		if world.chunk_stream.is_chunk_active(sp[0], sp[1]):
 			world.views.spawn("prop", Vector2i(tx, ty), sapling)
@@ -198,15 +207,94 @@ func plant_seed(tx: int, ty: int, seed_item_id: String) -> bool:
 	if cdef.get("water_edge", false) and near_water(tx, ty):
 		world.set_outdoor_tile_type(tx, ty, "tilled_wet")
 	cdata["crops"][lkey] = crop_dict
+	cdata.erase("_habitats")
 	cdata["dirty"] = true
 	if world.chunk_stream.is_chunk_active(sp[0], sp[1]):
 		world.views.spawn("crop", Vector2i(tx, ty), crop_dict)
 	SfxManager.play("pickup")
 	return true
 
+# 被占用的滩涂保留再生记录，移走地板、建筑或巢穴后才随下一次晨潮恢复。
+func _replenish_shore(chunk: Dictionary, day: int, active: bool) -> void:
+	var due: Dictionary = chunk.shore_returns
+	for key in due.keys():
+		var entry: Dictionary = due[key]
+		if int(entry.day) > day or chunk.props.has(key) or chunk.crops.has(key):
+			continue
+		var local := Vector2i(int(key.get_slice(",",0)),int(key.get_slice(",",1)))
+		var tile := Vector2i(chunk.cx,chunk.cy) * MainWorld.CHUNK_SIZE + local
+		if chunk.tiles[local.y * MainWorld.CHUNK_SIZE + local.x] != "sand" or world.ranch.nests.has(world.ranch.key_at(tile)):
+			continue
+		if not world.construction.outdoor_structure(tile.x,tile.y).is_empty():
+			continue
+		var prop := WorldGenerator.make_prop_dict(entry.type)
+		world.chunk_stream.set_prop(chunk, key, prop)
+		due.erase(key)
+		chunk.dirty = true
+		if active:
+			world.views.spawn("prop",tile,prop)
+
+func _storm_wash_shore(new_day: int) -> void:
+	# 雨雪次日潮水冲刷海湾：额外冲上漂流木与彩扇贝壳，并低概率带来漂流瓶或沉船漂流箱。
+	var gen := world.generator
+	if gen == null or gen.island == null:
+		return
+	var spawn := gen.spawn_tile
+	var candidates: Array[Vector2i] = []
+	for dy in range(-5, 6):
+		for dx in range(-26, 27):
+			var t := spawn + Vector2i(dx, dy)
+			if absi(dx) <= 4 and absi(dy) <= 1:
+				continue
+			if t.x < 4 or t.y < 4 or t.x >= gen.size - 4 or t.y >= gen.size - 4:
+				continue
+			var d: float = gen.island.inland(Vector2(t) + Vector2.ONE * 0.5)
+			if d < 0.4 or d > 4.6:
+				continue
+			var sp := world.split_tile(t.x, t.y)
+			var cdata := world.chunk_stream.ensure_chunk(sp[0], sp[1])
+			if cdata.is_empty():
+				continue
+			var lkey := "%d,%d" % [sp[2], sp[3]]
+			if cdata.tiles[sp[3] * MainWorld.CHUNK_SIZE + sp[2]] != "sand":
+				continue
+			if cdata.props.has(lkey) or cdata.crops.has(lkey) or world.ranch.nests.has(world.ranch.key_at(t)):
+				continue
+			if not world.construction.outdoor_structure(t.x, t.y).is_empty():
+				continue
+			candidates.append(t)
+	if candidates.is_empty():
+		return
+	candidates.shuffle()
+	var placed := 0
+	var special_kind := ""
+	var roll_sp := randf()
+	if roll_sp < 0.24:
+		special_kind = "flotsam_chest"
+	elif roll_sp < 0.66:
+		special_kind = "drift_bottle"
+	var want_extra := mini(candidates.size(), randi_range(4, 6))
+	for i in range(want_extra):
+		var tile := candidates[i]
+		var kind := special_kind if (i == 0 and not special_kind.is_empty()) else ("drift_log" if i % 2 == 0 else "shell_fan")
+		var sp2 := world.split_tile(tile.x, tile.y)
+		var chunk2 := world.chunk_stream.ensure_chunk(sp2[0], sp2[1])
+		var lkey2 := "%d,%d" % [sp2[2], sp2[3]]
+		var prop := WorldGenerator.make_prop_dict(kind)
+		world.chunk_stream.set_prop(chunk2, lkey2, prop)
+		chunk2.dirty = true
+		if world.chunk_stream.is_chunk_active(sp2[0], sp2[1]):
+			world.views.spawn("prop", tile, prop)
+		placed += 1
+	if placed > 0:
+		var bonus_tip := "好像还有罕见的漂流物！" if not special_kind.is_empty() else "去沙滩巡逻看看吧。"
+		EventBus.toast_requested.emit("昨夜风雨退潮，海浪往沙滩冲上了新的漂流木与贝壳，" + bonus_tip, Color("#80deea"))
+
 func on_new_day(new_day: int, wet_weather: bool, season: String) -> void:
 	# 第 N 天的浇水在 N+1 日清晨结算，跨季也按浇水当天判断。
 	world.ranch.daily(new_day)
+	_tend_guarded_fields()
+	var storm_wash := world.generator != null and world.generator.island != null and TimeManager.was_wet_yesterday()
 	var yesterday := TimeManager.season_on(new_day - 1)
 	for ckey in world.chunks.keys():
 		var cdata: Dictionary = world.chunks[ckey]
@@ -216,6 +304,12 @@ func on_new_day(new_day: int, wet_weather: bool, season: String) -> void:
 		var cx := int(parts[0])
 		var cy := int(parts[1])
 		var active := world.chunk_stream.is_chunk_active(cx, cy)
+		if cdata.has("shore_returns"):
+			if storm_wash:
+				for sr_entry in cdata.shore_returns.values():
+					if sr_entry.get("type") in ["drift_log", "shell_fan"]:
+						sr_entry["day"] = mini(int(sr_entry["day"]), new_day)
+			_replenish_shore(cdata, new_day, active)
 		var tiles: PackedStringArray = cdata["tiles"]
 		var terrain_changed := false
 
@@ -253,14 +347,25 @@ func on_new_day(new_day: int, wet_weather: bool, season: String) -> void:
 			var pp := String(pkey).split(",")
 			var tx2 := cx * MainWorld.CHUNK_SIZE + int(pp[0])
 			var ty2 := cy * MainWorld.CHUNK_SIZE + int(pp[1])
-			if active and ptype == "tree" and prop.has("picked_day") and new_day - int(prop["picked_day"]) == 3:
-				world.views.refresh_at(tx2, ty2, "prop")
+			if ptype in ["tree","coconut_palm"] and prop.has("picked_day"):
+				var interval := int(WorldGenerator.Shore.REGEN_DAYS.coconut_palm)
+				if ptype == "tree":
+					var species := world.generator.tree_species(Vector2i(tx2,ty2),world.generator.get_biome_at_tile(tx2,ty2),prop)
+					interval = int(ItemDB.trees[species].interval)
+				if new_day - int(prop.picked_day) == interval:
+					world.views.refresh_at(tx2, ty2, "prop")
 			if ptype == "tree_sapling" and season != "winter":
 				prop["grow_days"] = int(prop.get("grow_days", 0)) + 1
-				if int(prop["grow_days"]) >= 4:
-					cdata["props"][pkey] = WorldGenerator.make_prop_dict("tree")
-					if active:
-						world.views.spawn("prop", Vector2i(tx2, ty2), cdata["props"][pkey])
+				cdata.dirty = true
+				if int(prop.grow_days) >= int(prop.get("growth",4)):
+					var tree := WorldGenerator.make_prop_dict("tree")
+					tree.species = world.generator.tree_species(Vector2i(tx2,ty2),world.generator.get_biome_at_tile(tx2,ty2),prop)
+					tree.planted = true
+					world.chunk_stream.set_prop(cdata, pkey, tree)
+					if world.views.terrains.has(ckey):
+						world.views.spawn("prop", Vector2i(tx2, ty2), tree)
+				elif active:
+					world.views.refresh_at(tx2,ty2,"prop")
 			elif ptype == "berry_bush" and not bool(prop.get("has_fruit", true)) and season != "winter":
 				prop["regrow"] = int(prop.get("regrow", 0)) + 1
 				if int(prop["regrow"]) >= 3:
@@ -282,7 +387,7 @@ func on_new_day(new_day: int, wet_weather: bool, season: String) -> void:
 			var tx3 := cx * MainWorld.CHUNK_SIZE + lx2
 			var ty3 := cy * MainWorld.CHUNK_SIZE + ly2
 			var t3 := tiles[ly2 * MainWorld.CHUNK_SIZE + lx2]
-			if not cdata["props"].has(lkey2) and not cdata["crops"].has(lkey2) and not cdata["structures"].has(lkey2):
+			if not cdata["props"].has(lkey2) and not cdata["crops"].has(lkey2) and not cdata["structures"].has(lkey2) and world.construction.outdoor_structure(tx3,ty3).is_empty():
 				if world.mountain.trailhead.distance_to(Vector2i(tx3,ty3))>2.5 and not world.caves.entrances.any(func(p): return p.distance_to(Vector2i(tx3,ty3))<=2.5) and t3 in ["grass", "savanna_grass", "forest_floor", "rock_ground"]:
 					var weights: Dictionary = ItemDB.get_biome(cdata.biomes[ly2 * MainWorld.CHUNK_SIZE + lx2]).get("prop_weights", {})
 					var wkeys := weights.keys()
@@ -290,7 +395,7 @@ func on_new_day(new_day: int, wet_weather: bool, season: String) -> void:
 						var cand := String(wkeys[randi() % wkeys.size()])
 						if cand != "tree":
 							var new_prop := WorldGenerator.make_prop_dict(cand)
-							cdata["props"][lkey2] = new_prop
+							world.chunk_stream.set_prop(cdata, lkey2, new_prop)
 							if active:
 								world.views.spawn("prop", Vector2i(tx3, ty3), new_prop)
 
@@ -315,3 +420,24 @@ func on_new_day(new_day: int, wet_weather: bool, season: String) -> void:
 
 	if total_sprinkled > 0:
 		EventBus.toast_requested.emit("自动洒水器已为你清晨浇灌 %d 块农田！" % total_sprinkled, Color("#81d4fa"))
+	if storm_wash:
+		_storm_wash_shore(new_day)
+
+# 按稻草人的覆盖范围汇总，只给已有作物的格子加一次地力。
+func _tend_guarded_fields() -> void:
+	var field := {}
+	for chunk:Dictionary in world.chunks.values():
+		for key:String in chunk.structures:
+			if chunk.structures[key].id!="straw_guard":
+				continue
+			var anchor:=Vector2i(chunk.cx,chunk.cy)*MainWorld.CHUNK_SIZE+Vector2i(int(key.get_slice(",",0)),int(key.get_slice(",",1)))
+			for offset in world.construction.guard_offsets():
+				field[anchor+offset] = true
+	for at:Vector2i in field:
+		var chunk := world.chunk_stream.at_tile(at.x,at.y)
+		if chunk.is_empty():
+			continue
+		var k:=world.chunk_stream.local_key(at.x,at.y)
+		if chunk.crops.has(k):
+			chunk.fertility[k]=mini(100,int(chunk.fertility.get(k,SoilRules.DEFAULT))+1)
+			chunk.dirty=true

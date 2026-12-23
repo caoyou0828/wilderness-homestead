@@ -123,11 +123,22 @@ func build() -> void:
 				card2.tooltip_text = "%s · 每次 %s 个 · 无星单价 %d 金\n%s\n%s" % [CropRules.KINDS[c.growth], CropRules.yield_text(c), ItemDB.get_sell_price(c.produce_id), SoilRules.crop_requirements(c), c.tip]
 			list.add_child(card2)
 
+	var shortcuts := HBoxContainer.new()
+	view.right.add_child(shortcuts)
 	var animals := Button.new()
-	animals.text = "动物商队  [V]    购买家畜、伙伴与坐骑"
+	animals.text = "动物商队  [V]"
+	animals.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	UIHelper.style_button(animals,Color("#543677"),Color("#79529a"))
 	animals.pressed.connect(func(): GameManager.world_node.ranch.requested.emit("shop",""))
-	view.right.add_child(animals)
+	shortcuts.add_child(animals)
+	if island:
+		var mail := Button.new()
+		mail.text = "雾海回信  [N]"
+		mail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mail.focus_mode = Control.FOCUS_NONE
+		UIHelper.style_button(mail,Color("#235953"),Color("#33726a"))
+		mail.pressed.connect(func(): EventBus.open_journal_requested.emit(false))
+		shortcuts.add_child(mail)
 	var sell_lbl := Label.new()
 	sell_lbl.text = "点击背包物品即时出售（置灰项为不可出售特殊物品）"
 	view.right.add_child(sell_lbl)

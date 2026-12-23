@@ -104,7 +104,7 @@ static func draw_world_mount(canvas: CanvasItem, rid: String, mirror: bool, phas
 			_draw_icebag(canvas, Vector2(-15.5, -24.5), tint)
 	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
 
-static func draw_mount_back_layer(canvas: CanvasItem, rid: String, dir: String, phase: float, moving: bool, sprinting: bool, gear: String, alt: float, bob: float, tilt: float, tint: Color) -> Dictionary:
+static func draw_mount_back_layer(canvas: CanvasItem, rid: String, dir: String, phase: float, moving: bool, sprinting: bool, gear: String, alt: float, bob: float, tilt: float, tint: Color, horn_pose: float = 0.0) -> Dictionary:
 	# 返回 {"bridle": Vector2, "saddle_y": float}（均在 canvas 本地坐标下）
 	var side := (dir == "right" or dir == "left")
 	var mirror := -1.0 if dir == "left" else 1.0
@@ -116,20 +116,20 @@ static func draw_mount_back_layer(canvas: CanvasItem, rid: String, dir: String, 
 	elif dir == "down":
 		bridle = _draw_quadruped_front_backlayer(canvas, rid, phase, moving, sprinting, gear, tint)
 	elif dir == "up":
-		bridle = _draw_quadruped_rear_backlayer(canvas, rid, phase, moving, sprinting, gear, tint)
+		bridle = _draw_quadruped_rear_backlayer(canvas, rid, phase, moving, sprinting, gear, tint, horn_pose)
 	else:
-		bridle = _draw_quadruped_side(canvas, rid, phase, moving, sprinting, gear, tint)
+		bridle = _draw_quadruped_side(canvas, rid, phase, moving, sprinting, gear, tint, true, false, false, horn_pose)
 	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
 	return {"bridle": tf * bridle}
 
-static func draw_mount_front_layer(canvas: CanvasItem, rid: String, dir: String, phase: float, moving: bool, sprinting: bool, gear: String, alt: float, bob: float, tilt: float, tint: Color) -> void:
+static func draw_mount_front_layer(canvas: CanvasItem, rid: String, dir: String, phase: float, moving: bool, sprinting: bool, gear: String, alt: float, bob: float, tilt: float, tint: Color, horn_pose: float = 0.0) -> void:
 	var mirror := -1.0 if dir == "left" else 1.0
 	var tf := Transform2D(tilt * mirror, Vector2(mirror, 1.0), 0.0, Vector2(0.0, -alt + bob))
 	canvas.draw_set_transform_matrix(tf)
 	if rid == "falcon":
 		_draw_falcon_front(canvas, dir, phase, moving, gear, tint)
 	elif dir == "down":
-		_draw_quadruped_front_forelayer(canvas, rid, phase, moving, gear, tint)
+		_draw_quadruped_front_forelayer(canvas, rid, phase, moving, gear, tint, horn_pose)
 	elif dir == "up":
 		_draw_quadruped_rear_forelayer(canvas, rid, phase, moving, sprinting, gear, tint)
 	else:
@@ -140,7 +140,7 @@ static func draw_mount_front_layer(canvas: CanvasItem, rid: String, dir: String,
 
 # ==================== 四足坐骑（骏马 / 驮牛）侧面 ====================
 
-static func _draw_quadruped_side(canvas: CanvasItem, rid: String, phase: float, moving: bool, sprinting: bool, gear: String, tint: Color, has_saddle: bool = true, grazing: bool = false, sleeping: bool = false) -> Vector2:
+static func _draw_quadruped_side(canvas: CanvasItem, rid: String, phase: float, moving: bool, sprinting: bool, gear: String, tint: Color, has_saddle: bool = true, grazing: bool = false, sleeping: bool = false, horn_pose: float = 0.0) -> Vector2:
 	var is_ox := (rid == "ox")
 	var coat := (Color("#ab6338") if is_ox else Color("#c16d3c")) * tint
 	var coat_hi := (Color("#cb8454") if is_ox else Color("#dc8d54")) * tint
@@ -190,15 +190,19 @@ static func _draw_quadruped_side(canvas: CanvasItem, rid: String, phase: float, 
 	if is_ox:
 		_oval(canvas, tail_pts[2], 3.0, 2.4, mane)
 
-	# 4. 身体躯干
+	# 4. 身体躯干与肌肉层次线
 	if is_ox:
 		_outlined_ellipse(canvas, Vector2(-2, -18.5), 18.5, 9.8, coat, coat_hi)
-		# 驮牛厚实肩峰
+		# 驮牛厚实肩峰与胸垂褶
 		_outlined_ellipse(canvas, Vector2(9, -23.0), 8.2, 6.2, coat, coat_hi)
+		canvas.draw_colored_polygon(PackedVector2Array([Vector2(11, -16), Vector2(18, -14), Vector2(15, -10), Vector2(9, -12)]), coat_dark)
+		canvas.draw_line(Vector2(-10, -21), Vector2(-9, -13), coat_dark, 1.3)
 	else:
 		_outlined_ellipse(canvas, Vector2(-2, -19.0), 17.5, 8.2, coat, coat_hi)
-		# 骏马胸肌弧度
+		# 骏马胸肌弧度与后胯肌理线
 		_outlined_ellipse(canvas, Vector2(11, -19.0), 7.2, 7.6, coat, coat_hi)
+		canvas.draw_line(Vector2(-10.5, -21.5), Vector2(-9.5, -14.0), coat_dark, 1.2)
+		canvas.draw_line(Vector2(7.5, -21.0), Vector2(8.5, -14.5), coat_dark, 1.2)
 
 	# 5. 近侧双腿（与远侧反相；睡眠时收腿卧地）
 	if sleeping:
@@ -215,74 +219,94 @@ static func _draw_quadruped_side(canvas: CanvasItem, rid: String, phase: float, 
 			for fpos in [Vector2(-11 + h_near.x, -3.5 + h_near.y), Vector2(12 + f_near.x, -3.5 + f_near.y)]:
 				_px_rect(canvas, fpos + Vector2(-1.4, 0), Vector2(2.8, 2.2), Color("#f6e7d4") * tint)
 
-	# 6. 马鞍鞍毯与肚带（已装鞍时显示）
+	# 6. 马鞍鞍毯、金边铆钉与肚带（已装鞍时显示）
 	if has_saddle:
 		var blanket_col := (Color("#376775") if is_ox else Color("#8f3430")) * tint
+		var blanket_hi := blanket_col.lightened(0.18)
 		var trim_col := Color("#e9c46a") * tint
 		_px_rect(canvas, Vector2(-12, -27.5), Vector2(18, 11.0), OUTLINE)
 		_px_rect(canvas, Vector2(-11, -26.5), Vector2(16, 9.0), blanket_col)
+		_px_rect(canvas, Vector2(-10, -26.0), Vector2(14, 2.0), blanket_hi)
 		_px_rect(canvas, Vector2(-11, -19.2), Vector2(16, 1.6), trim_col)
-		# 皮肚带
+		for rx in [-9.0, -3.0, 3.0]:
+			_px_rect(canvas, Vector2(rx, -20.8), Vector2(1.2, 1.2), Color("#fff1a8") * tint)
+		# 皮肚带与铜扣
 		_px_rect(canvas, Vector2(-3.5, -19.5), Vector2(3.2, 10.2), Color("#4a2d1b") * tint)
+		_px_rect(canvas, Vector2(-3.1, -14.5), Vector2(2.4, 2.0), trim_col)
 
 	# 7. 颈部与头部（支持行进点头、低头吃草、闭眼安睡）
 	var head_nod := sin(phase * 1.0) * (1.8 if moving else 0.4)
 	var graze_drop := 9.0 + sin(phase * 3.2) * 1.1 if (grazing and not sleeping and not moving) else 0.0
 	if is_ox:
-		var head_c := Vector2(19.0 + graze_drop * 0.3, -22.5 + head_nod * 0.6 + graze_drop)
+		var head_c := Vector2(19.0 + horn_pose * 3.0 + graze_drop * 0.3, -22.5 + horn_pose * 7.0 + head_nod * 0.6 + graze_drop)
 		_outlined_ellipse(canvas, head_c, 7.6, 6.4, coat, coat_hi)
-		# 牛角
-		var h_pts := PackedVector2Array([head_c + Vector2(-2, -4), head_c + Vector2(-1, -10), head_c + Vector2(3, -12)])
+		# 侧耳与内耳阴影
+		_outlined_ellipse(canvas, head_c + Vector2(-4.5, -1.5), 2.8, 1.6, coat_dark, coat)
+		# 双层高光弯牛角与深色角尖
+		var h_pts := PackedVector2Array([head_c + Vector2(-2, -4), head_c + Vector2(-1 + horn_pose * 5.0, -10 + horn_pose * 3.0), head_c + Vector2(3 + horn_pose * 9.0, -12.5 + horn_pose * 7.5)])
 		canvas.draw_polyline(h_pts, OUTLINE, 4.4)
-		canvas.draw_polyline(h_pts, Color("#ffdb92") * tint, 2.2)
-		# 宽鼻吻 + 铜鼻环
-		_outlined_ellipse(canvas, head_c + Vector2(5.5, 2.0), 4.0, 3.0, Color("#b98468") * tint, Color("#d4a389") * tint)
-		canvas.draw_arc(head_c + Vector2(7.0, 4.2), 2.1, 0.0, TAU, 10, Color("#e8c35f") * tint, 1.3)
+		canvas.draw_polyline(h_pts, Color("#e8c374") * tint, 2.4)
+		canvas.draw_line(head_c + Vector2(-1.6, -5), head_c + Vector2(-0.6, -9.8), Color("#fff5c4") * tint, 1.1)
+		_px_rect(canvas, h_pts[2] - Vector2.ONE, Vector2(2.0, 2.0), Color("#473026") * tint)
+		# 宽鼻吻 + 鼻孔 + 铜鼻环
+		_outlined_ellipse(canvas, head_c + Vector2(5.5, 2.0), 4.2, 3.1, Color("#b98468") * tint, Color("#dfb298") * tint)
+		_px_rect(canvas, head_c + Vector2(5.8, 1.4), Vector2(1.3, 1.3), Color("#4a2620") * tint)
+		_px_rect(canvas, head_c + Vector2(7.8, 1.6), Vector2(1.2, 1.2), Color("#4a2620") * tint)
+		canvas.draw_arc(head_c + Vector2(7.0, 4.2), 2.1, 0.0, TAU, 10, Color("#ffd559") * tint, 1.4)
 		if sleeping:
 			_px_rect(canvas, head_c + Vector2(1.0, -1.0), Vector2(3.2, 1.2), Color("#221c2a"))
 		else:
-			_px_rect(canvas, head_c + Vector2(1.5, -2.2), Vector2(2.2, 2.8), Color("#221c2a"))
-			_px_rect(canvas, head_c + Vector2(1.8, -1.9), Vector2(1.0, 1.0), Color("#ffffdf"))
+			_px_rect(canvas, head_c + Vector2(1.5, -2.2), Vector2(2.3, 2.8), Color("#221c2a"))
+			_px_rect(canvas, head_c + Vector2(2.4, -0.4), Vector2(1.1, 1.0), Color("#593220"))
+			_px_rect(canvas, head_c + Vector2(1.7, -2.0), Vector2(1.1, 1.1), Color("#ffffeb"))
 		if has_saddle:
 			canvas.draw_line(head_c + Vector2(-2, -5), head_c + Vector2(3, 4), Color("#4e2c18") * tint, 1.6)
+			canvas.draw_circle(head_c + Vector2(3.2, 3.8), 1.3, Color("#ffd966") * tint)
 		return head_c + Vector2(4.0, 2.6)
 	else:
-		# 骏马优雅颈部（低头吃草时向下俯伸）
-		var neck_top := Vector2(15.0 + graze_drop * 0.75, -34.0 + head_nod + graze_drop * 1.45)
-		var neck_pts := PackedVector2Array([Vector2(9, -20), neck_top, neck_top + Vector2(7.0, 3.0), Vector2(16, -18)])
-		canvas.draw_colored_polygon(neck_pts, OUTLINE)
-		canvas.draw_colored_polygon(PackedVector2Array([Vector2(10.5, -20), neck_top + Vector2(0.5, 1.5), neck_top + Vector2(5.6, 3.5), Vector2(15.5, -19)]), coat)
-		# 飘逸鬃毛（沿颈背法线偏移，避免低头吃草时多边形自交）
-		var mane_wave := sin(phase * 1.4) * (1.8 if moving else 0.3)
+		# 轮廓、毛色与鬃毛共用颈部法线，以便低头经过水平位置时仍有稳定的宽度。
 		var neck_base := Vector2(9.0, -20.0)
+		var neck_top := Vector2(15.0 + graze_drop * 0.75, -34.0 + head_nod + graze_drop * 1.45)
 		var neck_dir := (neck_top - neck_base).normalized()
 		var neck_out := Vector2(neck_dir.y, -neck_dir.x)
-		if neck_out.y > 0.2:
-			neck_out = -neck_out
+		var neck_pts := PackedVector2Array([neck_base, neck_top, neck_top - neck_out * 7.5, neck_base - neck_out * 7.5])
+		canvas.draw_colored_polygon(neck_pts, OUTLINE)
+		canvas.draw_colored_polygon(PackedVector2Array([
+			neck_base - neck_out * 1.2, neck_top - neck_out * 1.2,
+			neck_top - neck_out * 6.3, neck_base - neck_out * 6.3
+		]), coat)
+		canvas.draw_line(neck_base - neck_out * 4.0, neck_top - neck_out * 4.0, coat_hi, 1.8)
+		var mane_wave := sin(phase * 1.4) * (1.8 if moving else 0.3)
 		var neck_mid := neck_base.lerp(neck_top, 0.5)
 		var mane_pts := PackedVector2Array([
 			neck_base + neck_out * 1.5,
-			neck_mid + neck_out * (4.6 + mane_wave * 0.45),
-			neck_top + neck_out * 2.8,
-			neck_top + Vector2(1.5, 1.5),
-			neck_base + Vector2(3.5, -1.0)
+			neck_mid + neck_out * (4.8 + mane_wave * 0.45),
+			neck_top + neck_out * 3.0,
+			neck_top - neck_out * 1.5,
+			neck_base - neck_out * 1.4
 		])
 		canvas.draw_colored_polygon(mane_pts, mane)
-		# 马头
+		canvas.draw_line(neck_base + neck_out * 2.2, neck_mid + neck_out * (3.6 + mane_wave * 0.35), mane.lightened(0.18), 1.3)
+		# 马头与额前白流星纹、鼻孔细节
 		var hc := neck_top + Vector2(6.5, 1.0)
 		_outlined_ellipse(canvas, hc, 6.2, 4.6, coat, coat_hi)
-		_outlined_ellipse(canvas, hc + Vector2(5.2, 2.4), 4.0, 2.8, coat.darkened(0.08), coat)
-		# 尖耳
-		canvas.draw_colored_polygon(PackedVector2Array([hc + Vector2(-3.5, -3.5), hc + Vector2(-2.0, -9.5), hc + Vector2(1.0, -4.5)]), OUTLINE)
-		canvas.draw_colored_polygon(PackedVector2Array([hc + Vector2(-2.5, -4.2), hc + Vector2(-1.8, -8.2), hc + Vector2(0.1, -4.6)]), coat)
+		_outlined_ellipse(canvas, hc + Vector2(5.2, 2.4), 4.1, 2.8, coat.darkened(0.08), coat)
+		canvas.draw_line(hc + Vector2(-2.2, 1.8), hc + Vector2(1.8, 3.4), coat_dark, 1.1)
+		# 尖耳与粉内耳
+		canvas.draw_colored_polygon(PackedVector2Array([hc + Vector2(-3.5, -3.5), hc + Vector2(-2.0, -9.8), hc + Vector2(1.2, -4.5)]), OUTLINE)
+		canvas.draw_colored_polygon(PackedVector2Array([hc + Vector2(-2.5, -4.2), hc + Vector2(-1.8, -8.4), hc + Vector2(0.2, -4.6)]), coat)
+		_px_rect(canvas, hc + Vector2(-1.8, -6.8), Vector2(1.1, 2.0), Color("#eba69d") * tint)
 		if sleeping:
 			_px_rect(canvas, hc + Vector2(0.5, -1.0), Vector2(3.0, 1.2), Color("#221c2a"))
 		else:
-			_px_rect(canvas, hc + Vector2(0.8, -2.0), Vector2(2.0, 2.5), Color("#221c2a"))
-			_px_rect(canvas, hc + Vector2(1.0, -1.7), Vector2(0.9, 0.9), Color("#ffffe0"))
-		_px_rect(canvas, hc + Vector2(4.2, -1.5), Vector2(3.0, 1.5), Color("#f6e7d4") * tint)
+			_px_rect(canvas, hc + Vector2(0.8, -2.0), Vector2(2.1, 2.6), Color("#221c2a"))
+			_px_rect(canvas, hc + Vector2(1.7, -0.4), Vector2(1.0, 0.9), Color("#592f1e"))
+			_px_rect(canvas, hc + Vector2(1.0, -1.8), Vector2(1.0, 1.0), Color("#ffffeb"))
+		canvas.draw_line(hc + Vector2(2.6, -2.4), hc + Vector2(7.4, 0.6), Color("#fff3e3") * tint, 1.8)
+		_px_rect(canvas, hc + Vector2(7.2, 2.2), Vector2(1.3, 1.3), Color("#381e18") * tint)
 		if has_saddle:
 			canvas.draw_line(hc + Vector2(-1.5, -3.5), hc + Vector2(4.2, 3.8), Color("#4e2c18") * tint, 1.4)
+			canvas.draw_line(hc + Vector2(2.8, -1.2), hc + Vector2(4.2, 3.8), Color("#4e2c18") * tint, 1.2)
 			canvas.draw_circle(hc + Vector2(5.0, 3.5), 1.4, Color("#ffe066") * tint)
 		return hc + Vector2(5.0, 3.5)
 
@@ -315,7 +339,7 @@ static func _draw_quadruped_front_backlayer(canvas: CanvasItem, rid: String, pha
 	_px_rect(canvas, Vector2(-9, -25), Vector2(18, 2.8), bcol)
 	return Vector2(0.0, -20.0)
 
-static func _draw_quadruped_front_forelayer(canvas: CanvasItem, rid: String, phase: float, moving: bool, gear: String, tint: Color) -> void:
+static func _draw_quadruped_front_forelayer(canvas: CanvasItem, rid: String, phase: float, moving: bool, gear: String, tint: Color, horn_pose: float = 0.0) -> void:
 	var is_ox := (rid == "ox")
 	var coat := (Color("#ab6338") if is_ox else Color("#c16d3c")) * tint
 	var coat_hi := (Color("#cb8454") if is_ox else Color("#dc8d54")) * tint
@@ -329,10 +353,10 @@ static func _draw_quadruped_front_forelayer(canvas: CanvasItem, rid: String, pha
 	_draw_limb(canvas, Vector2(7 if is_ox else 5.5, -13), Vector2(7 if is_ox else 5.5, -7), Vector2(7 if is_ox else 5.5, -0.5 - r_off), leg_w, coat, Color("#3a2a26") * tint, golden_shoe)
 	var nod := sin(phase) * (1.5 if moving else 0.3)
 	if is_ox:
-		var hc := Vector2(0, -18.5 + nod * 0.6)
+		var hc := Vector2(0, -18.5 + horn_pose * 5.5 + nod * 0.6)
 		_outlined_ellipse(canvas, hc, 9.2, 6.8, coat, coat_hi)
 		for s in [-1.0, 1.0]:
-			var horn := PackedVector2Array([hc + Vector2(s * 6, -3), hc + Vector2(s * 12, -7), hc + Vector2(s * 11, -12)])
+			var horn := PackedVector2Array([hc + Vector2(s * 6, -3), hc + Vector2(s * 12, -7), hc + Vector2(s * (11 + horn_pose*2), -12 + horn_pose*9)])
 			canvas.draw_polyline(horn, OUTLINE, 4.0)
 			canvas.draw_polyline(horn, Color("#ffdb92") * tint, 2.0)
 			_px_rect(canvas, hc + Vector2(s * 4.5 - 1.0, -2.5), Vector2(2.0, 2.5), Color("#221c2a"))
@@ -354,7 +378,7 @@ static func _draw_quadruped_front_forelayer(canvas: CanvasItem, rid: String, pha
 
 # ==================== 四足坐骑 背面（背对镜头，臀部与尾巴在后） ====================
 
-static func _draw_quadruped_rear_backlayer(canvas: CanvasItem, rid: String, phase: float, moving: bool, _sprinting: bool, gear: String, tint: Color) -> Vector2:
+static func _draw_quadruped_rear_backlayer(canvas: CanvasItem, rid: String, phase: float, moving: bool, _sprinting: bool, gear: String, tint: Color, horn_pose: float = 0.0) -> Vector2:
 	var is_ox := (rid == "ox")
 	var coat := (Color("#ab6338") if is_ox else Color("#c16d3c")) * tint
 	var coat_hi := (Color("#cb8454") if is_ox else Color("#dc8d54")) * tint
@@ -364,7 +388,7 @@ static func _draw_quadruped_rear_backlayer(canvas: CanvasItem, rid: String, phas
 	# 耳朵 / 牛角从骑手肩侧露出来
 	if is_ox:
 		for s in [-1.0, 1.0]:
-			var horn := PackedVector2Array([Vector2(s * 7, -26 + nod), Vector2(s * 13, -30 + nod), Vector2(s * 12, -35 + nod)])
+			var horn := PackedVector2Array([Vector2(s * 7, -26 + nod), Vector2(s * 13, -30 + nod), Vector2(s * (12 + horn_pose*4), -35 + nod + horn_pose*4)])
 			canvas.draw_polyline(horn, OUTLINE, 4.0)
 			canvas.draw_polyline(horn, Color("#ffdb92") * tint, 2.0)
 	else:

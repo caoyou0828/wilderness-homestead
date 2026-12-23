@@ -36,6 +36,18 @@ func settle() -> void:
 	for i in 4:
 		await process_frame
 
+# 跨天时自然资源会随机再生。仅清掉预留地块内的地物，保留地形、建筑和作物。
+func clear_test_props(x0: int, y0: int, x1: int, y1: int) -> void:
+	for y in range(y0, y1 + 1):
+		for x in range(x0, x1 + 1):
+			var sp = world._split_tile(x, y)
+			var ch = world._ensure_chunk(sp[0], sp[1])
+			var k := "%d,%d" % [sp[2], sp[3]]
+			if ch.props.has(k):
+				world.chunk_stream.erase_prop(ch, k)
+				ch.dirty = true
+				world._remove_view(Vector2i(x,y), "prop")
+
 func _initialize() -> void:
 	run.call_deferred()
 

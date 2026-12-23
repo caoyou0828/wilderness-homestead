@@ -4,7 +4,7 @@ extends Node
 const SAMPLE_RATE := 22050
 const MusicLibrary := preload("res://systems/audio/music_library.gd")
 const POOL_SIZE := 12
-const BGM_CROSSFADE_SEC := 1.8
+const BGM_CROSSFADE_SEC := 2.2
 
 var _players: Array[AudioStreamPlayer] = []
 var _streams: Dictionary = {}
@@ -13,6 +13,10 @@ var music := MusicLibrary.new()
 
 var _ambient_player: AudioStreamPlayer
 var _fire_player: AudioStreamPlayer
+var _landscape_player: AudioStreamPlayer
+var _landscape_target := 0.0
+var _landscape_gain := 0.0
+var _pitch_rng := RandomNumberGenerator.new()
 var _bgm_players: Array[AudioStreamPlayer] = []
 var _active_bgm_idx: int = 0
 var _current_bgm_key: String = ""
@@ -37,6 +41,8 @@ var muted: bool = false:
 				_ambient_player.stop()
 			if _fire_player != null:
 				_fire_player.stop()
+			if _landscape_player != null:
+				_stop_landscape()
 			for bp in _bgm_players:
 				if bp != null:
 					bp.stop()
@@ -58,6 +64,10 @@ func _ready() -> void:
 	_fire_player = AudioStreamPlayer.new()
 	_fire_player.volume_db = -22.0
 	add_child(_fire_player)
+
+	_landscape_player = AudioStreamPlayer.new()
+	_landscape_player.volume_db = -80.0
+	add_child(_landscape_player)
 
 	for _b in range(2):
 		var bp := AudioStreamPlayer.new()
@@ -94,6 +104,8 @@ func _apply_live_volumes() -> void:
 		_ambient_player.volume_db = _gain_to_db(master_volume * ambient_volume, -19.0)
 	if _fire_player != null:
 		_fire_player.volume_db = _gain_to_db(master_volume * ambient_volume, -20.0)
+	if _landscape_player != null:
+		_landscape_player.volume_db = _gain_to_db(master_volume * ambient_volume * _landscape_gain,-17.0)
 	_update_bgm_player_volumes()
 
 func _update_bgm_player_volumes() -> void:
@@ -107,7 +119,9 @@ func _update_bgm_player_volumes() -> void:
 		if muted or bgm_gain <= 0.005 or w <= 0.004:
 			bp.volume_db = -80.0
 		else:
-			bp.volume_db = _gain_to_db(bgm_gain * w, -12.5)
+			# 等功率正弦交叉淡入淡出，避免切换中段音量塌陷
+			var curved_w := sin(clampf(w, 0.0, 1.0) * PI * 0.5)
+			bp.volume_db = _gain_to_db(bgm_gain * curved_w, -12.5)
 
 func set_volume(channel: String, value: float, persist: bool = true) -> void:
 	var v := clampf(value, 0.0, 1.0)
@@ -136,23 +150,78 @@ func set_muted(value: bool, persist: bool = true) -> void:
 func save_settings() -> void:
 	Preferences.save()
 
+func _is_on_beach(world) -> bool:
+	if world == null or world.generator == null or world.generator.island == null or not is_instance_valid(GameManager.player_node):
+		return false
+	var tile_pos: Vector2 = GameManager.player_node.global_position / WorldGenerator.TILE_SIZE
+	var pt: Vector2i = world.world_to_tile(GameManager.player_node.global_position)
+	var surf: String = world.get_tile_type(pt.x, pt.y)
+	var inland: float = world.generator.island.inland(tile_pos)
+	var beach_w: float = world.generator.island.beach_width_at(tile_pos)
+	# 进出带滞回，防止在沙草交界处反复切曲
+	if _current_bgm_key == "beach":
+		return surf in ["sand", "pier", "water"] or inland <= beach_w + 1.8
+	return surf in ["sand", "pier"] or inland <= 1.5
+
 func _resolve_bgm_key() -> String:
-	if GameManager.world_node!=null and GameManager.world_node.caves.active:
+	var world = GameManager.world_node
+	if world != null and world.caves.active:
 		return "cave"
-	if GameManager.world_node != null and bool(GameManager.world_node.in_interior):
+	if world != null and world.mountain.active:
+		return "mountain"
+	if world != null and bool(world.in_interior):
 		return "indoor"
 	if TimeManager.is_night():
 		return "night"
+	if _is_on_beach(world):
+		return "beach"
 	var s := TimeManager.get_season()
 	if s in ["spring", "summer", "autumn", "winter"]:
 		return s
 	return "spring"
+
+func _stop_landscape() -> void:
+	_landscape_target = 0.0
+	_landscape_gain = 0.0
+	if _landscape_player.playing:
+		_landscape_player.stop()
+
+func _choose_landscape() -> void:
+	var world = GameManager.world_node
+	_landscape_target = 0.0
+	if world == null or world.in_interior or not is_instance_valid(GameManager.player_node):
+		return
+	var key := ""
+	if world.caves.active:
+		key = "cavern"
+		_landscape_target = 0.85
+	elif world.mountain.active:
+		key = "ridge"
+		_landscape_target = 0.35 + 0.20*world.mountain.level
+		# 专属高山曲自带轻风底噪时适当收轻环境风声，避免叠得过满
+		if not bgm_suppressed and bgm_volume > 0.05 and _current_bgm_key == "mountain":
+			_landscape_target *= 0.78
+	elif world.generator != null and world.generator.island != null:
+		key = "surf"
+		var inland: float = world.generator.island.inland(GameManager.player_node.global_position / WorldGenerator.TILE_SIZE)
+		_landscape_target = 1.0-smoothstep(1.5,9.0,inland)
+		if WorldGenerator.Shore.low_tide():
+			_landscape_target *= .72
+		# 专属海滩曲自带轻柔双浪时适当融合环境海浪音量，静音音乐时仍保留完整浪声
+		if not bgm_suppressed and bgm_volume > 0.05 and _current_bgm_key == "beach":
+			_landscape_target *= 0.62
+	if _landscape_target>0.0 and (_landscape_player.stream!=_ambient_streams[key] or not _landscape_player.playing):
+		_landscape_gain = 0.0
+		_landscape_player.stream = _ambient_streams[key]
+		_landscape_player.volume_db = -80.0
+		_landscape_player.play()
 
 func _process(delta: float) -> void:
 	if _is_headless:
 		return
 	music.poll()
 	if muted or not GameManager.in_game:
+		_stop_landscape()
 		if _ambient_player.playing:
 			_ambient_player.stop()
 		if _fire_player.playing:
@@ -168,19 +237,25 @@ func _process(delta: float) -> void:
 	_tick_bgm(delta)
 
 	if TimeManager.paused:
+		_stop_landscape()
 		if _ambient_player.playing:
 			_ambient_player.stop()
 		if _fire_player.playing:
 			_fire_player.stop()
 		return
 
+	if _landscape_player.playing:
+		_landscape_gain = move_toward(_landscape_gain,_landscape_target,delta*0.8)
+		_landscape_player.volume_db = _gain_to_db(master_volume*ambient_volume*_landscape_gain,-17.0)
+		if _landscape_gain <= 0.0 and _landscape_target <= 0.0:
+			_landscape_player.stop()
 	_env_timer -= delta
 	if _env_timer > 0.0:
 		return
 	_env_timer = 0.6
 
 	var want_key := "day"
-	if GameManager.world_node != null and (GameManager.world_node.in_interior or GameManager.world_node.caves.active):
+	if GameManager.world_node != null and (GameManager.world_node.in_interior or GameManager.world_node.caves.active or GameManager.world_node.mountain.active):
 		want_key = "indoor"
 	elif TimeManager.is_raining():
 		want_key = "rain"
@@ -188,12 +263,14 @@ func _process(delta: float) -> void:
 		want_key = "night"
 
 	if ambient_volume <= 0.005 or master_volume <= 0.005:
+		_stop_landscape()
 		if _ambient_player.playing:
 			_ambient_player.stop()
 		if _fire_player.playing:
 			_fire_player.stop()
 		return
 
+	_choose_landscape()
 	if want_key == "indoor":
 		if _ambient_player.playing:
 			_ambient_player.stop()
@@ -261,6 +338,10 @@ func get_current_bgm_label() -> String:
 			return "冬雪八音盒"
 		"cave":
 			return "晶岩回声"
+		"beach":
+			return "海风潮汐曲"
+		"mountain":
+			return "云巅风铃曲"
 		"night":
 			return "星夜摇篮曲"
 		"indoor":
@@ -276,11 +357,31 @@ func play(sfx_name: String, pitch_variance: float = 0.08, volume_offset_db: floa
 	var p := _players[_next_idx]
 	_next_idx = (_next_idx + 1) % POOL_SIZE
 	p.stream = _streams[sfx_name]
-	p.pitch_scale = randf_range(1.0 - pitch_variance, 1.0 + pitch_variance)
+	p.pitch_scale = _pitch_rng.randf_range(1.0 - pitch_variance, 1.0 + pitch_variance)
 	p.volume_db = _gain_to_db(sfx_gain, -6.5) + volume_offset_db
 	p.play()
 
+func play_hit(tool: String, crystal: bool = false) -> void:
+	match tool:
+		"arrow", "arrow_power", "spear":
+			play("hit_pierce", 0.09, 0.5 if tool == "arrow_power" else -0.8)
+		"weapon", "sickle":
+			play("hit_slash", 0.09, -0.5)
+		"pickaxe":
+			play("mine", 0.07, -1.0)
+		_:
+			play("hit_blunt", 0.08, -0.5)
+	if crystal and tool != "pickaxe":
+		play("mine", 0.12, -7.5)
+
 func _build_default_sounds() -> void:
+	_register("wild_warn", _synth_tone(330.0, 535.0, 0.15, "noise_soft"))
+	_register("wild_warn_heavy", _synth_tone(82.0, 148.0, 0.26, "noise_punch"))
+	_register("wild_dash", _synth_tone(340.0, 85.0, 0.21, "noise_soft"))
+	_register("wild_snap", _synth_tone(625.0, 168.0, 0.13, "noise_punch"))
+	_register("wild_spit", _synth_tone(406.0, 940.0, 0.16, "sine"))
+	_register("wild_splash", _synth_tone(172.0, 390.0, 0.17, "noise_soft"))
+	_register("wild_impact", _synth_tone(165.0, 58.0, 0.14, "noise_punch"))
 	_register("chop", _synth_tone(170.0, 75.0, 0.09, "noise_punch"))
 	_register("mine", _synth_tone(620.0, 220.0, 0.10, "square"))
 	_register("till", _synth_tone(140.0, 95.0, 0.11, "noise_punch"))
@@ -293,8 +394,25 @@ func _build_default_sounds() -> void:
 	_register("eat", _synth_arp([330.0, 420.0], 0.07))
 	_register("swing", _synth_tone(280.0, 110.0, 0.08, "noise_soft"))
 	_register("bow_shoot", _synth_tone(720.0, 210.0, 0.10, "sine"))
+	_register("bow_full", _synth_arp([784.0, 1175.0], 0.034))
+	_register("bow_power", _synth_tone(960.0, 250.0, 0.13, "saw"))
 	_register("dash", _synth_tone(240.0, 460.0, 0.10, "noise_soft"))
+	_register("evade", _synth_arp([988.0,1480.0],0.054))
+	_register("charge_ready", _synth_arp([659.0,988.0,1318.0],0.036))
+	for i in 3:
+		var note: float = [523.25, 659.25, 784.0][i]
+		_register("stone_bell_%d" % i, _synth_arp([note, note * 2, note], 0.105))
+	_register("step_sand", _synth_step(94.0, 0.23, 0.112))
+	_register("step_grass", _synth_step(110.0, 0.39, 0.083))
+	_register("step_wood", _synth_step(182.0, 0.07, 0.095))
+	_register("step_stone", _synth_step(263.0, 0.10, 0.072))
+	_register("step_snow", _synth_step(84.0, 0.33, 0.14))
 	_register("hit", _synth_tone(220.0, 90.0, 0.10, "square"))
+	_register("hit_slash", _synth_tone(540.0, 145.0, 0.085, "noise_punch"))
+	_register("hit_pierce", _synth_tone(820.0, 190.0, 0.075, "saw"))
+	_register("hit_blunt", _synth_tone(185.0, 72.0, 0.095, "noise_punch"))
+	_register("enemy_shatter", _synth_arp([659.0, 494.0, 330.0, 220.0], 0.045))
+	_register("stun_thud", _synth_arp([160.0, 392.0, 523.0], 0.052))
 	_register("hurt", _synth_tone(240.0, 100.0, 0.16, "saw"))
 	_register("coin", _synth_arp([784.0, 1046.0], 0.07))
 	_register("sleep", _synth_arp([392.0, 330.0, 262.0], 0.14))
@@ -319,18 +437,24 @@ func _build_ambient_loops() -> void:
 	_ambient_streams["night"] = _synth_ambient_loop("night", 2.4)
 	_ambient_streams["rain"] = _synth_ambient_loop("rain", 2.0)
 	_ambient_streams["fire"] = _synth_ambient_loop("fire", 1.8)
+	_ambient_streams["surf"] = _synth_ambient_loop("surf", 6.4)
+	_ambient_streams["ridge"] = _synth_ambient_loop("ridge", 5.6)
+	_ambient_streams["cavern"] = _synth_ambient_loop("cavern", 7.5)
 
 # ==================== 环境白噪音与基础 SFX 合成 ====================
 
 func _synth_ambient_loop(kind: String, duration: float) -> AudioStreamWAV:
-	var samples := int(SAMPLE_RATE * duration)
+	var landscape := kind in ["surf","ridge","cavern"]
+	var rate := SAMPLE_RATE/2 if landscape else SAMPLE_RATE
+	var samples := int(rate * duration)
 	var data := PackedByteArray()
 	data.resize(samples * 2)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(kind)
 	var lp := 0.0
+	var bass := 0.0
 	for i in range(samples):
-		var t := float(i) / float(SAMPLE_RATE)
+		var t := float(i) / rate
 		var white := rng.randf_range(-1.0, 1.0)
 		var s := 0.0
 		if kind == "day":
@@ -352,12 +476,32 @@ func _synth_ambient_loop(kind: String, duration: float) -> AudioStreamWAV:
 			lp = lp * 0.88 + white * 0.12
 			var crackle := white * 0.45 if rng.randf() < 0.008 else 0.0
 			s = lp * 0.35 + crackle
+		elif landscape:
+			var a := TAU*t/duration
+			lp = lerpf(lp,white,0.17)
+			bass = lerpf(bass,lp,0.024)
+			if kind=="surf":
+				var swell := pow(0.5-0.5*cos(2*a+0.54*sin(a)),1.72)
+				s = bass*(.65+.75*swell) + lp*(.07+.28*swell) + white*.034*swell
+			elif kind=="ridge":
+				var gust := .58+.31*sin(a)+.11*sin(a*3.0)
+				s = bass*(.54+gust) + lp*.13*gust + sin(a*934.0+7.0*sin(a))*gust*.012
+			else:
+				s = bass*.57 + sin(a*478.0)*.009
+				var u := t-.87 if t<4.3 else t-4.59
+				if u>=0.0 and u<1.2:
+					var freq := 708.0 if t<4.3 else 951.0
+					for echo in 3:
+						var v := u-echo*.121
+						if v>=0.0:
+							s += sin(TAU*v*(freq-238*exp(-39*v)))*exp(-11*v-echo*1.28)*.14
+			s *= smoothstep(0.0,.035,minf(t,duration-t))
 		var pcm := int(clampf(s, -1.0, 1.0) * 32767.0)
 		data[i * 2] = pcm & 0xFF
 		data[i * 2 + 1] = (pcm >> 8) & 0xFF
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = SAMPLE_RATE
+	wav.mix_rate = rate
 	wav.stereo = false
 	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	wav.loop_begin = 0
@@ -405,6 +549,28 @@ func _synth_tone(f_start: float, f_end: float, duration: float, wave: String) ->
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = SAMPLE_RATE
 	wav.stereo = false
+	wav.data = data
+	return wav
+
+# 脚跟冲击后留下很轻的鞋底摩擦声。独立随机序列不消耗世界掉落随机数。
+func _synth_step(pitch: float, grain: float, duration: float) -> AudioStreamWAV:
+	var samples := int(SAMPLE_RATE * duration)
+	var data := PackedByteArray()
+	data.resize(samples * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(pitch)
+	var low := 0.0
+	for i in samples:
+		var sec := float(i) / SAMPLE_RATE
+		var u := sec / duration
+		low = lerpf(low, rng.randf_range(-1.0,1.0), grain)
+		var heel := sin(TAU*pitch*sec*(1.05-u*0.36)) * exp(-7.0*u)
+		var toe := low * sin(PI*sqrt(u)) * (1.0-u)
+		var sample := (heel*(0.48-grain) + toe*0.86) * smoothstep(0.0,0.025,u)
+		data.encode_s16(i*2, int(clampf(sample,-1,1)*32767))
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = SAMPLE_RATE
 	wav.data = data
 	return wav
 

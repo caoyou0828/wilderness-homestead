@@ -2,6 +2,15 @@ class_name SoilRules
 extends RefCounted
 ## 地块存储整数地力。作物用 1/10 个生长日累加，避免截掉半速或加速部分。
 const DEFAULT := 50
+const GIANT_MIN := 90
+const GIANTS := {"radish":"giant_radish","summer_melon":"giant_melon","pumpkin":"giant_pumpkin","winter_cabbage":"giant_cabbage"}
+
+static func average(plant: Dictionary) -> int:
+	var days:=int(plant.get("wet_days",0))
+	return int(plant.get("soil_sum",0))/days if days>0 else 0
+
+static func giant_eligible(plant: Dictionary) -> bool:
+	return plant.get("mature",false) and not plant.get("prize_claimed",false) and average(plant)>=GIANT_MIN
 const BANDS := ["贫瘠","普通","肥沃"]
 const TOOLS := {"hand":"手摘","hoe":"锄头","sickle":"镰刀"}
 const QUALITY_NAMES := ["无星", "★", "★★", "★★★"]
@@ -60,11 +69,10 @@ static func grow(c: Dictionary, plant: Dictionary, fertility: int, duck_bonus :=
 	plant["wet_days"] = int(plant.get("wet_days",0)) + 1
 	plant["mature"] = amount >= goal
 	if plant.mature:
-		var average := int(plant.soil_sum)/int(plant.wet_days)
-		plant["quality"] = grade(average,randi_range(0,99))
+		plant["quality"] = grade(average(plant),randi_range(0,99))
 
 static func reset_cycle(plant: Dictionary) -> void:
-	for key in ["quality","soil_sum","wet_days","tenths","duck_fraction"]:
+	for key in ["quality","soil_sum","wet_days","tenths","duck_fraction","prize_claimed"]:
 		plant.erase(key)
 
 static func harvest_tip(c: Dictionary) -> String:

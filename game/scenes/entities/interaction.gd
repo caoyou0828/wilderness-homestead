@@ -55,7 +55,36 @@ func find_interactable_structure(target_tile: Vector2i) -> Dictionary:
 					best = info
 	return best
 
-func perform_context_interact() -> void:
+# 鼠标明确指向的格子优先。站在沙地上按 E 可以就近拾取，右键保持精确选格。
+func shore_target(target: Vector2i, nearby: bool) -> Vector2i:
+	var world: MainWorld = GameManager.world_node
+	if world == null or world.in_interior or world.on_expedition or world.ranch.flying:
+		return target
+	var prop := world.get_prop_at(target.x,target.y)
+	if not prop.is_empty() or not nearby or actor.supplies.is_held_consumable_or_equip():
+		return target
+	var tile := world.world_to_tile(actor.global_position)
+	if world.get_tile_type(tile.x,tile.y)!="sand" or not world.get_crop_at(target.x,target.y).is_empty() or not world.get_structure_info_at(target.x,target.y).is_empty():
+		return target
+	var nearest := target
+	var best := INF
+	for y in range(tile.y-1,tile.y+2):
+		for x in range(tile.x-1,tile.x+2):
+			var p := Vector2i(x,y)
+			var candidate := world.get_prop_at(x,y)
+			if candidate.get("type") not in WorldGenerator.Shore.NAMES:
+				continue
+			var d := actor.global_position.distance_to(world.tile_to_world_center(p))
+			if d > 49.0:
+				continue
+			# 能直接捡起的资源优先。附近只有空椰树或淹没的潮池时仍保留提示。
+			var score := d if WorldGenerator.Shore.can_pick(candidate.type,candidate,actor) else d + 50.0
+			if score < best:
+				best = score
+				nearest = p
+	return nearest
+
+func perform_context_interact(nearby := true, point: Vector2 = actor.mouse_in_world()) -> void:
 	if GameManager.world_node!=null and GameManager.world_node.ranch.flying:
 		var fslot = GameManager.get_selected_item()
 		if fslot != null and GameManager.world_node.ranch.is_mount_gear_item(String(fslot.get("id", ""))) != "":
@@ -64,14 +93,25 @@ func perform_context_interact() -> void:
 	if not actor.fishing.state.is_empty():
 		actor.fishing.cancel()
 		return
-	if not actor.primary_action.pending.is_empty():
+	if actor.charged_tools.charging and actor.charged_tools.mode == "bow":
+		actor.charged_tools.cancel()
+		return
+	if not actor.primary_action.pending.is_empty() or actor.charged_tools.charging or actor.movement.dash_remaining>0:
+		return
+	if actor.motion.action == "pick" and actor.primary_action.cooldown > 0.0:
 		return
 	if GameManager.world_node == null:
 		return
 	var world = GameManager.world_node
 	if world.mountain.interact() or (not world.mountain.active and world.caves.interact()):
 		return
-	var target_tile := actor.get_target_tile()
+	if world.voyage.on_skiff(point):
+		EventBus.open_journal_requested.emit(true)
+		return
+	if world.harbor.can_greet(point,nearby):
+		world.harbor.greet()
+		return
+	var target_tile := shore_target(actor.get_target_tile(point),nearby)
 
 	# 室内推门外出检查
 	if world.in_interior and world.get_tile_type(target_tile.x, target_tile.y) == "indoor_mat":
@@ -91,6 +131,9 @@ func perform_context_interact() -> void:
 	if not prop_here.is_empty():
 		if actor.primary_action.start_hand_gather(target_tile):
 			return
+		if prop_here.type in WorldGenerator.Shore.NAMES:
+			EventBus.toast_requested.emit(WorldGenerator.Shore.hint(prop_here.type,prop_here,actor), Color("#92e6f4"))
+			return
 
 	# 手持坐骑鞍具或配件（如舒风飞翼束带）时，右键 / E 直接为附近或当前骑乘的对应坐骑装配
 	var held_slot = GameManager.get_selected_item()
@@ -107,6 +150,9 @@ func perform_context_interact() -> void:
 		if actor.supplies.use_held_context_item():
 			return
 
+	if nearby and direct_sinfo.is_empty() and world.harbor.nearby():
+		world.harbor.greet()
+		return
 	var sinfo := find_interactable_structure(target_tile)
 	if not sinfo.is_empty():
 		interact_with_structure(sinfo["anchor"], sinfo["data"])
@@ -126,9 +172,25 @@ func refresh_structure_view(anchor: Vector2i) -> void:
 
 func interact_with_structure(anchor: Vector2i, sdata: Dictionary) -> void:
 	var sid := String(sdata.get("id", ""))
+	if sid in ["farm_sign","display_plinth","aquarium"]:
+		EventBus.open_home_book.emit(sid,anchor,sdata)
+		return
+	if sid == "crab_pot":
+		GameManager.world_node.fishery.tend(anchor,sdata)
+		return
 	if ItemDB.get_item(sid).get("ranch",false):
 		var ranch = GameManager.world_node.ranch
 		var ykey: String = ranch.key_at(anchor)
+		if sid == "trough":
+			SfxManager.play("ui_click")
+			ranch.open_feed_trough(ykey)
+			return
+		if sid in ranch.ENCLOSURE_IDS and ranch.yards.has(ykey):
+			var near_trough: bool = actor != null and actor.global_position.distance_to(ranch.enclosure_trough_pos(ykey)) <= 36.0
+			if Input.is_key_pressed(KEY_SHIFT) or near_trough:
+				SfxManager.play("ui_click")
+				ranch.open_feed_trough(ykey)
+				return
 		if sid == "trap" and ranch.yards.has(ykey):
 			var tyard: Dictionary = ranch.yards[ykey]
 			if ranch.trap_has_bunny(ykey):
@@ -194,10 +256,17 @@ func interact_with_structure(anchor: Vector2i, sdata: Dictionary) -> void:
 			EventBus.open_shipping_bin_requested.emit()
 		"ruin_chest":
 			GameManager.world_node.open_ruin_chest(anchor, sdata)
-		"wood_fence":
+		"wood_gate":
 			sdata["gate_open"] = not bool(sdata.get("gate_open", false))
 			GameManager.world_node._refresh_view(anchor.x, anchor.y, "structure")
 			SfxManager.play("ui_click")
+		"wood_fence":
+			if Input.is_key_pressed(KEY_SHIFT):
+				sdata["gate_open"] = not bool(sdata.get("gate_open", false))
+				GameManager.world_node._refresh_view(anchor.x, anchor.y, "structure")
+				SfxManager.play("ui_click")
+			else:
+				EventBus.toast_requested.emit("木栅栏自动围合 · 按 Shift+E 可临时开口，或制作「木栅栏门」按 E 轻松开关。", Color("#ffe082"))
 		"tent":
 			actor.respawn_position = GameManager.world_node.tile_to_world_center(Vector2i(anchor.x, anchor.y + 2))
 			if TimeManager.can_sleep():
@@ -226,7 +295,7 @@ func interact_with_structure(anchor: Vector2i, sdata: Dictionary) -> void:
 				return
 			if sdata.has("job"):
 				var r_left := KitchenRules.minutes_left(sdata)
-				EventBus.toast_requested.emit("篝火正在烤制 %s（还需 %s），烤熟后按 E 直接取下。" % [ItemDB.get_item_name(String(sdata.job.output)), KitchenRules.duration(r_left)], Color("#ffcc80"))
+				EventBus.toast_requested.emit("篝火正在烤制 %s（还需 %s），烤熟后按 E 直接取下。" % [ItemDB.get_item_name(String(sdata.job.output)), KitchenRules.estimate(r_left)], Color("#ffcc80"))
 				return
 			if held_def.has("roast_to"):
 				if float(sdata.get("fuel", 0.0)) <= 0.0:
@@ -234,14 +303,9 @@ func interact_with_structure(anchor: Vector2i, sdata: Dictionary) -> void:
 					return
 				var qty := mini(int(slot["count"]), 4 if Input.is_key_pressed(KEY_SHIFT) else 1)
 				var cooked_id := String(held_def["roast_to"])
-				var r_mins := 16 * qty
+				var r_mins := KitchenRules.ROAST_MINUTES * qty
 				GameManager.consume_slot(GameManager.selected_slot, qty)
-				sdata["job"] = {
-					"output": cooked_id,
-					"count": qty,
-					"finish": TimeManager.game_minutes() + float(r_mins),
-					"minutes": r_mins
-				}
+				sdata["job"] = KitchenRules.job_for(cooked_id,qty,r_mins)
 				refresh_structure_view(anchor)
 				SfxManager.play("craft")
 				EventBus.floating_text_requested.emit(GameManager.world_node.tile_to_world_center(anchor) + Vector2(0, -24), "架火烤制 ×%d" % qty, Color("#ffcc80"))

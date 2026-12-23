@@ -34,18 +34,23 @@ func handle_input(event: InputEvent) -> void:
 	if _dragging and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
 		finish_container_drag(event.position)
 
+var _meta: Dictionary = {}
+
 func close() -> void:
 	cancel_drag()
 	_pending_trash_sig = ""
 	_target = []
+	_meta = {}
 	_shipping = false
 	_left_slot_panels.clear()
 	_right_slot_panels.clear()
 	_chest_trash_panel = null
 
-func build(target_arr: Array, is_ship: bool, mount_bag: bool = false) -> void:
+func build(target_arr: Array, is_ship: bool, mount_bag: bool = false, meta: Dictionary = {}) -> void:
 	_target = target_arr
+	_meta = meta
 	_shipping = is_ship
+	var is_trough := bool(meta.get("feed_trough", false))
 	_left_slot_panels.clear()
 	_right_slot_panels.clear()
 	_chest_trash_panel = null
@@ -53,14 +58,19 @@ func build(target_arr: Array, is_ship: bool, mount_bag: bool = false) -> void:
 
 	if mount_bag:
 		view.title.text = "坐骑驮包"
+	elif is_trough:
+		var yname := ItemDB.get_item_name(String(meta.get("yard_id", "trough")))
+		view.title.text = "%s · 饲料槽（可放入任意物品，动物每天自动进食）" % yname
 	if is_ship:
 		var pending := 0
 		for s in target_arr:
 			if s != null:
 				pending += ItemDB.slot_price(s) * int(s["count"])
 		view.subtitle.text = "预计明日清晨结算收入：+%d 金币  |  工具、武器、防具、火把与建筑不可出售" % pending
+	elif is_trough:
+		view.subtitle.text = "可自由放入任意物品：周围 10 格内（或本舍）动物每天会自动吃掉偏好食物与干草，不吃的物品原样保留。"
 	else:
-		view.subtitle.text = "右键转移 1 个。室外木箱/驮包食物存 12 天，农舍室内/冰袋鞍存 24 天；同保鲜档自动堆叠。"
+		view.subtitle.text = "右键转移 1 个。室外木箱/驮包食物存 12 天，农舍室内/冰袋鞍存 24 天；附近木箱自动联动工坊与厨房。"
 
 	var l_head := HBoxContainer.new()
 	view.left.add_child(l_head)
@@ -107,7 +117,8 @@ func build(target_arr: Array, is_ship: bool, mount_bag: bool = false) -> void:
 	view.right.add_child(r_head)
 
 	var r_lbl := Label.new()
-	r_lbl.text = "出货箱（16 格）" if is_ship else (("坐骑驮包" if mount_bag else "储物木箱")+"（%d 格）"%target_arr.size())
+	var container_label := "出货箱" if is_ship else ("坐骑驮包" if mount_bag else ("饲料槽" if is_trough else "储物木箱"))
+	r_lbl.text = "%s（%d 格）" % [container_label, target_arr.size()]
 	r_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	r_head.add_child(r_lbl)
 
@@ -119,10 +130,67 @@ func build(target_arr: Array, is_ship: bool, mount_bag: bool = false) -> void:
 		r_head.add_child(qstack_btn)
 
 		var sort_box_btn := Button.new()
-		sort_box_btn.text = "整理木箱"
+		sort_box_btn.text = "整理"
 		UIHelper.style_button(sort_box_btn)
 		sort_box_btn.pressed.connect(func(): GameManager.sort_container_array(target_arr))
 		r_head.add_child(sort_box_btn)
+
+		if is_trough and meta.has("yard_key") and GameManager.world_node != null:
+			var yk := String(meta.yard_key)
+			var mg_btn := Button.new()
+			mg_btn.text = "管理畜舍"
+			UIHelper.style_button(mg_btn, Color(0.24, 0.34, 0.44), Color(0.34, 0.48, 0.60))
+			mg_btn.pressed.connect(func():
+				SfxManager.play("ui_click")
+				GameManager.world_node.ranch.requested.emit("home", yk)
+			)
+			r_head.add_child(mg_btn)
+
+	# 普通储物木箱色标与徽章标识栏
+	if not is_ship and not mount_bag and not is_trough and not meta.is_empty():
+		var tag_row := HBoxContainer.new()
+		tag_row.add_theme_constant_override("separation", 4)
+		view.right.add_child(tag_row)
+		var tag_lbl := Label.new()
+		tag_lbl.text = "箱标："
+		tag_lbl.add_theme_font_size_override("font_size", 12)
+		tag_lbl.add_theme_color_override("font_color", Color("#ffe082"))
+		tag_row.add_child(tag_lbl)
+		var cur_tint := String(meta.get("tint", ""))
+		for pair in [["", "原木", Color("#a55b33")], ["red", "红", Color("#d9483b")], ["blue", "蓝", Color("#3d8ed6")], ["green", "绿", Color("#52a84c")], ["gold", "金", Color("#e8b63a")], ["purple", "紫", Color("#9b5ec7")]]:
+			var tkey: String = pair[0]
+			var tbtn := Button.new()
+			tbtn.text = pair[1]
+			tbtn.add_theme_font_size_override("font_size", 11)
+			tbtn.custom_minimum_size = Vector2(30, 24)
+			var col: Color = pair[2]
+			UIHelper.style_button(tbtn, col.darkened(0.15 if tkey == cur_tint else 0.45), col)
+			tbtn.pressed.connect(func():
+				if tkey.is_empty():
+					meta.erase("tint")
+				else:
+					meta["tint"] = tkey
+				SfxManager.play("ui_click")
+				view.refresh_requested.emit()
+			)
+			tag_row.add_child(tbtn)
+		var badge_btn := Button.new()
+		var cur_badge := String(meta.get("badge", ""))
+		badge_btn.text = "清徽章" if not cur_badge.is_empty() else "贴首格图"
+		badge_btn.add_theme_font_size_override("font_size", 11)
+		UIHelper.style_button(badge_btn)
+		badge_btn.pressed.connect(func():
+			if not String(meta.get("badge", "")).is_empty():
+				meta.erase("badge")
+			else:
+				for sl in target_arr:
+					if sl != null:
+						meta["badge"] = String(sl["id"])
+						break
+			SfxManager.play("ui_click")
+			view.refresh_requested.emit()
+		)
+		tag_row.add_child(badge_btn)
 
 	var box_grid := GridContainer.new()
 	box_grid.columns = 4

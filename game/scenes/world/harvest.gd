@@ -1,6 +1,8 @@
 extends RefCounted
 ## 采集、采矿、伐木、作物收获与宝箱掉落。
 var world: MainWorld
+const Shore := preload("res://scripts/shore_rules.gd")
+const Trees := preload("res://scripts/tree_rules.gd")
 
 func _init(owner: MainWorld) -> void:
 	world = owner
@@ -14,7 +16,9 @@ func hit_prop(tx: int, ty: int, tool_type: String, power: int, tool_tier: int = 
 	var ptype := String(prop.get("type", ""))
 	var center_pos := world.tile_to_world_center(Vector2i(tx, ty))
 
-	if ptype in ["tree", "stump", "dead_tree", "tree_sapling"]:
+	if ptype in Shore.NAMES and ptype != "coconut_palm":
+		return false
+	if ptype in ["tree", "stump", "dead_tree", "tree_sapling","coconut_palm"]:
 		if tool_type != "axe":
 			EventBus.toast_requested.emit("需要装备【斧头】才能砍伐树木。", Color("#ffb74d"))
 			return false
@@ -25,7 +29,7 @@ func hit_prop(tx: int, ty: int, tool_type: String, power: int, tool_tier: int = 
 		elif TimeManager.get_season() == "winter":
 			leaf_col = Color("#e0f2f1")
 		world.spawn_hit_particles(center_pos, Color("#8d5a2b"), 5)
-		if ptype == "tree":
+		if ptype in ["tree","coconut_palm"]:
 			world.spawn_hit_particles(center_pos + Vector2(0, -18), leaf_col, 4)
 	elif ptype in ["rock", "copper_vein", "iron_vein", "gold_vein", "diamond_vein", "ruin_pillar"]:
 		if tool_type != "pickaxe":
@@ -77,16 +81,29 @@ func hit_prop(tx: int, ty: int, tool_type: String, power: int, tool_tier: int = 
 		var fall_dir := 1.0 if world.player == null or center_pos.x >= world.player.global_position.x else -1.0
 		world.overlay_root.break_prop(Vector2i(tx, ty), ptype, break_tex, fall_dir)
 		if not world.caves.active:
-			cdata["props"].erase(lkey)
+			world.chunk_stream.erase_prop(cdata, lkey)
 			world.views.remove(Vector2i(tx, ty), "prop")
 		match ptype:
+			"coconut_palm":
+				world.spawn_dropped_item(center_pos,"wood",3)
+				world.spawn_dropped_item(center_pos,"fiber",2)
+				if Shore.can_pick(ptype,prop,world.player):
+					world.spawn_dropped_item(center_pos,"coconut",2)
 			"tree":
-				world.spawn_dropped_item(center_pos, "wood", randi_range(3, 4))
-				world.spawn_dropped_item(center_pos, "tree_seed", randi_range(1, 2))
+				var species := _species(tx,ty,prop)
+				var profile: Dictionary = ItemDB.trees[species]
+				var loot: Dictionary = profile.timber.duplicate()
+				loot.wood = randi_range(int(profile.wood[0]),int(profile.wood[1]))
+				loot[profile.seed] = 1
+				if Trees.ripe(species,prop):
+					loot[profile.product] = int(loot.get(profile.product,0)) + int(profile.amount)
+				for id: String in loot:
+					world.spawn_dropped_item(center_pos,id,int(loot[id]))
 			"dead_tree", "stump":
 				world.spawn_dropped_item(center_pos, "wood", randi_range(1, 2))
 			"tree_sapling":
-				world.spawn_dropped_item(center_pos, "fiber", 1)
+				var seed := String(ItemDB.trees[_species(tx,ty,prop)].seed)
+				world.spawn_dropped_item(center_pos,seed,1)
 			"rock", "ruin_pillar":
 				world.spawn_dropped_item(center_pos, "stone", randi_range(2, 4))
 			"copper_vein":
@@ -113,12 +130,11 @@ func hit_prop(tx: int, ty: int, tool_type: String, power: int, tool_tier: int = 
 				EventBus.toast_requested.emit("打破了野生蜂巢！获得蜂蜜、蜂蜡与【蜂后】，快躲避狂怒的蜂群！按 Tab 可制作养蜂箱。", Color("#ffd54f"))
 	return true
 
+func _species(tx: int, ty: int, tree: Dictionary) -> String:
+	return world.generator.tree_species(Vector2i(tx,ty),world.get_biome_at(tx,ty),tree)
+
 func has_ripe_apple(tx: int, ty: int, tree: Dictionary) -> bool:
-	if tree.get("type") != "tree" or TimeManager.get_season() not in ["summer", "autumn"]:
-		return false
-	if TimeManager.day - int(tree.get("picked_day", -10)) < 3:
-		return false
-	return world.generator.tree_species(Vector2i(tx, ty), world.get_biome_at(tx, ty)) == "apple"
+	return tree.get("type") == "tree" and _species(tx,ty,tree) == "apple" and Trees.ripe("apple",tree)
 
 func can_hand_gather(tx: int, ty: int) -> float:
 	if world.in_interior:
@@ -137,9 +153,11 @@ func can_hand_gather(tx: int, ty: int) -> float:
 	if cdata["props"].has(lkey):
 		var prop: Dictionary = cdata["props"][lkey]
 		var ptype := String(prop.get("type", ""))
+		if ptype in Shore.NAMES:
+			return 0.32 if Shore.can_pick(ptype,prop,world.player) else 0.0
 		match ptype:
 			"tree":
-				if has_ripe_apple(tx, ty, prop):
+				if Trees.ripe(_species(tx,ty,prop),prop):
 					return 0.34
 			"berry_bush":
 				if bool(prop.get("has_fruit", true)):
@@ -159,13 +177,47 @@ func shake_gather_target(tx: int, ty: int) -> void:
 	var prop := world.get_prop_at(tx, ty)
 	var pcol := Color("#81c784")
 	var ptype := String(prop.get("type", ""))
-	if ptype == "pebble_pile":
+	if ptype in Shore.COLORS:
+		pcol = Shore.COLORS[ptype]
+	elif ptype == "pebble_pile":
 		pcol = Color("#b0bec5")
 	elif ptype in ["twig_pile", "wild_radish"]:
 		pcol = Color("#a17954")
 	elif ptype == "berry_bush":
 		pcol = Color("#e57373")
 	world.spawn_hit_particles(center_pos + Vector2(0, -6), pcol, 3)
+
+# 从采收的任意一角向外找完整方阵。每株只参加一次，额外奖品不改变四株的正常收成。
+func giant_group(at: Vector2i, plant: Dictionary) -> Array[Vector2i]:
+	if not SoilRules.GIANTS.has(plant.id) or not SoilRules.giant_eligible(plant):
+		return []
+	for offset in [Vector2i.ZERO,Vector2i.LEFT,Vector2i.UP,-Vector2i.ONE]:
+		var corner:Vector2i=at+offset
+		var cells:Array[Vector2i]=[corner,corner+Vector2i.RIGHT,corner+Vector2i.DOWN,corner+Vector2i.ONE]
+		var match_all:=true
+		for cell in cells:
+			var other:=world.get_crop_at(cell.x,cell.y)
+			if other.get("id")!=plant.id or not SoilRules.giant_eligible(other):
+				match_all=false
+				break
+		if match_all:
+			return cells
+	return []
+
+func _collect_giant(at:Vector2i, plant:Dictionary) -> void:
+	var cells:=giant_group(at,plant)
+	if cells.is_empty():
+		return
+	for cell in cells:
+		var crop:=world.get_crop_at(cell.x,cell.y)
+		crop.prize_claimed=true
+		world.chunk_stream.at_tile(cell.x,cell.y).dirty=true
+	var id:String=SoilRules.GIANTS[plant.id]
+	var center:=world.tile_to_world_center(at)
+	world.spawn_dropped_item(center,id,1,true,3)
+	world.spawn_hit_particles(center-Vector2(0,16),Color("#ffcc63"),16)
+	EventBus.toast_requested.emit("丰收奖  ★★★  %s   ·   可放在农舍陈列台上"%ItemDB.get_item_name(id),Color("#ffe298"))
+	SfxManager.play("intro_chime")
 
 func harvest_or_pick(tx: int, ty: int, tool: String = "hand") -> bool:
 	if world.in_interior:
@@ -196,6 +248,9 @@ func harvest_or_pick(tx: int, ty: int, tool: String = "hand") -> bool:
 			var pollinated := world.cultivation.flower_bonus(tx, ty, cdef)
 			var qty := randi_range(int(cdef.yield_min), int(cdef.yield_max)) + autumn_bonus + int(pollinated)
 			world.spawn_dropped_item(center_pos, String(cdef.produce_id), qty, true, grade)
+			if SoilRules.GIANTS.has(cid):
+				_collect_giant(Vector2i(tx,ty),crop)
+			world.voyage.remember("harvest")
 			if cid=="wheat":
 				world.spawn_dropped_item(center_pos,"fiber",2)
 			var delta := SoilRules.harvest_delta(cdef)
@@ -231,14 +286,22 @@ func harvest_or_pick(tx: int, ty: int, tool: String = "hand") -> bool:
 	if cdata["props"].has(lkey):
 		var prop: Dictionary = cdata["props"][lkey]
 		var ptype := String(prop.get("type", ""))
+		if ptype in Shore.NAMES:
+			return tool == "hand" and Shore.gather(world,cdata,lkey,Vector2i(tx,ty))
 		match ptype:
 			"tree":
-				if has_ripe_apple(tx, ty, prop):
+				var species := _species(tx,ty,prop)
+				if Trees.ripe(species,prop):
+					var profile: Dictionary = ItemDB.trees[species]
+					prop.species = species
 					prop["picked_day"] = TimeManager.day
 					cdata["dirty"] = true
 					world.views.refresh_at(tx, ty, "prop")
-					world.spawn_dropped_item(center_pos, "apple", 1 + autumn_bonus)
-					world.spawn_hit_particles(center_pos + Vector2(0, -32), Color("#ff6945"), 4)
+					var yields := {profile.product: int(profile.amount) + autumn_bonus}
+					if profile.product != profile.seed and randf() < 0.22:
+						yields[profile.seed] = 1
+					world.collect_forage(center_pos + Vector2(0, -20), yields)
+					world.spawn_hit_particles(center_pos + Vector2(0, -32), Color("#ffcb6f"), 5)
 					SfxManager.play("pickup")
 					return true
 			"berry_bush":
@@ -247,56 +310,57 @@ func harvest_or_pick(tx: int, ty: int, tool: String = "hand") -> bool:
 					prop["regrow"] = 0
 					cdata["dirty"] = true
 					world.views.refresh_at(tx, ty, "prop")
-					world.spawn_dropped_item(center_pos, "berry", randi_range(2, 3) + autumn_bonus)
+					var bloot := {"berry": randi_range(2, 3) + autumn_bonus}
 					if randf() < 0.22:
-						world.spawn_dropped_item(center_pos, "berry_seed", 1)
+						bloot["berry_seed"] = 1
+					world.collect_forage(center_pos, bloot)
 					world.spawn_hit_particles(center_pos, Color("#e53935"), 5)
 					SfxManager.play("pickup")
 					return true
 			"grass_tuft":
-				cdata["props"].erase(lkey)
+				world.chunk_stream.erase_prop(cdata, lkey)
 				cdata["dirty"] = true
 				world.views.remove(Vector2i(tx, ty), "prop")
-				world.spawn_dropped_item(center_pos, "fiber", randi_range(1, 2))
+				var gloot := {"fiber": randi_range(1, 2)}
 				if randf() < 0.24:
-					world.spawn_dropped_item(center_pos, ItemDB.random_seasonal_seed(TimeManager.get_season()), 1)
+					gloot[ItemDB.random_seasonal_seed(TimeManager.get_season())] = 1
+				world.collect_forage(center_pos, gloot)
 				world.spawn_hit_particles(center_pos, Color("#7cb342"), 5)
 				SfxManager.play("pickup")
 				return true
 			"wild_flower":
-				cdata["props"].erase(lkey)
+				world.chunk_stream.erase_prop(cdata, lkey)
 				cdata["dirty"] = true
 				world.views.remove(Vector2i(tx, ty), "prop")
-				world.spawn_dropped_item(center_pos, "wild_flower", 1)
+				world.collect_forage(center_pos, {"wild_flower": 1})
 				SfxManager.play("pickup")
 				return true
 			"mushroom_patch":
-				cdata["props"].erase(lkey)
+				world.chunk_stream.erase_prop(cdata, lkey)
 				cdata["dirty"] = true
 				world.views.remove(Vector2i(tx, ty), "prop")
-				world.spawn_dropped_item(center_pos, "mushroom", randi_range(1, 2))
+				world.collect_forage(center_pos, {"mushroom": randi_range(1, 2)})
 				SfxManager.play("pickup")
 				return true
 			"wild_radish":
-				cdata["props"].erase(lkey)
+				world.chunk_stream.erase_prop(cdata, lkey)
 				cdata["dirty"] = true
 				world.views.remove(Vector2i(tx, ty), "prop")
-				world.spawn_dropped_item(center_pos, "radish", 1)
-				world.spawn_dropped_item(center_pos, "radish_seed", 1)
+				world.collect_forage(center_pos, {"radish": 1, "radish_seed": 1})
 				SfxManager.play("pickup")
 				return true
 			"twig_pile":
-				cdata["props"].erase(lkey)
+				world.chunk_stream.erase_prop(cdata, lkey)
 				cdata["dirty"] = true
 				world.views.remove(Vector2i(tx, ty), "prop")
-				world.spawn_dropped_item(center_pos, "wood", randi_range(1, 2))
+				world.collect_forage(center_pos, {"wood": randi_range(1, 2)})
 				SfxManager.play("pickup")
 				return true
 			"pebble_pile":
-				cdata["props"].erase(lkey)
+				world.chunk_stream.erase_prop(cdata, lkey)
 				cdata["dirty"] = true
 				world.views.remove(Vector2i(tx, ty), "prop")
-				world.spawn_dropped_item(center_pos, "stone", randi_range(1, 2))
+				world.collect_forage(center_pos, {"stone": randi_range(1, 2)})
 				SfxManager.play("pickup")
 				return true
 	return false
@@ -306,6 +370,7 @@ func open_ruin_chest(anchor: Vector2i, sdata: Dictionary) -> void:
 		EventBus.toast_requested.emit("这个古老遗迹宝箱已经开启过了。", Color("#b0bec5"))
 		return
 	sdata["opened"] = true
+	world.voyage.remember("ruin")
 	var sp := world.split_tile(anchor.x, anchor.y)
 	var cdata := world.chunk_stream.ensure_chunk(sp[0], sp[1])
 	if not cdata.is_empty():

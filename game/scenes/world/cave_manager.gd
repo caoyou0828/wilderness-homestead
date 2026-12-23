@@ -1,13 +1,18 @@
 extends Node2D
-## 地表只保留洞口。地下按种子重建一层，存档只记录和初始状态不同的内容。
+## 地表只保留洞口。保留少量最近访问的地形，存档只记录和初始状态不同的内容。
 const Layout := preload("res://scripts/cave_generator.gd")
 const Sites := preload("res://scripts/mine_sites.gd")
 const Guard := preload("res://scenes/entities/crystal_guard.gd")
 const Art := preload("res://scenes/world/cave_art.gd")
 var world: MainWorld
 var paths := AStarGrid2D.new()
-var ground := Node2D.new()
+const ROOM_LIMIT := 3
+var _rooms := {}
+var ground: Node2D
 var actors := Node2D.new()
+var effects := preload("res://scenes/world/cave_effects.gd").new()
+var gate_lamp: PointLight2D
+var task_lamps := {}
 var entrances := []
 var lifts := [1,1,1]
 var cleared := [false,false,false]
@@ -28,23 +33,86 @@ var surface: Node2D
 
 func _ready() -> void:
 	z_index=-7
-	ground.show_behind_parent=true
-	add_child(ground)
-	ground.draw.connect(func():
-		if active:
-			Art.terrain(ground,layout,active_id))
 	actors.z_as_relative=false
 	actors.y_sort_enabled=true
 	add_child(actors)
+	effects.cave = self
+	add_child(effects)
 
 func reset() -> void:
 	if active:
 		_detach()
+	_reset_rooms()
 	selected=1
 	selected_door=-1
 	entrances.clear()
 	monsters.clear()
 	warned=false
+
+func _reset_rooms() -> void:
+	world.preparation.request(TYPE_VECTOR4I, [])
+	for room in _rooms.values():
+		room.ground.queue_free()
+	_rooms.clear()
+	ground = null
+	paths = AStarGrid2D.new()
+
+func room_key(id: int, floor_number: int) -> Vector4i:
+	var key := "%d:%d" % [id, floor_number]
+	# 缺版本号的已探明楼层沿用旧布局，尚未造访的楼层用当前版本。
+	var version := int(states[key].get("layout_version", 1)) if states.has(key) else Layout.VERSION
+	return Vector4i(id, floor_number, cycle, version)
+
+func _request_floor(wanted: Array[Vector4i], id: int, floor_number: int) -> void:
+	if floor_number < 1 or floor_number > 10:
+		return
+	var token := room_key(id, floor_number)
+	if not _rooms.has(token) and not wanted.has(token):
+		wanted.append(token)
+
+func prepare_nearby(chunk: Vector2i) -> void:
+	var wanted: Array[Vector4i] = []
+	for id in entrances.size():
+		var entrance: Vector2i = entrances[id]
+		var offset := entrance / WorldGenerator.CHUNK_SIZE - chunk
+		if absi(offset.x) > 2 or absi(offset.y) > 2:
+			continue
+		_request_floor(wanted, id, selected if selected_door == id else 1)
+		_request_floor(wanted, id, 1)
+		for n in range(3, int(lifts[id]) + 1, 3):
+			_request_floor(wanted, id, n)
+	world.preparation.request(TYPE_VECTOR4I, wanted)
+
+func _activate_room(id: int, level: int) -> String:
+	var token := room_key(id, level)
+	var source := "复用"
+	var room: Dictionary
+	if _rooms.has(token):
+		room = _rooms[token]
+		_rooms.erase(token)
+	else:
+		var prepared = world.preparation.take(token)
+		source = "预取" if prepared != null else "现场"
+		room = prepared if prepared != null else world.preparation.cave_room(world.generator.seed_value, token)
+		var canvas := Node2D.new()
+		canvas.show_behind_parent = true
+		canvas.draw.connect(Art.terrain.bind(canvas, room.layout, id))
+		add_child(canvas)
+		room.ground = canvas
+	_rooms[token] = room
+	if _rooms.size() > ROOM_LIMIT:
+		var oldest: Vector4i = _rooms.keys()[0]
+		_rooms[oldest].ground.queue_free()
+		_rooms.erase(oldest)
+	layout = room.layout
+	paths = room.paths
+	ground = room.ground
+	ground.show()
+	var wanted: Array[Vector4i] = []
+	_request_floor(wanted, id, level + 1)
+	_request_floor(wanted, id, level - 1)
+	world.preparation.request(TYPE_VECTOR4I, wanted)
+	return source
 
 func setup(data: Dictionary) -> void:
 	cycle=(TimeManager.day-1)/3
@@ -72,13 +140,14 @@ func _spawn_surface() -> void:
 		_guard(surface,entrances[i]+Vector2i(1,2),0,"surface%d"%i,states)
 
 func _guard(parent: Node2D,p: Vector2i,level: int,key: String,record: Dictionary) -> void:
-	var hp := int(record.get(key,Layout.HEALTH[level]))
-	if hp<=0:
+	if int(record.get(key, 1)) <= 0:
 		return
 	var mob := Guard.new()
 	mob.level=level
-	mob.hp=hp
 	mob.max_hp=Layout.HEALTH[level]
+	if level > 0 and layout.enemies.has(p):
+		mob.configure_species(layout.enemies[p])
+	mob.hp=int(record.get(key, mob.max_hp))
 	mob.position=world.tile_to_world_center(p)
 	mob.changed.connect(func(value):
 		record[key]=value
@@ -114,6 +183,7 @@ func new_day(day: int) -> void:
 		leave()
 		world.player.survival.invulnerable_left=5.0
 	cycle=next
+	_reset_rooms()
 	warned=false
 	states.clear()
 	for child in surface.get_children():
@@ -121,9 +191,16 @@ func new_day(day: int) -> void:
 			surface.remove_child(child)
 			child.queue_free()
 	_spawn_surface()
+	if not world.on_expedition and not world.in_interior:
+		prepare_nearby(world.world_to_tile(world.player.global_position) / WorldGenerator.CHUNK_SIZE)
 	_notice("矿脉已重塑，升降机仍可使用。")
 
 func _clear_room() -> void:
+	ground.hide()
+	world.forage.reset()
+	effects.reset()
+	gate_lamp = null
+	task_lamps.clear()
 	state.drops=DroppedItem.snapshot_all(actors)
 	monsters.clear()
 	for child in actors.get_children():
@@ -142,7 +219,6 @@ func _detach() -> void:
 	world.player.reparent(world.ysort_root)
 	world.atmosphere.show()
 	world.terrain_root.show()
-	ground.queue_redraw()
 	queue_redraw()
 
 func _relocate(pos: Vector2) -> void:
@@ -167,6 +243,7 @@ func leave() -> void:
 func enter(id: int,level: int,pos:=Vector2.ZERO,ascending:=false) -> void:
 	if world.mountain.active or id<0 or id>=entrances.size() or level<1 or level>10 or world.in_interior:
 		return
+	var start_us := Time.get_ticks_usec()
 	if active:
 		if id!=active_id:
 			return
@@ -174,6 +251,7 @@ func enter(id: int,level: int,pos:=Vector2.ZERO,ascending:=false) -> void:
 	else:
 		return_pos=world.player.global_position
 		world.ranch.cancel_summon()
+		world.chunk_stream.suspend_attacks()
 		world.player.reparent(actors)
 		world.ysort_root.hide()
 		world.ysort_root.process_mode=Node.PROCESS_MODE_DISABLED
@@ -181,28 +259,26 @@ func enter(id: int,level: int,pos:=Vector2.ZERO,ascending:=false) -> void:
 		world.atmosphere.hide()
 	active_id=id
 	depth=level
-	layout=Layout.new()
-	layout.generate(world.generator.seed_value,id,depth,cycle)
 	var key := "%d:%d"%[id,level]
 	if not states.has(key):
-		states[key]={"rocks":{},"done":{},"digs":0,"open":false,"claimed":false,"drops":[]}
+		states[key]={"layout_version":Layout.VERSION,"rocks":{},"done":{},"digs":0,"open":false,"claimed":false,"drops":[]}
 	state=states[key]
+	var source := _activate_room(id, level)
+	if _sluice_raised():
+		layout.raise_bridge()
+		for tile in layout.flooded:
+			paths.set_point_solid(tile, false)
 	for p in layout.props.keys():
 		if state.rocks.has(str(p)):
 			var health := int(state.rocks[str(p)])
 			if health<=0:
 				layout.props.erase(p)
+				if layout.tiles.get(p) == "floor":
+					paths.set_point_solid(p, false)
 			else:
 				layout.props[p].hp=health
 	if state.has("ladder"):
 		layout.gate=Vector2i(state.ladder[0],state.ladder[1])
-	paths.region=Rect2i(0,0,layout.width,layout.width)
-	paths.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_NEVER
-	paths.update()
-	paths.fill_solid_region(paths.region,true)
-	for p in layout.tiles:
-		if layout.tiles[p]=="floor" and not layout.props.has(p):
-			paths.set_point_solid(p,false)
 	for p in layout.guards:
 		_guard(actors,p,depth,str(p),state)
 	for drop in state.drops:
@@ -214,9 +290,11 @@ func enter(id: int,level: int,pos:=Vector2.ZERO,ascending:=false) -> void:
 	if not ascending:
 		spawn+=spawn.direction_to(world.tile_to_world_center(layout.gate))*42
 	_relocate(pos if pos!=Vector2.ZERO else spawn)
-	ground.queue_redraw()
 	Art.illuminate(self)
+	world.forage.in_cave(self)
+	effects.enter()
 	EventBus.interior_changed.emit(true)
+	world.preparation.record_transition("矿洞", source, start_us)
 
 func ambient() -> Color:
 	var light: float=[0.78,0.75,0.68,0.65,0.62,0.57,0.52,0.48,0.44,0.40][depth-1]
@@ -228,22 +306,107 @@ func title() -> String:
 func _notice(message: String) -> void:
 	EventBus.toast_requested.emit(message,Color("#96f2ec"))
 
+func _complete_task(p: Vector2i) -> void:
+	var raise_bridge: bool = layout.tasks[p] == "sluice" and not _sluice_raised()
+	state.done[str(p)]=true
+	if task_lamps.has(p):
+		task_lamps[p].queue_free()
+		task_lamps.erase(p)
+	if raise_bridge:
+		layout.raise_bridge()
+		for tile in layout.flooded:
+			paths.set_point_solid(tile, false)
+		ground.queue_redraw()
+		EventBus.minimap_terrain_changed.emit()
+		effects.refresh_water()
+		_notice("水闸落下，中央栈桥已浮出水面！")
+
+func _sluice_raised() -> bool:
+	for p in layout.tasks:
+		if layout.tasks[p] == "sluice" and state.done.has(str(p)):
+			return true
+	return false
+
+func next_bell() -> int:
+	for i in layout.bells.size():
+		if not state.done.has(str(layout.bells[i])):
+			return i
+	return -1
+
+func task_hint(p: Vector2i) -> String:
+	var kind: String = layout.tasks[p]
+	if kind == "chime":
+		var index := layout.bells.find(p)
+		if index != next_bell():
+			return "石钟「%s」 · 先敲响「%s」" % [Layout.BELLS[index], Layout.BELLS[next_bell()]]
+		return "[E] 敲响石钟「%s」" % Layout.BELLS[index]
+	if kind == "shard":
+		return "[左键] 用镐击碎封印紫晶"
+	return "[E] " + Layout.TASKS[kind]
+
+func passage_name() -> String:
+	if depth == 10:
+		return "深渊祭坛"
+	return Layout.EXITS[layout.passage] if layout.modern else "下行梯"
+
+func gate_hint() -> String:
+	if not state.open:
+		return _remaining()
+	if depth == 10:
+		return "[E] 返回地面" if state.claimed else "[E] 打开深渊宝箱"
+	var label := "[E] %s下至 B%d" % [passage_name(), depth+1]
+	if not layout.modern:
+		return label
+	var bonus: String = {"cart":"疾行 45 秒","ferry":"恢复 24 生命和 15 饱食","portal":"探矿 24 秒","shaft":"探矿 24 秒"}[layout.passage]
+	return "%s   [Shift+E] 消耗 1 晶片，%s" % [label,bonus]
+
+func _descend() -> void:
+	var powered := layout.modern and Input.is_key_pressed(KEY_SHIFT)
+	if powered and not GameManager.remove_item("echo_shard", 1):
+		_notice("背包里需要 1 枚回声晶片。松开 Shift，按 E 即可下行。")
+		return
+	var passage := layout.passage
+	SfxManager.play({"cart":"mine","ferry":"water","portal":"intro_chime","shaft":"charge_ready"}[passage])
+	enter(active_id, depth + 1)
+	if not powered:
+		return
+	match passage:
+		"cart":
+			GameManager.apply_food_buff("speed",45.0)
+			_notice("矿车乘风 · 移速提升 45 秒")
+		"ferry":
+			GameManager.modify_stats(24,15)
+			_notice("暗河甘泉 · 恢复 24 生命、15 饱食")
+		_:
+			effects.resonate(world.player.position,24.0)
+			_notice("回声引路 · 本层矿脉显形 24 秒")
+
 func rock_hit(p: Vector2i,prop: Dictionary) -> void:
 	state.rocks[str(p)]=prop.hp
 	for mob in monsters:
 		if mob.position.distance_to(world.player.position)<280:
 			mob._provoked=true
 	if prop.hp>0:
+		queue_redraw()
 		return
 	layout.props.erase(p)
 	paths.set_point_solid(p,false)
+	if layout.geodes.has(p):
+		var at := world.tile_to_world_center(p)
+		world.spawn_dropped_item(at,"echo_shard",1,false)
+		effects.resonate(at)
+		world.overlay_root.impact(at,Vector2.UP,"resonance",true)
+		SfxManager.play("intro_chime",0.06,-6.0)
+		_notice("回声晶片共鸣 · 小地图标出矿脉 12 秒")
 	if prop.type=="rock" and "dig" in layout.quests and not state.open:
 		state.digs+=1
 		if state.digs>=layout.threshold:
 			layout.gate=p
 			state.ladder=[p.x,p.y]
+			if is_instance_valid(gate_lamp):
+				gate_lamp.position=world.tile_to_world_center(p)
 	if layout.tasks.get(p)=="shard":
-		state.done[str(p)]=true
+		_complete_task(p)
 	_check_gate()
 	queue_redraw()
 
@@ -252,10 +415,10 @@ func _remaining() -> String:
 	for q in layout.quests:
 		if q=="dig":
 			if state.digs<layout.threshold:
-				parts.append("挖普通石找通道 · 已挖 %d 块（最多 15 块）"%state.digs)
+				parts.append("开凿吊井 · 敲碎普通石 %d/%d"%[state.digs, layout.threshold] if layout.modern else "挖普通石找通道 · 已挖 %d 块"%state.digs)
 		elif q=="hunt":
 			if monsters.size()>0:
-				parts.append("消灭晶岩守卫 剩%d"%monsters.size())
+				parts.append("清除洞中魔物 · 剩 %d"%monsters.size())
 		else:
 			var total := 0
 			var done := 0
@@ -265,7 +428,9 @@ func _remaining() -> String:
 					if state.done.has(str(p)):
 						done+=1
 			if done<total:
-				var verb: String={"gear":"收集齿轮","rune":"点亮符文","shard":"敲碎紫晶石"}[q]
+				var verb: String=Layout.TASKS[q]
+				if q == "chime":
+					verb = "敲响石钟「%s」" % Layout.BELLS[next_bell()]
 				parts.append("%s %d/%d"%[verb,done,total])
 	return " · ".join(parts)
 
@@ -273,7 +438,12 @@ func _check_gate() -> void:
 	if state.open or not _remaining().is_empty():
 		return
 	state.open=true
-	_notice("封印已解除，去中央领取宝藏！" if depth==10 else "通道已开启，前往小地图的金色标记。")
+	if is_instance_valid(gate_lamp):
+		gate_lamp.enabled=true
+	world.overlay_root.impact(world.tile_to_world_center(layout.gate),Vector2.UP,"lantern",true)
+	SfxManager.play("charge_ready",0.07,-4.0)
+	effects.open_passage()
+	_notice("封印已解除，去中央领取宝藏！" if depth==10 else "%s已就绪 · 前往小地图的金色标记。"%passage_name())
 	queue_redraw()
 
 func _near(p: Vector2i) -> bool:
@@ -313,14 +483,19 @@ func hint() -> String:
 		return "[E] 返回地面" if depth==1 else "[E] 上一层    [Shift+E] 返回地面"
 	var task = _task()
 	if task!=null:
-		return "[E] 点亮符文" if layout.tasks[task]=="rune" else "[E] 拾取齿轮"
+		return task_hint(task)
+	var nearby := world.forage.hint()
+	if not nearby.is_empty() and not (state.open and _near(layout.gate)):
+		return nearby
+	if not (state.open and _near(layout.gate)):
+		var p := world.world_to_tile(world.player.get_global_mouse_position())
+		if layout.geodes.has(p) and layout.props.has(p) and _near(p):
+			return "[左键] 用镐敲碎青色晶簇，探明矿脉 12 秒"
 	if not state.open:
 		return _remaining()
 	if _near(layout.gate):
-		if depth==10:
-			return "[E] 返回地面" if state.claimed else "[E] 打开深渊宝箱"
-		return "[E] 下至 B%d"%(depth+1)
-	return "沿青色标记返回" if state.claimed else ("前往金色宝箱" if depth==10 else "沿金色标记下行")
+		return gate_hint()
+	return "沿青色标记返回" if state.claimed else ("前往金色宝箱" if depth==10 else "沿金色标记寻找"+passage_name())
 
 func interact() -> bool:
 	if world.in_interior:
@@ -347,26 +522,41 @@ func interact() -> bool:
 		return true
 	var task = _task()
 	if task!=null:
-		state.done[str(task)]=true
-		SfxManager.play("mine")
+		if layout.tasks[task] == "chime" and layout.bells.find(task) != next_bell():
+			SfxManager.play("error")
+			_notice(task_hint(task))
+			return true
+		_complete_task(task)
+		var at:=world.tile_to_world_center(task)
+		world.player.motion.play("pick",world.player.position.direction_to(at),0.28)
+		world.overlay_root.impact(at-Vector2(0,8),Vector2.UP,"resonance",true)
+		match layout.tasks[task]:
+			"chime": SfxManager.play("stone_bell_%d"%layout.bells.find(task), 0.0)
+			"sluice": SfxManager.play("water")
+			"rune": SfxManager.play("charge_ready")
+			_: SfxManager.play("mine")
 		_check_gate()
 		queue_redraw()
 		return true
 	if _near(layout.gate) and state.open:
 		if depth<10:
-			enter(active_id,depth+1)
+			_descend()
 		elif state.claimed:
 			leave()
 		else:
 			state.claimed=true
 			SfxManager.play("chest_open")
 			var amount := 500 if cleared[active_id] else 1500
+			if not cleared[active_id] or not world.voyage.entries.has("deep"):
+				GameManager.bag.add_or_drop("deep_relic",1)
+				EventBus.inventory_changed.emit()
+			world.voyage.remember("deep")
 			cleared[active_id]=true
 			GameManager.add_gold(amount)
 			_notice("深渊宝箱 · 获得 %d 金币"%amount)
 			queue_redraw()
 		return true
-	return false
+	return world.forage.interact()
 
 func _draw() -> void:
 	if active:

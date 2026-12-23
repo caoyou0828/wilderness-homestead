@@ -114,6 +114,8 @@ func get_equip_totals() -> Dictionary:
 		totals["warmth"] += 30
 	if active_buffs.has("cool"):
 		totals["coolness"] += 35
+	if active_buffs.has("seaglow"):
+		totals["glow_radius"] = maxf(4.5,float(totals["glow_radius"]))
 
 	return totals
 
@@ -131,7 +133,9 @@ func apply_food_buff(buff_id: String, duration: float) -> void:
 		"feast": bname = "猎人盛宴 (+25%伤害, +15%移速)"
 		"warm": bname = "冬日暖身 (+30保暖)"
 		"cool": bname = "清爽消暑 (+35消暑)"
-	EventBus.toast_requested.emit("获得料理效果：%s（%.0f 秒）" % [bname, duration], Color("#80deea"))
+		"seaglow": bname = "海萤微光（照亮 4.5 格）"
+		"angler": bname = "钓手专注（等待缩短三成，收竿多 0.8 秒）"
+	EventBus.toast_requested.emit("获得%s · 剩余 %.0f 秒" % [bname, active_buffs[buff_id]], Color("#80deea"))
 
 func get_active_buffs_text() -> String:
 	if active_buffs.is_empty():
@@ -145,6 +149,8 @@ func get_active_buffs_text() -> String:
 			"feast": tags.append("盛宴 %ds" % sec)
 			"warm": tags.append("暖身 %ds" % sec)
 			"cool": tags.append("消暑 %ds" % sec)
+			"seaglow": tags.append("海萤 %ds" % sec)
+			"angler": tags.append("垂钓 %ds" % sec)
 	return " | ".join(tags)
 
 func damage_tool_in_slot(slot_idx: int, amount: int = 1) -> void:
@@ -190,6 +196,10 @@ func get_repair_cost(slot: Dictionary) -> Dictionary:
 		cost = {"copper_ingot": 1}
 	elif item_id in ["fang_spear", "venom_spear"]:
 		cost = {"iron_ingot": 1, "wood": 2}
+	elif item_id == "cast_net":
+		cost = {"rope": 1, "stone": 1}
+	elif item_id == "hardwood_rod":
+		cost = {"hardwood": 1, "rope": 1}
 	elif item_id.begins_with("stone_") or item_id == "sickle":
 		cost = {"stone": 2}
 	else:

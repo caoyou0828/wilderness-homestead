@@ -17,6 +17,10 @@ func drop_selected_item(drop_all: bool = false) -> bool:
 	var slot = GameManager.get_selected_item()
 	if slot == null:
 		return false
+	actor.charged_tools.cancel()
+	actor.primary_action.clear_input()
+	if not actor.primary_action.pending.is_empty():
+		actor.primary_action.interrupt()
 	var qty := int(slot.get("count", 1)) if drop_all else 1
 	var iid := String(slot["id"])
 	var throw_dir := actor.facing.normalized() if actor.facing.length_squared() > 0.01 else Vector2.DOWN

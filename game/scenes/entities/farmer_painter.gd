@@ -5,6 +5,7 @@ const STRIDE := [0, 0.72, 1.0, 0.72, 0, -0.72, -1.0, -0.72]
 const LIFT := [0, 0, 0, 0, 0, 2, 3, 2]
 const BOUNCE := [1, 1, 0, 0, 1, 1, 0, 0]
 const REST := Vector2(0, -18)
+const Timing := preload("res://scenes/entities/farmer_motion.gd")
 var atlas: Dictionary
 var _canvas: CanvasItem
 var _base := Transform2D.IDENTITY
@@ -42,27 +43,53 @@ func _slot(eq: Dictionary, slot: String, fallback := "") -> String:
 		return String(item.get("id", fallback))
 	return fallback
 
+const SKIN_ARM_TONES := [Color("#f5b882"), Color("#eea287"), Color("#cc784e"), Color("#8c493b")]
+const SLEEVE_ARM_TONES := {
+	"winter_coat": Color("#5d5bc2"),
+	"diamond_armor": Color("#30adbf"),
+	"linen_tunic": Color("#48a3b5")
+}
+const PANTS_TONES := {
+	"plain": Color("#415476"),
+	"work_pants": Color("#45475c"),
+	"ranger_leggings": Color("#386943")
+}
+
+func _pants_col() -> Color:
+	return PANTS_TONES.get(_pants, Color("#415476"))
+
+func _arm_fill_col() -> Color:
+	if SLEEVE_ARM_TONES.has(_shirt):
+		return SLEEVE_ARM_TONES[_shirt]
+	return SKIN_ARM_TONES[clampi(_skin, 0, SKIN_ARM_TONES.size() - 1)]
+
 func _leg(x: float, lift: float, side_stride: float, far: bool, crouch_y: float = 0.0) -> void:
 	var tint := Color("#c6b4bd") if far else Color.WHITE
 	var foot := Vector2(x + side_stride, -6.0 - lift)
 	var hip := Vector2(x, -13.0 + crouch_y * 0.65)
 	var bend := (lift * 0.72 + crouch_y * 0.35) if _face == "right" else 0.0
 	var knee := hip.lerp(foot, 0.48) + Vector2(bend, crouch_y * 0.15)
-	_canvas.draw_line(hip, knee, Color("#32233b") * tint * _color, 5.0)
-	_canvas.draw_line(knee, foot + Vector2(0.0, 2.0), Color("#32233b") * tint * _color, 4.0)
+	var pcol := _pants_col() * tint * _color
+	_canvas.draw_line(hip, knee, Color("#342135") * tint * _color, 5.0)
+	_canvas.draw_line(knee, foot + Vector2(0.0, 2.0), Color("#342135") * tint * _color, 4.0)
+	_canvas.draw_line(hip, knee, pcol, 2.6)
+	_canvas.draw_line(knee, foot + Vector2(0.0, 2.0), pcol.darkened(0.12), 2.0)
 	_part("leg_" + _pants, knee - Vector2(3.0, 3.0), tint)
 	_part("boot_" + _boots + "_" + _face, foot - Vector2(3.0, 0.0), tint)
 
 func _riding_legs(body: Vector2, mount_id: String, side: bool, _back: bool) -> void:
 	var spread := 9.2 if mount_id == "ox" else (7.8 if mount_id == "falcon" else 7.6)
 	var trim_col := Color("#e9c46a")
+	var pcol := _pants_col() * _color
 	if side:
 		# 侧面骑姿：近侧腿屈膝前踩马镫，自然贴合坐骑腹侧鞍毯（鞍垫已由 MountPainter 分层绘制）
 		var hip := body + Vector2(0.0, -12.0)
 		var knee := body + Vector2(5.5, -8.5)
 		var foot := body + Vector2(4.0, -1.5)
-		_canvas.draw_line(hip, knee, Color("#32233b") * _color, 5.2)
-		_canvas.draw_line(knee, foot, Color("#32233b") * _color, 4.2)
+		_canvas.draw_line(hip, knee, Color("#342135") * _color, 5.2)
+		_canvas.draw_line(knee, foot, Color("#342135") * _color, 4.2)
+		_canvas.draw_line(hip, knee, pcol, 2.8)
+		_canvas.draw_line(knee, foot, pcol.darkened(0.12), 2.1)
 		_part("leg_" + _pants, knee - Vector2(3, 3))
 		_part("boot_" + _boots + "_right", foot - Vector2(3, 1))
 		# 垂挂镫皮与金属马镫
@@ -75,8 +102,10 @@ func _riding_legs(body: Vector2, mount_id: String, side: bool, _back: bool) -> v
 			var hip := body + Vector2(s * 3.0, -12)
 			var knee := body + Vector2(s * spread, -8.5)
 			var foot := body + Vector2(s * (spread + 0.8), -2.5)
-			_canvas.draw_line(hip, knee, Color("#32233b") * _color, 4.8)
-			_canvas.draw_line(knee, foot, Color("#32233b") * _color, 3.8)
+			_canvas.draw_line(hip, knee, Color("#342135") * _color, 4.8)
+			_canvas.draw_line(knee, foot, Color("#342135") * _color, 3.8)
+			_canvas.draw_line(hip, knee, pcol, 2.5)
+			_canvas.draw_line(knee, foot, pcol.darkened(0.12), 1.9)
 			_part("leg_" + _pants, knee - Vector2(3, 3))
 			_part("boot_" + _boots + "_" + _face, foot - Vector2(3, 1))
 
@@ -87,10 +116,11 @@ func _arm(from: Vector2, end: Vector2, far: bool, show_hand: bool = true) -> voi
 	var arm_dir := end - from
 	var bend_dir := Vector2(-arm_dir.y, arm_dir.x).normalized() if arm_dir.length_squared() > 1.0 else Vector2.ZERO
 	var elbow := mid + bend_dir * (1.2 if _face == "right" else 0.6)
-	_canvas.draw_line(from, elbow, Color("#392338") * _color * shade, 4.0)
-	_canvas.draw_line(elbow, end, Color("#392338") * _color * shade, 3.8)
-	_canvas.draw_line(from, elbow, Color("#cb8051") * _color * shade, 2.0)
-	_canvas.draw_line(elbow, end, Color("#cb8051") * _color * shade, 1.8)
+	var acol := _arm_fill_col() * _color * shade
+	_canvas.draw_line(from, elbow, Color("#342135") * _color * shade, 4.0)
+	_canvas.draw_line(elbow, end, Color("#342135") * _color * shade, 3.8)
+	_canvas.draw_line(from, elbow, acol, 2.1)
+	_canvas.draw_line(elbow, end, acol.lightened(0.05), 1.9)
 	_part("sleeve_" + _shirt, elbow - Vector2(3.0, 4.0), shade)
 	if show_hand:
 		_part("hand_%d" % _skin, end - Vector2(3.0, 3.0), shade)
@@ -176,25 +206,60 @@ func _draw_hand() -> void:
 		_canvas.draw_rect(Rect2(_hand, Vector2(2, 2)), c * _color)
 		_canvas.draw_rect(Rect2(_hand, Vector2.ONE), Color.WHITE * _color)
 
-func _swing_arc(aim: Vector2, progress: float, weapon: bool, combo: int) -> void:
-	if progress < 0.20 or progress > 0.72:
+func _slash_phase(u: float) -> float:
+	return smoothstep(Timing.SLASH_CONTACT - 0.13, Timing.SLASH_CONTACT + 0.13, u)
+
+func _thrust_phase(u: float) -> float:
+	return smoothstep(0.16, Timing.SLASH_CONTACT, u) * (1.0 - smoothstep(0.39, 0.68, u))
+
+func _bow_draw(u: float) -> float:
+	return smoothstep(0.0, Timing.BOW_RELEASE, u) * (1.0 - smoothstep(Timing.BOW_RELEASE, Timing.BOW_RELEASE + 0.075, u))
+
+func _swing_arc(aim: Vector2, progress: float, kind: String, combo: int, id: String) -> void:
+	if progress < 0.18 or progress > 0.69:
 		return
-	var u := _ease_out_cubic((progress - 0.20) / 0.30)
-	var fade := 1.0 - smoothstep(0.42, 0.72, progress)
-	var length := (1.85 if weapon else 1.05) * fade
-	var radius := 36.0 if weapon else 28.5
+	var weapon := kind in ["weapon", "sickle"]
+	var u := _slash_phase(progress) if weapon else _ease_out_cubic((progress - 0.22) / 0.27)
+	var fade := smoothstep(0.18, 0.29, progress) * (1.0 - smoothstep(0.42, 0.69, progress))
+	if fade < 0.015:
+		return
+	var radius := 41.0 if kind == "weapon" else 33.0
 	var sweep := float(combo) if weapon else 1.0
-	var end := aim.angle() + lerpf(-1.22 * sweep, 1.12 * sweep, u)
-	var origin := Vector2(0.0, -14.0)
-	var segs := 14
-	for i in segs:
-		var k := float(i) / float(segs)
-		var a := end - sweep * length * (1.0 - k)
-		var next_a := a + sweep * length * (1.05 / float(segs))
-		var col := Color(1.0, 0.94, 0.68, k * k * 0.88 * fade) * _color
-		var p := origin + Vector2.from_angle(a) * radius
-		var q := origin + Vector2.from_angle(next_a) * radius
-		_canvas.draw_line(p, q, col, 0.9 + 2.5 * k)
+	var end := aim.angle() + (lerpf(-1.22, 1.50, u) * sweep if weapon else lerpf(-1.48,0.28,u))
+	var length := (1.91 if weapon else 1.12) * minf(1.0, u * 2.4)
+	var origin := Vector2(0.0, -13.0)
+	var tint := Color("#ffbc63")
+	if kind == "pickaxe" or id.begins_with("diamond_"):
+		tint = Color("#61eaff")
+	elif kind == "sickle" or id == "venom_spear":
+		tint = Color("#aefa78")
+	elif weapon and not id.begins_with("gold_"):
+		tint = Color("#99cfff")
+	if id.ends_with("_spear"):
+		var tip := origin + aim * (27.0 + 31.0 * _thrust_phase(progress))
+		_canvas.draw_line(tip-aim*29, tip, Color(1,1,0.94,fade)*_color, 1.6)
+		for side in [-1.0, 1.0]:
+			var offset: Vector2 = aim.orthogonal() * side
+			_canvas.draw_colored_polygon(PackedVector2Array([tip, tip-aim*19+offset*6, tip-aim*7+offset*3]),Color(tint,fade*0.9)*_color)
+			_canvas.draw_line(tip-aim*24+offset*5,tip-aim*7+offset*4,Color(1,1,0.93,fade)*_color,1.3)
+		return
+	if length < 0.02:
+		return
+	# 剑光向尾端收细，亮边与刃尖同时经过瞄准方向。
+	var last := Vector2.from_angle(end - sweep * length)
+	var width := 0.2
+	for i in range(1, 17):
+		var k := i / 16.0
+		var next := Vector2.from_angle(end - sweep * length * (1.0 - k))
+		var broad := (7.2 if weapon else 4.2) * k * fade + 0.2
+		var band := PackedVector2Array([origin+last*radius,origin+next*radius,
+			origin+next*(radius-broad),origin+last*(radius-width)])
+		_canvas.draw_colored_polygon(band, Color(tint, k*0.72*fade)*_color)
+		_canvas.draw_line(origin+last*radius,origin+next*radius,Color(1,1,0.90,k*fade)*_color,0.65+1.85*k)
+		if k > 0.35:
+			_canvas.draw_line(origin+last*(radius+3.5),origin+next*(radius+3.5),Color(tint, k*fade*0.76)*_color,1.0)
+		last = next
+		width = broad
 
 func _pose_hand(id: String, kind: String, body: Vector2, swing: float, action: String, u: float, aim: Vector2, combo: int, idle_sway: float, elapsed: float) -> void:
 	var side := _face == "right"
@@ -236,41 +301,44 @@ func _pose_hand(id: String, kind: String, body: Vector2, swing: float, action: S
 			elif _face == "down":
 				angle = 2.62 + aim.x * 0.35
 				target = Vector2(5.5, -6.5) + aim * 5.0
-			if id == "wood_spear":
+			if id.ends_with("_spear"):
+				raise = smoothstep(0.0, 0.16, u) * (1.0 - smoothstep(0.39, 0.75, u))
+				strike = _thrust_phase(u)
 				high = Vector2(0.0, -16.0) - aim * 6.5
 				raise_grip = aim.angle() + PI * 0.5
-				angle = aim.angle() + PI * 0.5
-				target = Vector2(0.0, -15.0) + aim * 19.0
-			elif (kind == "weapon" or kind == "sickle") and id != "wood_spear":
-				if combo < 0:
-					# 反手撩斩：由低向高回挑
-					high = Vector2(-4.0, -7.5) - aim * 3.0
-					raise_grip = aim.angle() + PI * 0.5 + 1.15
-					target = Vector2(0.0, -15.0) + aim.rotated((0.55 - strike) * 1.95) * 14.0
-					angle += (0.55 - strike) * 2.05
-				else:
-					target = Vector2(0.0, -15.0) + aim.rotated((strike - 0.55) * 1.95) * 14.0
-					angle += (strike - 0.55) * 2.05
+				angle = raise_grip
+				target = Vector2(0.0, -15.0) + aim * 21.0
+			elif kind in ["weapon","sickle"]:
+				var sweep := lerpf(-1.22, 1.18, _slash_phase(u)) * combo
+				high = Vector2(0.0, -14.0) + aim.rotated(sweep) * (12.0 + 4.0 * sin(_slash_phase(u)*PI))
+				raise_grip = aim.angle() + PI*0.5 + sweep
+				raise = smoothstep(0.0, 0.19, u)
+				strike = 0.0
 			_hand = _hand.lerp(_hand.lerp(high, raise).lerp(target, strike), 1.0 - relax) + jitter
 			_grip = lerpf(_grip, lerpf(lerpf(_grip, raise_grip, raise), angle, strike), 1.0 - relax)
 		"watering_can", "refill":
 			var tilt := _ease_out_cubic(u / 0.28) * (1.0 - _ease_in_out_cubic((u - 0.60) / 0.40))
 			_hand += Vector2(2.5, -4.5 if action == "watering_can" else 5.0) * tilt
 			_grip = (0.72 if action == "watering_can" else -0.32) * tilt
-		"bow":
-			var draw_u := _ease_out_cubic(u / 0.50) * (1.0 - _ease_out_cubic((u - 0.52) / 0.48))
-			_hand = Vector2(0.0, -17.0) + aim * (11.5 - 3.5 * draw_u)
+		"bow", "bow_charge":
+			var draw_u := _ease_out_cubic(u) if action == "bow_charge" else _bow_draw(u)
+			var kick := 0.0 if action == "bow_charge" else sin(PI * clampf((u-Timing.BOW_RELEASE) / 0.17, 0, 1))
+			_hand = Vector2(0.0, -17.0) + aim * (12.0 + 2.0 * draw_u - 2.5 * kick)
 			_grip = aim.angle()
 		"plant", "pick", "place", "eat", "punch", "whistle":
 			var curve := _ease_out_cubic(u / 0.35) * (1.0 - _ease_in_out_cubic((u - 0.45) / 0.55))
 			var at := Vector2(6.0, -5.0) + aim * 5.5
-			if action == "eat":
+			if action == "pick":
+				curve = smoothstep(0.0, Timing.PICK_CONTACT - 0.12, u) * (1.0 - smoothstep(Timing.PICK_CONTACT, 1.0, u))
+				at = Vector2(1.5, -5.5) + aim * 11.0
+			elif action == "eat":
 				at = Vector2(5.0, -23.0)
 				curve = sin(u * PI)
 			elif action == "whistle":
 				at = Vector2(3.0, -25.0) + Vector2(sin(u * TAU * 3.0) * 1.0, -absf(sin(u * PI)) * 2.0)
 				curve = sin(u * PI)
 			elif action == "punch":
+				curve = smoothstep(0.06,0.27,u) * (1.0 - smoothstep(0.34,0.86,u))
 				if combo < 0:
 					# 反手出拳时主手收防
 					at = body + Vector2(2.0, -17.0)
@@ -295,9 +363,11 @@ func _pose_hand(id: String, kind: String, body: Vector2, swing: float, action: S
 				_grip = angled - 0.22 + sin(elapsed * 2.6) * 0.03
 
 func _held(id: String, kind: String, action: String, u: float, time: float, aim: Vector2) -> void:
+	if id == "cast_net" and action in ["cast","float","reel"]:
+		return
 	if id.is_empty() or action in ["pick", "place", "plant", "punch"]:
 		return
-	var tool: Texture2D = atlas.get("tool_" + id)
+	var tool: Texture2D = atlas.get("tool_" + String(ItemDB.get_item(id).get("visual_base", id)))
 	if kind == "sickle":
 		tool = ArtDB.kitchen["tool_sickle"]
 	if tool == null:
@@ -315,7 +385,27 @@ func _held(id: String, kind: String, action: String, u: float, time: float, aim:
 		pivot = Vector2(11, 23)
 	var local := Transform2D(_grip, _hand)
 	_canvas.draw_set_transform_matrix(_upper * local)
-	_canvas.draw_texture(tool, -pivot, _color)
+	if kind == "bow" and action in ["bow", "bow_charge"]:
+		# 裁去静止弓弦，弦、拉弦手和羽箭使用同一个拉距。
+		_canvas.draw_texture_rect_region(tool,Rect2(-9,-15,13,30),Rect2(3,0,13,30),_color)
+		var bdraw := _ease_out_cubic(u) if action == "bow_charge" else _bow_draw(u)
+		var nock := Vector2(-9.0 - bdraw*11.0, 0)
+		for side in [-1,1]:
+			_canvas.draw_line(Vector2(-9,14*side),nock,Color("#fff4d3")*_color,1.0)
+		if action == "bow_charge" or u < Timing.BOW_RELEASE:
+			var full := action == "bow_charge" and u >= 0.999
+			_canvas.draw_line(nock,nock+Vector2(26,0),Color("#fff3a8" if full else "#ffe1a0")*_color,2.0 if full else 1.6)
+			_canvas.draw_colored_polygon(PackedVector2Array([nock+Vector2(29 if full else 28,0),nock+Vector2(22,-3.4 if full else -3.0),nock+Vector2(22,3.4 if full else 3.0)]),Color("#fff59d" if full else "#ebfeff")*_color)
+			_canvas.draw_line(nock-Vector2(2,2),nock+Vector2(3,0),Color("#ffb300" if full else "#ff7961")*_color,2)
+			if full:
+				var tip_p := nock + Vector2(27.5, 0)
+				var gl := 3.2 + sin(time * 16.0) * 1.1
+				_canvas.draw_line(tip_p - Vector2(gl, 0), tip_p + Vector2(gl, 0), Color("#fffde7") * _color, 1.4)
+				_canvas.draw_line(tip_p - Vector2(0, gl), tip_p + Vector2(0, gl), Color("#ffd54f") * _color, 1.4)
+	else:
+		_canvas.draw_texture(tool, -pivot, _color)
+	if id in ["fang_spear","venom_spear"]:
+		_canvas.draw_line(Vector2(0,-20),Vector2(0,-12),Color("#a2ed60" if id=="venom_spear" else "#ffe296")*_color,2.5)
 	if kind == "torch":
 		_canvas.draw_texture_rect(ArtDB.valley["fire_%d" % (floori(time * 12) % 8)], Rect2(-6, -26, 12, 16), false, _color)
 	_canvas.draw_set_transform_matrix(_upper)
@@ -405,6 +495,11 @@ func paint(canvas: CanvasItem, origin: Vector2, direction: String, equipment: Di
 		var cu := _ease_out_cubic(u)
 		crouch += cu * 2.4
 		action_tilt -= 0.09 * cu
+	elif action in ["bow", "bow_charge"]:
+		var draw_u := _ease_out_cubic(u) if action == "bow_charge" else _bow_draw(u)
+		lean -= 1.3 * draw_u
+		crouch += 1.2 * draw_u
+		action_tilt -= 0.08 * draw_u
 	elif action == "whistle":
 		var wu := sin(u * PI)
 		crouch -= 1.6 * wu
@@ -451,6 +546,11 @@ func paint(canvas: CanvasItem, origin: Vector2, direction: String, equipment: Di
 				if not side:
 					leg_lift += maxf(0.0, -swing * i) * 1.5
 				leg_stride = swing * i * feet if side else 0.0
+			if side:
+				var plant := sin(PI*u) if action in ["weapon","bow","punch","axe","pickaxe","hoe"] else 0.0
+				leg_stride += i * 2.5 * plant * (1.0 - mb)
+				leg_stride = lerpf(leg_stride, i * 6.3, db)
+				leg_lift = lerpf(leg_lift, 2.5 if i < 0 else 0.0, db)
 			_leg(i * (1.0 if side else 3.0), leg_lift, leg_stride, i < 0 and side, crouch)
 
 	# 上半身围绕髋关节做自然倾斜与动作旋转
@@ -513,13 +613,15 @@ func paint(canvas: CanvasItem, origin: Vector2, direction: String, equipment: Di
 		elif not back:
 			_canvas.draw_line(_hand, body + Vector2(8.0, -5.0), rein_col, 1.3)
 			_canvas.draw_line(far_hand, body + Vector2(-8.0, -5.0), rein_col, 1.3)
-	elif action == "bow":
-		var draw_u := _ease_out_cubic(u / 0.50) * (1.0 - _ease_out_cubic((u - 0.52) / 0.48))
-		far_hand = _hand - aim * (3.0 + 7.5 * draw_u) + Vector2(0.0, 1.0)
+	elif action in ["bow", "bow_charge"]:
+		var bdraw2 := _ease_out_cubic(u) if action == "bow_charge" else _bow_draw(u)
+		far_hand = _hand - aim * (9.0 + 10.5 * bdraw2)
+	elif action == "weapon" and id.ends_with("_spear"):
+		far_hand = far_hand.lerp(_hand - aim * 10.0, _thrust_phase(u))
 	elif action in ["charge", "cast", "float", "bite", "reel"]:
 		far_hand = _hand + Vector2(-4.0, 2.0)
 	elif action == "punch" and combo < 0:
-		var pc := _ease_out_cubic(u / 0.35) * (1.0 - _ease_in_out_cubic((u - 0.45) / 0.55))
+		var pc := smoothstep(0.06,0.27,u) * (1.0 - smoothstep(0.34,0.86,u))
 		far_hand = far_hand.lerp(REST + aim * 16.5, pc)
 	elif action in ["axe", "pickaxe", "hoe", "sickle", "weapon", "punch"]:
 		var windup := smoothstep(0.0, 0.24, u) * (1.0 - smoothstep(0.22, 0.40, u))
@@ -545,9 +647,9 @@ func paint(canvas: CanvasItem, origin: Vector2, direction: String, equipment: Di
 		_draw_hand()
 	elif not _ring.is_empty():
 		_draw_hand()
-	if action in ["axe", "pickaxe", "hoe", "sickle", "weapon"] and id != "wood_spear":
+	if action in ["axe", "pickaxe", "hoe", "sickle", "weapon"]:
 		_canvas.draw_set_transform_matrix(_base)
-		_swing_arc(aim, u, kind == "weapon" or kind == "sickle", combo)
+		_swing_arc(aim, u, kind, combo, id)
 	_canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
 	_canvas = null
 	return _base * _tool_tip

@@ -18,6 +18,9 @@ const EQUIP_SLOT_NAMES := {
 }
 
 var animals := {}
+var wildlife := {}
+var fisheries := {}
+var trees := {}
 var items: Dictionary = {}
 var recipes: Array = []
 var crops: Dictionary = {}
@@ -25,6 +28,8 @@ var biomes: Dictionary = {}
 var biome_list: Array = []
 var shop_items: Array = []
 var cookpot_recipes: Array = []
+var fire_recipes: Array[Dictionary] = []
+var fish_dishes := {}
 var preparations: Dictionary = {}
 var _pot_formulas: Dictionary = {}
 var sources: Dictionary = {}
@@ -58,6 +63,8 @@ func _load_all_data() -> void:
 	biome_list.clear()
 	shop_items.clear()
 	cookpot_recipes.clear()
+	fire_recipes.clear()
+	fish_dishes.clear()
 	preparations.clear()
 	_pot_formulas.clear()
 	sources.clear()
@@ -65,6 +72,9 @@ func _load_all_data() -> void:
 	furnace_recipes.clear()
 
 	animals.clear()
+	wildlife = _load_json("res://data/wildlife.json")
+	fisheries = _load_json("res://data/fisheries.json")
+	trees = _load_json("res://data/trees.json")
 	var csv := FileAccess.open("res://data/animals_core.csv",FileAccess.READ)
 	var fields := csv.get_csv_line()
 	while not csv.eof_reached():
@@ -83,15 +93,27 @@ func _load_all_data() -> void:
 				a[field] = Array(values[j].split("|",false))
 		animals[a.animal_id] = a
 	var pasture := _load_json("res://data/pasture.json")
+	var decor := _load_json("res://data/homestead.json")
 	var items_data := _load_json("res://data/items.json")
 	items_data["items"].append_array(pasture["items"])
+	items_data.items.append_array(decor.items)
 	for entry in items_data.get("items", []):
 		items[entry["id"]] = entry
 
 	var recipes_data := _load_json("res://data/recipes.json")
 	recipes_data["recipes"].append_array(pasture["recipes"])
+	recipes_data.recipes.append_array(decor.recipes)
 	for entry in recipes_data.get("recipes", []):
 		recipes.append(entry)
+		# 手册统一用逐份的原料列表，实际扣料仍由工坊按原配方执行。
+		if entry.station == "campfire":
+			var fire: Dictionary = entry.duplicate()
+			var parts: Array[String] = []
+			for material: String in entry.ingredients:
+				for unit in int(entry.ingredients[material]):
+					parts.append(material)
+			fire.ingredients = parts
+			fire_recipes.append(fire)
 
 	var crops_data := _load_json("res://data/crops.json")
 	for entry in crops_data.get("crops", []):
@@ -128,6 +150,18 @@ func _load_all_data() -> void:
 				uses[material].append(recipe)
 		if id=="cookpot":
 			_pot_formulas[_ingredients_key(recipe.ingredients)] = recipe.output
+
+	for zone: Dictionary in fisheries.zones.values():
+		for gear in ["rod","net","pot"]:
+			for fish: String in zone.get(gear,{}):
+				if fish_dishes.has(fish):
+					continue
+				for recipe in fire_recipes:
+					if fish in recipe.ingredients:
+						fish_dishes[fish] = recipe
+						break
+				if not fish_dishes.has(fish) and uses.has(fish):
+					fish_dishes[fish] = uses[fish].front()
 
 	var cook_data := _load_json("res://data/cookpot_recipes.json")
 	for entry in cook_data.get("cookpot_recipes", []):

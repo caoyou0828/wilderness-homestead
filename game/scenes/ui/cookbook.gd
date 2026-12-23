@@ -1,11 +1,12 @@
 extends "res://scenes/ui/book_base.gd"
+signal fire_craft_requested(dish: String)
 ## 随身手册只读取现有配方，点击半成品可沿生产链回溯。查阅期间不改变投料。
 const TABS := {
 	"cookpot": "锅中菜", "classic": "家常菜", "grain_mill": "研磨",
 	"kneading_board": "揉面", "pickle_crock": "腌制", "fryer": "油炸",
-	"bakery": "烘焙", "dairy": "乳品", "compost_bin": "堆肥"
+	"bakery": "烘焙", "dairy": "乳品", "compost_bin": "堆肥", "campfire": "篝火"
 }
-const BUFFS := {"warm":"暖身", "cool":"清凉", "hunger_save":"耐饿", "speed":"加速", "feast":"盛宴"}
+const BUFFS := {"warm":"暖身", "cool":"清凉", "hunger_save":"耐饿", "speed":"加速", "feast":"盛宴", "seaglow":"海萤照明", "angler":"钓手专注"}
 const PER_PAGE := 14
 var station := "cookpot"
 var index := 0
@@ -34,6 +35,8 @@ func _per_page() -> int:
 	return 8 if station=="compost_bin" else PER_PAGE
 
 func _entries(tab: String) -> Array:
+	if tab=="campfire":
+		return ItemDB.fire_recipes
 	return ItemDB.cookpot_recipes if tab=="classic" else ItemDB.preparations[tab]
 
 func _select(tab: String, item_id := "", inputs := []) -> void:
@@ -54,6 +57,9 @@ func _select(tab: String, item_id := "", inputs := []) -> void:
 func _activate(key: String) -> void:
 	var arg := key.get_slice("/",1)
 	match key.get_slice("/",0):
+		"fire":
+			if station=="campfire":
+				fire_craft_requested.emit(rows[index].output)
 		"tab":
 			history.clear()
 			_select(arg)
@@ -88,11 +94,11 @@ func _draw() -> void:
 	var x := 16
 	for tab in TABS:
 		var key := "tab/"+String(tab)
-		_regions[key] = Rect2(x,73,116,43)
+		_regions[key] = Rect2(x,73,105,43)
 		_panel(_regions[key],LEAF if tab==station else Color("#693931"),HONEY if tab==station or key==_hover else EDGE)
-		_sprite(ArtDB.get_item_icon("meatballs" if tab=="classic" else tab),x+22,95,1)
-		_center(x+32,94,80,"%s  %d" % [TABS[tab],_entries(tab).size()],16,PAPER)
-		x += 121
+		_sprite(ArtDB.get_item_icon("meatballs" if tab=="classic" else tab),x+18,95,1)
+		_center(x+30,94,73,"%s  %d" % [TABS[tab],_entries(tab).size()],15,PAPER)
+		x += 109
 	_draw_index()
 	_draw_recipe(rows[index])
 
@@ -136,12 +142,12 @@ func _draw_recipe(r: Dictionary) -> void:
 	_panel(Rect2(527,143,82,82),Color("#f9d89e"),Color("#c68c51"))
 	_sprite(ArtDB.get_item_icon(r.output),568,184,3)
 	_label(625,160,348,"%s ×%d" % [item.name,count],23,INK)
-	_label(625,191,445,"%s    ·    %s    ·    每份 %d 金" % [ItemDB.get_item_name(machine),KitchenRules.duration(int(r.get("minutes",28 if station=="classic" else 0))),ItemDB.get_sell_price(r.output)],15,FADED)
+	_label(625,191,445,"%s  ·  %s  ·  每份 %d 金" % [ItemDB.get_item_name(machine),KitchenRules.estimate(int(r.get("minutes",KitchenRules.FAMILY_MINUTES if station=="classic" else 0))),ItemDB.get_sell_price(r.output)],15,FADED)
 	if not history.is_empty():
 		_button("back",Rect2(989,142,98,32),"返回上级")
 	var summary := String(item.desc)
 	if item.has("hunger"):
-		summary = "饱食 +%d    生命 +%d" % [item.hunger,item.hp]
+		summary = "饱食 +%d    生命 +%d" % [item.hunger,item.get("hp",0)]
 		if item.has("buff"):
 			summary += "    %s %d 秒" % [BUFFS[item.buff],item.buff_duration]
 	_label(625,215,459,summary,14,LEAF)
@@ -173,11 +179,22 @@ func _draw_recipe(r: Dictionary) -> void:
 			shortage.append(id)
 		_label(971,y+23,102,"%d / %d" % [have,amounts[id]],15,LEAF if have>=amounts[id] else Color("#ad4534"),HORIZONTAL_ALIGNMENT_RIGHT)
 		y += 52
-	_draw_uses(r.output,y)
+	if station=="campfire":
+		_button("fire",Rect2(891,464,187,39),"在制作工坊中查看")
+		var perk := "靠近燃烧的篝火，在工坊制作。"
+		if item.get("buff")=="seaglow":
+			perk = "随身照亮 4.5 格，防止黑暗侵袭。"
+		elif item.get("buff")=="angler":
+			perk = "垂钓少等三成，收竿多 0.8 秒。"
+		_label(532,449,545,perk,15,LEAF)
+	else:
+		_draw_uses(r.output,y)
 	if station=="classic":
 		_label(532,502,550,r.hint,14,FADED)
 	elif station=="compost_bin":
 		_label(532,502,550,"任意有机料可以混合。堆肥在耕地上使用，每份地力 +25。",14,LEAF)
+	elif station=="campfire":
+		_label(532,484,348,"材料齐全" if shortage.is_empty() else "还缺  "+KitchenRules.names(shortage),14,LEAF if shortage.is_empty() else Color("#ad4534"))
 	else:
 		_label(532,502,550,"材料数量齐全，可在对应设备中制作。" if shortage.is_empty() else "还缺  "+KitchenRules.names(shortage),14,LEAF if shortage.is_empty() else FADED)
 	_panel(Rect2(527,527,560,76),Color("#f3d49e"),Color("#d7a366"))

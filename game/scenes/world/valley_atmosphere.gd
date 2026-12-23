@@ -3,13 +3,19 @@ extends Node2D
 ## The ground layer sits under the Y-sorted world. Mist, rain and fireflies sit above it.
 const TILE := WorldGenerator.TILE_SIZE
 const CHUNK_PX := WorldGenerator.CHUNK_SIZE * TILE
-const FRAME_RATE := 16.0
+const WATER_FPS := 16.0
 const WIND_RATE := 1.7
 var world
 var sky := Node2D.new()
+var gulls := Node2D.new()
+var landing := Sprite2D.new()
+var _perches:Array[Vector2]=[]
+var _jellies := Node2D.new()
 var reflections := Node2D.new()
 var mist := ColorRect.new()
 var ship := preload("res://scenes/world/merchant_ship.gd").new()
+const VoyageArt := preload("res://scenes/ui/voyage_art.gd")
+var skiff := Node2D.new()
 var elapsed := 0.0
 var _frame := -1
 var _view: Rect2
@@ -30,6 +36,12 @@ func setup(owner_world: Node2D) -> void:
 	reflections.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	add_child(reflections)
 	reflections.draw.connect(_draw_reflections)
+	landing.name="MoonLanding"
+	landing.centered=false
+	add_child(landing)
+	gulls.name="Gulls"
+	gulls.draw.connect(_draw_gulls)
+	add_child(gulls)
 	sky.name = "Sky"
 	sky.z_as_relative = false
 	sky.z_index = 9
@@ -38,6 +50,11 @@ func setup(owner_world: Node2D) -> void:
 	var unlit := CanvasItemMaterial.new()
 	unlit.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
 	sky.material = unlit
+	# 水母自发光，仍在钓线、鱼漂和角色的下面。
+	_jellies.material = unlit
+	_jellies.z_index = 1
+	_jellies.draw.connect(_draw_jellies)
+	add_child(_jellies)
 	mist.name = "LightAndMist"
 	mist.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mist.z_as_relative = false
@@ -49,9 +66,24 @@ func setup(owner_world: Node2D) -> void:
 	ship.z_as_relative = false
 	ship.z_index = 3
 	add_child(ship)
+	skiff.name = "HarborSkiff"
+	skiff.z_as_relative = false
+	skiff.z_index = 2
+	skiff.position = (Vector2(WorldGenerator.Island.DOCK) + Vector2(1.95,1.3)) * TILE
+	skiff.draw.connect(func():
+		VoyageArt.boat(skiff,Vector2.ZERO,elapsed,world.voyage.trips > 0,world.voyage.golden_sail())
+	)
+	add_child(skiff)
 
 func setup_coast(generator: WorldGenerator) -> void:
+	reflections.material.set_shader_parameter("pool_center",world.rivers.pool_center())
+	landing.visible=generator.island!=null
+	if landing.visible:
+		if landing.texture==null:
+			landing.texture=preload("res://assets/landing_art.gd").new(168,296).paint()
+		landing.position=Vector2(generator.shop_anchor-Vector2i.ONE)*TILE-Vector2(20,24)
 	ship.hide()
+	skiff.hide()
 	var mat := mist.material as ShaderMaterial
 	mat.set_shader_parameter("island", generator.island != null)
 	if generator.island != null:
@@ -75,19 +107,38 @@ func tick(delta: float) -> void:
 	if not visible:
 		return
 	for i in range(_tracks.size()-1, -1, -1):
-		if elapsed - float(_tracks[i].time) > 10.0 or TimeManager.get_season() != "winter":
+		var sandy: bool = _tracks[i].sand
+		if elapsed - float(_tracks[i].time) > (5.0 if sandy else 10.0) or (not sandy and TimeManager.get_season() != "winter"):
 			_tracks.remove_at(i)
 	elapsed += delta
-	var frame := floori(elapsed * FRAME_RATE)
+	# 位移按显示帧更新；翅膀和水面像素序列仍跟随低帧节拍。
+	var canvas := get_canvas_transform().affine_inverse()
+	_view = (canvas * get_viewport_rect()).grow(60.0)
+	mist.position = _view.position
+	mist.size = _view.size
+	sky.queue_redraw()
+	gulls.queue_redraw()
+	if _jellies.visible:
+		_jellies.queue_redraw()
+	if world.generator.island!=null:
+		ship.update_voyage(_view,elapsed)
+	var frame := floori(elapsed * WATER_FPS)
 	if frame == _frame:
 		return
 	_frame = frame
-	var canvas := get_canvas_transform().affine_inverse()
-	_view = (canvas * get_viewport_rect()).grow(60.0)
+	_perches.clear()
 	if world.generator.island != null:
-		ship.update_voyage(_view, elapsed)
-	mist.position = _view.position
-	mist.size = _view.size
+		skiff.visible = world.voyage.entries.has("hull") and _view.grow(50).has_point(skiff.position)
+		if skiff.visible:
+			skiff.queue_redraw()
+		var tide := WorldGenerator.Shore.tide_height()
+		for chunk: ChunkTerrain in world._active_terrains.values():
+			if chunk.has_surf and _view.intersects(Rect2(chunk.position,Vector2.ONE*CHUNK_PX)):
+				chunk.river.material.set_shader_parameter("tide",tide)
+			if not TimeManager.is_night():
+				for perch in chunk.gull_perches:
+					if _view.has_point(perch):
+						_perches.append(perch)
 	var mat := mist.material as ShaderMaterial
 	var t := TimeManager.time_of_day
 	var wet := TimeManager.is_wet_weather()
@@ -108,17 +159,19 @@ func tick(delta: float) -> void:
 	mat.set_shader_parameter("darkness", darkness)
 	mat.set_shader_parameter("sun_side", clampf(1.0 - 3.2*t,-1.0,1.0))
 	queue_redraw()
-	sky.queue_redraw()
+	_jellies.visible = TimeManager.is_night() and world.generator.island != null
 
 func add_track(pos: Vector2, direction: Vector2, foot: int) -> void:
-	if not visible or TimeManager.get_season() != "winter":
+	if not visible:
 		return
 	var tile: Vector2i = world.world_to_tile(pos)
-	if world.get_tile_type(tile.x,tile.y) not in ["grass","forest_floor","savanna_grass"]:
+	var ground: String = world.get_tile_type(tile.x,tile.y)
+	if ground != "sand" and (TimeManager.get_season() != "winter" or ground not in ["grass","forest_floor","savanna_grass"]):
 		return
 	if _tracks.size() == 56:
 		_tracks.pop_front()
-	_tracks.append({"pos": pos + direction.orthogonal()*foot*2.5, "time": elapsed, "angle": direction.angle()+PI*0.5})
+	_tracks.append({"pos":pos+direction.orthogonal()*foot*2.5, "time":elapsed, "angle":direction.angle()+PI*0.5,
+		"sand":ground=="sand", "wet":ground=="sand" and world.rivers.depth(pos)>-16.0})
 
 func _draw() -> void:
 	if _frame < 0 or not visible or world == null:
@@ -130,6 +183,9 @@ func _draw() -> void:
 		for water in chunk.waters:
 			if _view.has_point(water.pos):
 				_draw_water(water, season)
+		for center in chunk.shoals:
+			if _view.has_point(center) and world.fishery.visible_school(world.world_to_tile(center)):
+				_draw_shoal(center)
 		if TimeManager.is_raining():
 			for p in chunk.puddles:
 				draw_texture(ArtDB.valley.puddle, p-Vector2(19,7))
@@ -139,7 +195,19 @@ func _draw() -> void:
 	for mark in _tracks:
 		var age := elapsed - float(mark.time)
 		draw_set_transform(mark.pos, mark.angle)
-		draw_texture(ArtDB.valley.track, Vector2(-3,-4), Color(1,1,1,1.0-smoothstep(2.0,10.0,age)))
+		if mark.sand:
+			var fade := 1.0 - smoothstep(0.40,1.6 if mark.wet else 5.0,age)
+			draw_rect(Rect2(-2,-3,4,4),Color(0.58,0.34,0.16,0.43*fade))
+			draw_rect(Rect2(-1,2,3,2),Color(0.69,0.40,0.2,0.46*fade))
+			draw_rect(Rect2(-2,-4,4,1),Color(1,0.95,0.77,0.58*fade))
+			if mark.wet and age<0.42:
+				var u := age/0.42
+				var foam := Color("#59fcf5") if TimeManager.is_night() else Color("#effffc")
+				draw_arc(Vector2.ZERO,2+10*u,0.1,PI-.1,10,Color(foam,(1-u)*.85),1.4)
+				if TimeManager.is_night():
+					draw_texture_rect(ArtDB.get_glow(),Rect2(-13,-13,26,26),false,Color(foam,(1-u)*.57))
+		else:
+			draw_texture(ArtDB.valley.track, Vector2(-3,-4), Color(1,1,1,1.0-smoothstep(2.0,10.0,age)))
 	draw_set_transform(Vector2.ZERO)
 	_draw_shadows()
 
@@ -198,19 +266,76 @@ func _draw_water(water: Dictionary, season: String) -> void:
 					tint = Color(1.4,0.87,0.6)
 		draw_texture(ArtDB.valley["%s_%d" % [water.plant,(v/4)%4]],at,tint)
 
+func _draw_jellies() -> void:
+	for chunk: ChunkTerrain in world._active_terrains.values():
+		for center in chunk.shoals:
+			if not _view.has_point(center):
+				continue
+			var tile: Vector2i = world.world_to_tile(center)
+			if not world.fishery.visible_school(tile) or world.get_biome_at(tile.x,tile.y) != "ocean":
+				continue
+			var phase := elapsed*2.4 + center.x*0.12 + center.y*0.05
+			var jelly := center+Vector2(7*cos(phase*.41),4*sin(phase))
+			var glow := 19.0+4.0*cos(phase)
+			var aura := Rect2(jelly-Vector2.ONE*glow,Vector2.ONE*glow*2)
+			_jellies.draw_texture_rect(ArtDB.get_glow(),aura,false,Color("#76eafa94"))
+			_jellies.draw_texture(ArtDB.expedition["jelly_%d"%int(sin(phase)>0.0)],jelly-Vector2(8,10))
+
+func _draw_shoal(center: Vector2) -> void:
+	var night := TimeManager.is_night()
+	var color := Color("#9ceff7bc") if night else Color("#133f668f")
+	var phase := elapsed*1.65 + center.x*0.13 + center.y*0.07
+	for i in range(3 if WorldGenerator.Shore.low_tide() else 5):
+		var a := phase + i*2.4
+		var at := center + Vector2(11*cos(a),6*sin(a)+2*sin(a*3.0))
+		var dir := Vector2(-sin(a),0.55*cos(a)).normalized()
+		draw_set_transform(at.round(),dir.angle())
+		draw_colored_polygon(PackedVector2Array([Vector2(5,0),Vector2(1,-2),Vector2(-4,0),Vector2(1,2)]),color)
+		draw_line(Vector2(-2,0),Vector2(-6,sin(a*8.0)*1.8),color,1.8)
+		draw_rect(Rect2(1,-1,2,1),Color("#bffff9"))
+	draw_set_transform(Vector2.ZERO)
+	draw_texture(ArtDB.valley["ripple_%d" % ((_frame/2)%8)],center-Vector2(14,4))
+
+func _draw_gulls() -> void:
+	for perch in _perches:
+		_draw_gull(perch)
+
+func _draw_gull(perch: Vector2) -> void:
+	var tile: Vector2i = world.world_to_tile(perch)
+	if not world.get_prop_at(tile.x,tile.y).is_empty() or world.ranch.nests.has(world.ranch.key_at(tile)) or not world.get_structure_info_at(tile.x,tile.y).is_empty():
+		return
+	var away: Vector2 = perch-world.player.global_position
+	var alarm := 1.0-smoothstep(38.0,122.0,away.length())
+	var phase := elapsed+perch.x*0.13
+	var flight := maxf(alarm, smoothstep(0.62,0.98,sin(phase*0.64)))
+	var side := -1.0 if sin(perch.x*0.23)<0.0 else 1.0
+	var p := perch+Vector2(4*sin(phase),0)+Vector2(side*28.0,8*sin(phase*3.0))*flight
+	gulls.draw_set_transform(p,0,Vector2(1,0.27))
+	gulls.draw_circle(Vector2.ZERO,8.0,Color(0.15,0.14,0.28,0.21-0.10*flight))
+	gulls.draw_set_transform(p-Vector2(0,flight*48),0,Vector2(side,1))
+	var frame := 1+int(elapsed*7)%2 if flight>0.06 else 0
+	gulls.draw_texture(ArtDB.expedition["gull_%d"%frame],Vector2(-14,-19))
+	gulls.draw_set_transform(Vector2.ZERO)
+
 func _draw_shadows() -> void:
 	var strength := (1.0-TimeManager.night_weight()) * (0.06 if TimeManager.is_wet_weather() else 0.19)
 	if strength < 0.01:
 		return
 	var tilt := clampf((0.30-TimeManager.time_of_day)*2.3,-0.76,0.76)
 	var shade := Color(0.10,0.16,0.24,strength)
-	for tree in get_tree().get_nodes_in_group("casting_shadow"):
-		if not tree.is_visible_in_tree() or not _view.has_point(tree.position) or tree.sprite == null:
+	var shadow_view := _view.grow(160.0)
+	for tree in world.canopy_grid.within(shadow_view):
+		if not tree.is_visible_in_tree() or not shadow_view.has_point(tree.position) or tree.sprite == null:
 			continue
 		var size: Vector2 = tree.sprite.get_size()
 		var skew := Transform2D(Vector2(0.87,0.0),Vector2(-tilt, -0.24-absf(tilt)*0.24),tree.position)
 		draw_set_transform_matrix(skew)
-		draw_texture(tree.sprite, Vector2(-size.x*0.5,4.0-size.y),shade)
+		if not tree._enclosure_spec.is_empty():
+			var sh_h := float(tree._enclosure_spec.shelter_px) + WorldPropView.ROOF_PAD
+			var region := Rect2(0.0, 0.0, size.x, minf(size.y, sh_h))
+			draw_texture_rect_region(tree.sprite, Rect2(Vector2(-size.x * 0.5, 4.0 - sh_h), region.size), region, shade)
+		else:
+			draw_texture(tree.sprite, Vector2(-size.x*0.5,4.0-size.y),shade)
 	draw_set_transform(Vector2.ZERO)
 
 func _draw_sky() -> void:
@@ -285,4 +410,4 @@ func _draw_sky() -> void:
 			sky.draw_texture(ArtDB.valley["butterfly_%d" % wing],_wrap(p),col)
 
 func _wrap(p: Vector2) -> Vector2:
-	return (_view.position + (p-_view.position).posmodv(_view.size)).round()
+	return _view.position + (p-_view.position).posmodv(_view.size)

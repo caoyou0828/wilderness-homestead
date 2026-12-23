@@ -1,7 +1,7 @@
 extends RefCounted
 ## 标题出现时开始依次合成。场景切换只查缓存，曲目尚未就绪时继续播放原曲。
 const Synth := preload("res://systems/audio/music_synth.gd")
-const KEYS := ["spring", "indoor", "night", "summer", "autumn", "winter", "cave"]
+const KEYS := ["spring", "beach", "indoor", "night", "mountain", "summer", "autumn", "winter", "cave"]
 
 var _cache := {}
 var _queue: Array[String] = []

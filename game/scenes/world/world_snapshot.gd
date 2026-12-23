@@ -13,12 +13,22 @@ func serialize_world_deltas() -> Dictionary:
 			continue
 		mod_chunks[ckey] = {
 			"tiles": Array(cdata["tiles"]),
+			"underlay": cdata.get("underlay",{}).duplicate(),
 			"props": cdata["props"].duplicate(true),
 			"crops": cdata["crops"].duplicate(true),
 			"fertility": cdata.fertility.duplicate(),
 			"structures": cdata["structures"].duplicate(true)
 		}
+		if not cdata.get("shore_returns",{}).is_empty():
+			mod_chunks[ckey].shore_returns = cdata.shore_returns.duplicate(true)
 	return {
+		"shore_version": 2,
+		"netted": world.fishery.netted.duplicate(),
+		"landings": world.fishery.landings.duplicate(),
+		"lengths": world.fishery.lengths.duplicate(),
+		"voyage": world.voyage.snapshot(),
+		"harbor": world.harbor.snapshot(),
+		"wild_returns": world.chunk_stream.population.returns.duplicate(),
 		"drops": DroppedItem.snapshot_all(world.ysort_root),
 		"caves": world.caves.snapshot(),
 		"mountain": world.mountain.snapshot(),
@@ -28,6 +38,7 @@ func serialize_world_deltas() -> Dictionary:
 		"modified_chunks": mod_chunks,
 		"in_interior": world.in_interior,
 		"outdoor_return_pos": [world.outdoor_return_pos.x, world.outdoor_return_pos.y],
+		"house_style": world.interior_data.get("style",{}).duplicate(),
 		"interior_structures": world.interior_data.get("structures", {}).duplicate(true)
 	}
 
@@ -44,6 +55,8 @@ func _protect_sites(wdict: Dictionary) -> void:
 		var coord:=Vector2i(int(key.get_slice(",",0)),int(key.get_slice(",",1)))
 		var buildings: Dictionary=chunks[key].get("structures",{})
 		for local in buildings:
+			if buildings[local].id == "crab_pot":
+				continue
 			var tile:=coord*16+Vector2i(int(local.get_slice(",",0)),int(local.get_slice(",",1)))
 			if tile.distance_to(Vector2i(192,192))<52:
 				var size:=world.construction.get_structure_size(buildings[local].id)
@@ -61,12 +74,17 @@ func apply_world_deltas(wdict: Dictionary) -> void:
 	for ekey in wdict.get("explored_chunks", []):
 		world.explored_chunks[String(ekey)] = true
 
+	world.interior_data.style = wdict.get("house_style",{}).duplicate()
 	if wdict.has("interior_structures"):
 		world.interior_data["structures"] = wdict["interior_structures"].duplicate(true)
+		for station in world.interior_data.structures.values():
+			KitchenRules.migrate_job(station)
 		if not world.interior_data["structures"].has("2,1"):
 			world.interior_data["structures"]["2,1"] = {"id": "indoor_bed", "indestructible": true}
 
 	var mod_chunks: Dictionary = wdict.get("modified_chunks", {})
+	var old_shore_ver := int(wdict.get("shore_version", 0))
+	var old_coast := world.generator.island != null and old_shore_ver < 2
 	for ckey in mod_chunks.keys():
 		var parts := String(ckey).split(",")
 		if parts.size() != 2:
@@ -83,14 +101,33 @@ func apply_world_deltas(wdict: Dictionary) -> void:
 			psa.resize(saved_tiles.size())
 			for i in range(saved_tiles.size()):
 				psa[i] = String(saved_tiles[i])
-				# 旧档保留耕地、地板和建筑，只更新旧山体和中央河道。
+				# 旧档保留耕地、地板和建筑，更新旧山体、中央河道及拓宽后的沙滩带。
 				var fresh: String = base_c.tiles[i]
 				var central := world.generator.island!=null and cx>=9 and cx<=13 and cy>=9 and cy<=14
 				var terrain := fresh in ["mountain","water","bridge"] or psa[i] in ["water","bridge"]
-				if psa[i]=="mountain" or (central and terrain and psa[i] not in ["wood_floor","tilled_wet","tilled_dry"]):
+				if psa[i]=="mountain" or (central and terrain and psa[i] not in ["wood_floor","slate_path","pebble_path","tilled_wet","tilled_dry"]):
 					psa[i]=fresh
+				elif old_coast and fresh == "sand" and psa[i] in ["grass", "savanna_grass", "forest_floor", "rock_ground"]:
+					var lkey_s := "%d,%d" % [i % MainWorld.CHUNK_SIZE, i / MainWorld.CHUNK_SIZE]
+					if not saved_c.get("crops", {}).has(lkey_s) and not saved_c.get("structures", {}).has(lkey_s):
+						psa[i] = "sand"
 			base_c["tiles"] = psa
+		var generated: Dictionary = base_c.props
 		base_c["props"] = saved_c.get("props", {}).duplicate(true)
+		if old_coast:
+			if old_shore_ver == 1:
+				for existing_k in base_c.props.keys():
+					var et := String(base_c.props[existing_k].get("type", ""))
+					if et in WorldGenerator.Shore.NAMES and et not in ["drift_bottle", "flotsam_chest"] and not generated.has(existing_k):
+						base_c.props.erase(existing_k)
+			for local in generated:
+				if generated[local].type not in WorldGenerator.Shore.NAMES or base_c.props.has(local) or saved_c.get("crops",{}).has(local):
+					continue
+				var index := int(local.get_slice(",",1))*MainWorld.CHUNK_SIZE + int(local.get_slice(",",0))
+				if base_c.tiles[index] == "sand":
+					base_c.props[local] = generated[local]
+		if not saved_c.get("shore_returns",{}).is_empty():
+			base_c.shore_returns = saved_c.shore_returns.duplicate(true)
 		for key in base_c.props.keys():
 			var xy := String(key).split(",")
 			if xy.size()!=2 or int(xy[0]) not in range(MainWorld.CHUNK_SIZE) or int(xy[1]) not in range(MainWorld.CHUNK_SIZE):
@@ -100,6 +137,12 @@ func apply_world_deltas(wdict: Dictionary) -> void:
 				base_c.props.erase(key)
 				continue
 			var kind = base_c.props[key].get("type","")
+			if kind in ["tree","tree_sapling"] and not base_c.props[key].has("species"):
+				var p := Vector2i(cx,cy)*MainWorld.CHUNK_SIZE + Vector2i(int(xy[0]),int(xy[1]))
+				base_c.props[key].species = world.generator.tree_species(p,biome,base_c.props[key])
+				if kind == "tree_sapling":
+					base_c.props[key].growth = 4
+					base_c.props[key].planted = true
 			if kind in ["iron_vein","gold_vein","diamond_vein"] or (kind=="copper_vein" and biome!="rocky_mine"):
 				base_c.props[key] = WorldGenerator.make_prop_dict("rock")
 		base_c["crops"] = saved_c.get("crops", {}).duplicate(true)
@@ -111,7 +154,38 @@ func apply_world_deltas(wdict: Dictionary) -> void:
 		base_c["fertility"] = {}
 		for plot in saved_c.get("fertility", {}):
 			base_c.fertility[plot] = clampi(int(saved_c.fertility[plot]),0,100)
+		base_c["underlay"] = saved_c.get("underlay",{}).duplicate()
 		base_c["structures"] = saved_c.get("structures", {}).duplicate(true)
 		base_c["dirty"] = true
-		for structure in base_c.structures.values():
+		for local: String in base_c.structures:
+			var structure: Dictionary = base_c.structures[local]
+			KitchenRules.migrate_job(structure)
 			world.construction.index_structure(ckey, structure.id)
+			if structure.id == "crab_pot":
+				var at := Vector2i(cx,cy)*MainWorld.CHUNK_SIZE + Vector2i(int(local.get_slice(",",0)),int(local.get_slice(",",1)))
+				world.fishery.pots[at] = structure
+	if old_coast:
+		_clear_building_footprints(mod_chunks)
+		for key in world.ranch.nests:
+			_clear_shore_tile(world.ranch.tile(key))
+
+func _clear_shore_tile(tile: Vector2i) -> void:
+	var sp := world.split_tile(tile.x,tile.y)
+	var c := world.chunk_stream.ensure_chunk(sp[0],sp[1])
+	var k := "%d,%d" % [sp[2],sp[3]]
+	if not c.is_empty() and c.props.get(k,{}).get("type") in WorldGenerator.Shore.NAMES:
+		c.props.erase(k)
+		c.dirty = true
+
+# 旧海岛只记录建筑锚点。补入海岸资源后要避开另一块地上的屋角。
+func _clear_building_footprints(mod_chunks: Dictionary) -> void:
+	for key in mod_chunks:
+		if not world.chunks.has(key):
+			continue
+		var chunk: Dictionary = world.chunks[key]
+		for local in chunk.structures:
+			var start := Vector2i(chunk.cx,chunk.cy)*MainWorld.CHUNK_SIZE + Vector2i(int(local.get_slice(",",0)),int(local.get_slice(",",1)))
+			var size := world.construction.get_structure_size(chunk.structures[local].id)
+			for dy in size.y:
+				for dx in size.x:
+					_clear_shore_tile(start+Vector2i(dx,dy))

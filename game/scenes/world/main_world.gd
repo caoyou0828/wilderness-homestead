@@ -16,10 +16,18 @@ var on_expedition: bool:
 var entity_root: Node2D:
 	get: return mountain.actors if mountain.active else caves.actors if caves.active else ysort_root
 var caves := preload("res://scenes/world/cave_manager.gd").new()
+var forage := preload("res://scenes/world/expedition_forage.gd").new()
 var ranch := preload("res://scenes/world/ranch.gd").new()
 var generator: WorldGenerator
+var preparation := preload("res://scenes/world/map_preparation.gd").new()
 var chunks: Dictionary = {}
+var animal_focus := Rect2()
+var animals_grid := preload("res://scenes/world/spatial_grid.gd").new()
+var canopy_grid := preload("res://scenes/world/spatial_grid.gd").new()
 var rivers := preload("res://scenes/world/river_channel.gd").new(self)
+var fishery := preload("res://scenes/world/fishery.gd").new(self)
+var harbor := preload("res://scenes/world/harbor.gd").new()
+var voyage := preload("res://scenes/world/voyage.gd").new(self)
 var explored_chunks: Dictionary = {}
 
 # 农舍木屋独立室内空间数据
@@ -44,6 +52,7 @@ var overlay_root := preload("res://scenes/world/world_overlay.gd").new(self)
 var _floating_texts: Array:
 	get: return overlay_root.floating_texts
 var ambient_modulate: CanvasModulate
+var island_light:=preload("res://scenes/world/island_light.gd").new()
 
 var player: CharacterBody2D
 
@@ -58,10 +67,14 @@ var inspection := preload("res://scenes/world/inspection.gd").new(self)
 func _ready() -> void:
 	GameManager.world_node = self
 	add_child(ranch)
+	harbor.world=self
+	add_child(harbor)
 	caves.world = self
 	add_child(caves)
 	mountain.world=self
 	add_child(mountain)
+	forage.world = self
+	add_child(forage)
 	add_child(mountain.magic)
 
 	terrain_root = Node2D.new()
@@ -86,19 +99,26 @@ func _ready() -> void:
 	ambient_modulate = CanvasModulate.new()
 	ambient_modulate.name = "DayNightModulate"
 	add_child(ambient_modulate)
+	add_child(island_light)
 
 	add_child(atmosphere)
 	atmosphere.setup(self)
 
 	EventBus.season_changed.connect(func(_s: String): refresh_all_active_visuals())
 
+func _exit_tree() -> void:
+	preparation.stop()
+
 func start_world(p_seed: int, save_payload: Dictionary = {}) -> void:
+	preparation.stop()
 	ranch.reset(self,save_payload.get("world",{}).get("ranch",{}))
 	_clear_all_active()
 	chunks.clear()
 	rivers.sections.clear()
 	explored_chunks.clear()
 	construction.reset()
+	fishery.reset(save_payload.get("world",{}))
+	chunk_stream.population.reset(save_payload.get("world",{}))
 	atmosphere.reset(p_seed)
 	in_interior = false
 	farmhouse.init_default_interior()
@@ -108,6 +128,8 @@ func start_world(p_seed: int, save_payload: Dictionary = {}) -> void:
 	if not save_payload.is_empty():
 		version = int(save_payload.get("world", {}).get("landscape_version", 1))
 	generator = WorldGenerator.new(p_seed, version)
+	voyage.reset(save_payload.get("world",{}).get("voyage",{}))
+	harbor.reset(save_payload.get("world",{}).get("harbor",{}))
 
 	atmosphere.setup_coast(generator)
 
@@ -142,9 +164,20 @@ func start_world(p_seed: int, save_payload: Dictionary = {}) -> void:
 	var saved_pos := player.global_position
 	caves.setup(mine_save)
 	mountain.setup(mountain_save)
-	if int(mountain_save.get("level",0))>0:
-		player.global_position=mountain.return_pos
-	if int(mine_save.get("active_id",-1))>=0:
+	# 旧档保护区和入口已写回，之后生成器的基础地貌只读。
+	var resume_key = null
+	var mine_id := int(mine_save.get("active_id", -1))
+	var floor_number := int(mine_save.get("depth", 0))
+	var segment := int(mountain_save.get("level", 0))
+	if not saved_in_interior:
+		if mine_id >= 0 and mine_id < caves.entrances.size() and floor_number >= 1 and floor_number <= 10 and caves.cycle == int(mine_save.get("cycle", -1)):
+			resume_key = caves.room_key(mine_id, floor_number)
+		elif segment >= 1 and segment <= mountain.highest_unlocked():
+			resume_key = segment
+	preparation.start(generator, resume_key)
+	if segment > 0:
+		player.global_position = mountain.return_pos
+	if mine_id >= 0:
 		var outside: Array = mine_save.return_pos
 		player.global_position = Vector2(outside[0],outside[1])
 	if saved_in_interior:
@@ -155,12 +188,12 @@ func start_world(p_seed: int, save_payload: Dictionary = {}) -> void:
 		_set_interior_mode(false, false)
 
 	ambient_modulate.color = _get_effective_ambient()
-	if not saved_in_interior and int(mine_save.get("active_id",-1))>=0 and caves.cycle==int(mine_save.cycle):
-		caves.enter(int(mine_save.active_id),int(mine_save.depth),saved_pos)
-	elif not saved_in_interior and int(mountain_save.get("level",0))>0:
+	if resume_key is Vector4i:
+		caves.enter(mine_id, floor_number, saved_pos)
+	elif resume_key is int:
 		if not mountain_save.has("route_version"):
-			saved_pos=mountain._remap(saved_pos,int(mountain_save.level))
-		mountain.enter(int(mountain_save.level),saved_pos)
+			saved_pos=mountain._remap(saved_pos, segment)
+		mountain.enter(segment, saved_pos)
 	EventBus.world_ready.emit()
 
 func _get_effective_ambient() -> Color:
@@ -179,6 +212,7 @@ func refresh_all_active_visuals() -> void:
 	views.refresh_outdoor()
 
 func _clear_all_active() -> void:
+	forage.reset()
 	mountain.magic.reset()
 	mountain.reset()
 	caves.reset()
@@ -190,19 +224,31 @@ func _clear_all_active() -> void:
 			root.remove_child(node)
 	GameManager.player_node = null
 	player = null
+	animal_focus = Rect2()
+	animals_grid.clear()
+	canopy_grid.clear()
 	views.reset()
 	chunk_stream.reset()
 	overlay_root.reset()
 
 func _process(delta: float) -> void:
+	island_light.refresh(self)
 	if not GameManager.in_game or player == null:
 		return
 	ambient_modulate.color = _get_effective_ambient()
 	if not in_interior and not on_expedition:
 		chunk_stream.update_active_chunks(false)
+		# 使用实际相机范围，拉远镜头或飞行时也不降低屏幕内动物更新频率。
+		animal_focus = (get_canvas_transform().affine_inverse() * get_viewport_rect()).grow(144.0)
+		views.update_animation_area(animal_focus, player.global_position)
 
 	var advancing := not TimeManager.paused and not GameManager.ui_modal_open
+	if advancing or (harbor.visible and not harbor.docked()):
+		harbor.tick(delta if advancing else 0.0)
 	if advancing:
+		voyage.sync_mail()
+		if in_interior:
+			farmhouse.tick(delta)
 		construction.tick_campfires_and_furnaces(delta)
 		if not on_expedition:
 			atmosphere.tick(delta)
@@ -211,12 +257,12 @@ func _process(delta: float) -> void:
 func spawn_hit_particles(wpos: Vector2, col: Color, count: int = 8) -> void:
 	overlay_root.spawn_hit_particles(wpos, col, count)
 
-func spawn_arrow(start_pos: Vector2, dir: Vector2, dmg: int) -> void:
+func spawn_arrow(start_pos: Vector2, dir: Vector2, dmg: int, powered: bool = false) -> void:
 	if in_interior:
 		return
 	var arr := ArrowProjectile.new()
 	entity_root.add_child(arr)
-	arr.setup(start_pos, dir, dmg)
+	arr.setup(start_pos, dir, dmg, powered)
 
 func _spawn_view(kind: String, tile: Vector2i, data: Dictionary) -> void:
 	views.spawn(kind, tile, data)
@@ -248,7 +294,10 @@ func get_tile_type(tx: int, ty: int) -> String:
 	if mountain.active:
 		return "mountain_trail" if mountain.walkable(Vector2i(tx,ty)) else "cliff"
 	if caves.active:
-		return "cave_floor" if caves.layout.tiles.get(Vector2i(tx,ty))=="floor" else "cliff"
+		match caves.layout.tiles.get(Vector2i(tx,ty)):
+			"floor": return "cave_floor"
+			"lake": return "water"
+			_: return "cliff"
 	if in_interior:
 		if tx < 0 or ty < 0 or tx >= INTERIOR_W or ty >= INTERIOR_H:
 			return "indoor_wall"
@@ -258,11 +307,10 @@ func get_tile_type(tx: int, ty: int) -> String:
 	return get_outdoor_tile_type(tx, ty)
 
 func get_outdoor_tile_type(tx: int, ty: int) -> String:
-	var sp := split_tile(tx, ty)
-	var cdata := _ensure_chunk(sp[0], sp[1])
+	var cdata := chunk_stream.at_tile(tx, ty)
 	if cdata.is_empty():
 		return "water"
-	return cdata["tiles"][sp[3] * CHUNK_SIZE + sp[2]]
+	return cdata["tiles"][chunk_stream.tile_offset(tx, ty)]
 
 func get_biome_at(tx: int, ty: int) -> String:
 	if mountain.active:
@@ -271,11 +319,10 @@ func get_biome_at(tx: int, ty: int) -> String:
 		return "rocky_mine"
 	if in_interior:
 		return "home_meadow"
-	var sp := split_tile(tx, ty)
-	var cdata := _ensure_chunk(sp[0], sp[1])
+	var cdata := chunk_stream.at_tile(tx, ty)
 	if cdata.is_empty():
 		return "ocean"
-	return cdata["biomes"][sp[3] * CHUNK_SIZE + sp[2]]
+	return cdata["biomes"][chunk_stream.tile_offset(tx, ty)]
 
 func set_tile_type(tx: int, ty: int, new_type: String) -> void:
 	if on_expedition:
@@ -290,11 +337,19 @@ func set_outdoor_tile_type(tx: int, ty: int, new_type: String) -> void:
 	if cdata.is_empty():
 		return
 	var old_type: String = cdata["tiles"][sp[3] * CHUNK_SIZE + sp[2]]
-	var channel_changed := old_type in rivers.CHANNEL_TILES or new_type in rivers.CHANNEL_TILES
+	if old_type == new_type:
+		return
+	cdata.erase("_habitats")
+	cdata.erase("_ground_runs")
+	var channel_changed := old_type in Features.CHANNEL_TILES or new_type in Features.CHANNEL_TILES
+	if channel_changed:
+		cdata.erase("_channels")
 	cdata["tiles"][sp[3] * CHUNK_SIZE + sp[2]] = new_type
 	cdata["dirty"] = true
-	for dy in range(-1, 2):
-		for dx in range(-1, 2):
+	# 水面遮罩跨两格，桥头还要向外检查一格。普通地表只影响相邻接缝。
+	var margin := 3 if channel_changed else 1
+	for dy in range(-1 if sp[3] < margin else 0, 2 if sp[3] >= CHUNK_SIZE - margin else 1):
+		for dx in range(-1 if sp[2] < margin else 0, 2 if sp[2] >= CHUNK_SIZE - margin else 1):
 			if channel_changed:
 				rivers.sections.erase(Vector2i(sp[0] + dx, sp[1] + dy))
 			var ckey := "%d,%d" % [sp[0] + dx, sp[1] + dy]
@@ -307,34 +362,36 @@ func get_prop_at(tx: int, ty: int) -> Dictionary:
 		return caves.layout.props.get(Vector2i(tx,ty),{})
 	if in_interior:
 		return {}
-	var sp := split_tile(tx, ty)
-	var cdata := _ensure_chunk(sp[0], sp[1])
+	var cdata := chunk_stream.at_tile(tx, ty)
 	if cdata.is_empty():
 		return {}
-	return cdata["props"].get("%d,%d" % [sp[2], sp[3]], {})
+	return cdata["props"].get(chunk_stream.local_key(tx, ty), {})
 
 func get_crop_at(tx: int, ty: int) -> Dictionary:
 	if on_expedition:
 		return {}
 	if in_interior:
 		return {}
-	var sp := split_tile(tx, ty)
-	var cdata := _ensure_chunk(sp[0], sp[1])
+	var cdata := chunk_stream.at_tile(tx, ty)
 	if cdata.is_empty():
 		return {}
-	return cdata["crops"].get("%d,%d" % [sp[2], sp[3]], {})
+	return cdata["crops"].get(chunk_stream.local_key(tx, ty), {})
 
 const SOLID_TERRAIN := ["cave_mouth", "water", "indoor_wall", "waterfall", "cliff", "mountain"]
-const TRUNKS := ["tree", "stump", "dead_tree"]
-const BOULDERS := ["rock", "copper_vein", "iron_vein", "gold_vein", "diamond_vein", "ruin_pillar"]
-const SOLID_PROPS := ["wild_hive"]
+const Features := preload("res://scripts/chunk_features.gd")
+const TRUNKS := Features.TRUNKS
+const BOULDERS := Features.BOULDERS
+const SOLID_PROPS := Features.SOLID_PROPS
 
 func is_tile_blocked(tx: int, ty: int, for_placement: bool = false) -> bool:
 	var ttype := get_tile_type(tx, ty)
-	if for_placement and not in_interior and mountain.trailhead.distance_to(Vector2i(tx,ty))<2.5:
-		return true
-	if for_placement and not in_interior and caves.entrances.any(func(p): return p.distance_to(Vector2i(tx,ty))<2.5):
-		return true
+	if for_placement and not in_interior:
+		var at := Vector2i(tx, ty)
+		if mountain.trailhead.distance_squared_to(at) < 6.25:
+			return true
+		for entrance: Vector2i in caves.entrances:
+			if entrance.distance_squared_to(at) < 6.25:
+				return true
 	if ttype in SOLID_TERRAIN or (for_placement and ttype in ["bridge", "pier"]):
 		return true
 	if in_interior and for_placement and ttype == "indoor_mat":
@@ -345,7 +402,9 @@ func is_tile_blocked(tx: int, ty: int, for_placement: bool = false) -> bool:
 			return true
 		var sdata: Dictionary = sinfo["data"]
 		var sid := String(sdata.get("id", ""))
-		if sid == "wood_fence" and bool(sdata.get("gate_open", false)):
+		if sid in ["wood_fence", "wood_gate"] and bool(sdata.get("gate_open", false)):
+			return false
+		if not bool(ItemDB.get_item(sid).get("blocks", true)):
 			return false
 		return true
 	var prop := get_prop_at(tx, ty)
@@ -384,6 +443,7 @@ func is_circle_walkable(wpos: Vector2, radius: float) -> bool:
 		return false
 	if mountain.active and not mountain.on_slope(wpos,radius):
 		return false
+	var outdoor := not in_interior and not on_expedition
 	var lo := world_to_tile(wpos - Vector2.ONE * radius)
 	var hi := world_to_tile(wpos + Vector2.ONE * radius)
 	for y in range(lo.y, hi.y + 1):
@@ -392,53 +452,97 @@ func is_circle_walkable(wpos: Vector2, radius: float) -> bool:
 			var end := corner + Vector2.ONE * TILE_SIZE
 			if wpos.distance_squared_to(wpos.clamp(corner, end)) >= radius * radius:
 				continue
-			var terrain := get_tile_type(x,y)
-			if terrain == "water" and not in_interior and not on_expedition:
-				continue # 室外水面已按连续岸线判定，不能再次按整格阻挡。
-			if terrain in SOLID_TERRAIN or get_crop_at(x,y).get("trellis", false):
-				return false
-			var prop := String(get_prop_at(x,y).get("type", ""))
-			if prop in TRUNKS or prop in BOULDERS or prop in SOLID_PROPS:
-				var obstacle := 5.0 if prop in TRUNKS else 10.0
-				if wpos.distance_squared_to(corner + Vector2(16,20)) < (radius + obstacle) ** 2:
+			var obstacle := 0.0
+			if outdoor:
+				if Vector2i(x,y) in caves.entrances:
 					return false
+				var chunk := chunk_stream.at_tile(x, y)
+				var offset := chunk_stream.tile_offset(x, y)
+				if chunk.is_empty() or chunk.tiles[offset] == "water":
+					continue # 室外水面已按连续岸线判定，不能再次按整格阻挡。
+				if chunk.tiles[offset] in SOLID_TERRAIN:
+					return false
+				if not chunk.crops.is_empty() and chunk.crops.get(chunk_stream.local_key(x, y), {}).get("trellis", false):
+					return false
+				if not chunk.props.is_empty():
+					obstacle = Features.props(chunk).radii[offset]
+			else:
+				if get_tile_type(x,y) in SOLID_TERRAIN:
+					return false
+				var prop := String(get_prop_at(x,y).get("type", ""))
+				if prop in TRUNKS or prop in BOULDERS or prop in SOLID_PROPS:
+					obstacle = Features.radius(prop)
+			if obstacle > 0.0 and wpos.distance_squared_to(corner + Vector2(16,20)) < (radius + obstacle) ** 2:
+				return false
 			var info := get_structure_info_at(x,y)
 			if info.is_empty():
 				continue
 			var sid := String(info.data.id)
-			if sid == "wood_fence":
+			if not bool(ItemDB.get_item(sid).get("blocks", true)):
+				continue
+			if sid in ["wood_fence", "wood_gate"]:
 				if not info.data.get("gate_open",false):
 					return false
 				continue
-			var size := Vector2(construction.get_structure_size(sid)) * TILE_SIZE
-			var base := Vector2(info.anchor) * TILE_SIZE
-			var nearest := wpos.clamp(base + Vector2(5, size.y * 0.28), base + size - Vector2(5,4))
+			if construction.ENCLOSURE_SPECS.has(sid):
+				# 大型露天畜舍：后棚与四周围栏阻挡，院内草地与正南大门可自由步入与动物共处
+				var spec: Dictionary = construction.ENCLOSURE_SPECS[sid]
+				var esz := Vector2(construction.get_structure_size(sid)) * TILE_SIZE
+				var ebase := Vector2(info.anchor) * TILE_SIZE
+				var sh := float(spec.shelter_px)
+				var gw := float(spec.gate_w)
+				var gl := esz.x * 0.5 - gw * 0.5
+				var gr := esz.x * 0.5 + gw * 0.5
+				var walls: Array[Rect2] = [
+					Rect2(ebase.x + 4.0, ebase.y + 8.0, esz.x - 8.0, sh - 10.0),
+					Rect2(ebase.x + 2.0, ebase.y + sh - 8.0, 10.0, esz.y - sh + 4.0),
+					Rect2(ebase.x + esz.x - 12.0, ebase.y + sh - 8.0, 10.0, esz.y - sh + 4.0),
+					Rect2(ebase.x + 2.0, ebase.y + esz.y - 12.0, maxf(0.0, gl - 2.0), 10.0),
+					Rect2(ebase.x + gr, ebase.y + esz.y - 12.0, maxf(0.0, esz.x - gr - 2.0), 10.0),
+				]
+				for wall in walls:
+					if wall.size.x > 0.0 and wall.size.y > 0.0:
+						var clamped := wpos.clamp(wall.position, wall.end)
+						if wpos.distance_squared_to(clamped) < radius * radius:
+							return false
+				continue
+			var nearest: Vector2
+			if in_interior:
+				var size := Vector2(construction.get_structure_size(sid)) * TILE_SIZE
+				var base := Vector2(info.anchor) * TILE_SIZE
+				nearest = wpos.clamp(base + Vector2(5, size.y * 0.28), base + size - Vector2(5,4))
+			else:
+				nearest = wpos.clamp(info.min_corner, info.max_corner)
 			if wpos.distance_squared_to(nearest) < radius * radius:
 				return false
 	return true
 
+func creatures_near(at: Vector2, radius: float) -> Array:
+	if on_expedition:
+		# 室外节点切场后仅隐藏；本层还包含独立的山兽、树灵与守卫。
+		var active := []
+		for mob in get_tree().get_nodes_in_group("expedition_creatures"):
+			if mob.is_in_group("creatures") and mob.is_visible_in_tree() and not mob.is_queued_for_deletion() and at.distance_squared_to(mob.global_position) <= radius * radius:
+				active.append(mob)
+		return active
+	return animals_grid.nearby(at, radius)
+
 func find_nearest_prop_pos(wpos: Vector2, prop_type: String, max_dist_px: float) -> Dictionary:
 	if in_interior or on_expedition:
 		return {}
-	var center_tile := world_to_tile(wpos)
-	var center_chunk := Vector2i(int(floor(float(center_tile.x) / CHUNK_SIZE)), int(floor(float(center_tile.y) / CHUNK_SIZE)))
-	var c_rad := int(ceil(max_dist_px / float(CHUNK_SIZE * TILE_SIZE))) + 1
+	var span := float(CHUNK_SIZE * TILE_SIZE)
+	var range_px := Vector2.ONE * max_dist_px
+	var lo := Vector2i(((wpos - range_px) / span).floor())
+	var hi := Vector2i(((wpos + range_px) / span).floor())
 	var best_d2 := max_dist_px * max_dist_px
 	var best := {}
-	for dy in range(-c_rad, c_rad + 1):
-		for dx in range(-c_rad, c_rad + 1):
-			var cx := center_chunk.x + dx
-			var cy := center_chunk.y + dy
+	for cy in range(lo.y, hi.y + 1):
+		for cx in range(lo.x, hi.x + 1):
 			var ckey := "%d,%d" % [cx, cy]
 			if not chunks.has(ckey):
 				continue
-			var props: Dictionary = chunks[ckey].get("props", {})
-			for lkey_any in props.keys():
-				var pdict: Dictionary = props[lkey_any]
-				if String(pdict.get("type", "")) != prop_type:
-					continue
-				var lkey := String(lkey_any)
-				var ptile := Vector2i(cx * CHUNK_SIZE + int(lkey.get_slice(",", 0)), cy * CHUNK_SIZE + int(lkey.get_slice(",", 1)))
+			var props: Dictionary = Features.props(chunks[ckey]).cells
+			for ptile: Vector2i in props.get(prop_type, []):
 				var ppos := tile_to_world_center(ptile)
 				var d2 := wpos.distance_squared_to(ppos)
 				if d2 <= best_d2:
@@ -454,7 +558,12 @@ func has_nearby_prop(tx: int, ty: int, prop_type: String, max_dist_tiles: float)
 func anger_bee_hive(htile: Vector2i, fallback_pos: Vector2 = Vector2.ZERO) -> int:
 	var count := 0
 	var ref_pos := fallback_pos if fallback_pos != Vector2.ZERO else tile_to_world_center(htile)
-	for other in get_tree().get_nodes_in_group("creatures"):
+	var candidates := creatures_near(ref_pos, 260.0)
+	if htile.x >= 0:
+		for bee in chunk_stream.population.hive_members(htile):
+			if bee not in candidates:
+				candidates.append(bee)
+	for other in candidates:
 		if not is_instance_valid(other) or other.is_queued_for_deletion():
 			continue
 		if String(other.creature_id) != "bee":
@@ -473,32 +582,39 @@ func anger_bee_hive(htile: Vector2i, fallback_pos: Vector2 = Vector2.ZERO) -> in
 
 func is_near_heat_source(wpos: Vector2) -> bool:
 	if on_expedition:
-		return false
+		return mountain.active and forage.lit_near(wpos)
 	if in_interior:
 		return true
-	for v in views.outdoor.values():
+	for v in views.nearby_structures(wpos, 6.2 * TILE_SIZE):
 		if not is_instance_valid(v) or v.kind != "structure":
 			continue
 		var sid := String(v.data_ref.get("id", ""))
-		if sid in ["campfire", "stone_furnace"] and float(v.data_ref.get("fuel", 0.0)) > 0.0:
+		if sid in ["campfire", "stone_furnace"] and (float(v.data_ref.get("fuel", 0.0)) > 0.0 or (v.data_ref.has("job") and KitchenRules.minutes_left(v.data_ref) > 0)):
 			if wpos.distance_to(v.global_position) <= 6.2 * TILE_SIZE:
 				return true
-		elif sid in ["cookpot", "farmhouse"]:
+		elif sid == "farmhouse":
+			if wpos.distance_to(v.global_position) <= 4.2 * TILE_SIZE:
+				return true
+		elif sid in ["cookpot", "bakery", "fryer"] and v.data_ref.has("job") and KitchenRules.minutes_left(v.data_ref) > 0:
 			if wpos.distance_to(v.global_position) <= 4.2 * TILE_SIZE:
 				return true
 	return false
 
 func is_near_light_source(wpos: Vector2) -> bool:
 	if mountain.active:
-		return mountain._near(mountain.TOP,140) or mountain._near(mountain.bottom,96)
+		return mountain._near(mountain.TOP,140) or mountain._near(mountain.bottom,96) or forage.lit_near(wpos)
 	if in_interior:
 		return true
 	if is_near_heat_source(wpos):
 		return true
-	for v in views.outdoor.values():
+	for v in views.nearby_structures(wpos, 5.2 * TILE_SIZE):
 		if not is_instance_valid(v) or v.kind != "structure":
 			continue
 		var sid := String(v.data_ref.get("id", ""))
+		if sid=="wind_lantern" and wpos.distance_to(v.global_position)<=construction.WIND_LIGHT_RANGE*TILE_SIZE:
+			return true
+		if sid == "tide_lamp" and wpos.distance_to(v.global_position) <= 4.5 * TILE_SIZE:
+			return true
 		if sid == "shop_stall" and wpos.distance_to(v.global_position) <= 5.2 * TILE_SIZE:
 			return true
 		elif sid == "ruin_chest" and not bool(v.data_ref.get("opened", false)) and wpos.distance_to(v.global_position) <= 2.6 * TILE_SIZE:
@@ -510,9 +626,7 @@ func get_nearby_stations(wpos: Vector2) -> Dictionary:
 		return {}
 	var res := {"hand": true, "workbench": false, "campfire": false, "cookpot": false, "furnace": false}
 	var max_dist := 2.9 * TILE_SIZE
-	var view_dict: Dictionary = views.indoor if in_interior else views.outdoor
-	for vkey in view_dict.keys():
-		var v: WorldPropView = view_dict[vkey]
+	for v: WorldPropView in views.nearby_structures(wpos, max_dist):
 		if not is_instance_valid(v) or v.kind != "structure":
 			continue
 		if wpos.distance_to(v.global_position) <= max_dist:
@@ -526,6 +640,34 @@ func get_nearby_stations(wpos: Vector2) -> Dictionary:
 			elif sid == "stone_furnace":
 				res["furnace"] = true
 	return res
+
+func nearby_chest_inventories(wpos: Vector2, radius: float = 4.2 * TILE_SIZE) -> Array:
+	var result := []
+	if on_expedition:
+		return result
+	for v: WorldPropView in views.nearby_structures(wpos, radius):
+		if not is_instance_valid(v) or v.kind != "structure":
+			continue
+		if String(v.data_ref.get("id", "")) == "chest" and v.data_ref.has("inventory"):
+			if wpos.distance_to(v.global_position) <= radius:
+				result.append(v.data_ref["inventory"])
+	return result
+
+# 手能触及的距离比地面物品的吸附范围大。先入包，再将装不下的部分留在采集点。
+func collect_forage(at: Vector2, loot: Dictionary) -> void:
+	var line := 0
+	var overflow := false
+	for id: String in loot:
+		var count: int = loot[id]
+		var remaining := GameManager.add_item(id, count)
+		if count > remaining:
+			overlay_root.pickup(at, id, count - remaining, line)
+			line += 1
+		if remaining > 0:
+			overflow = true
+			spawn_dropped_item(at, id, remaining, false)
+	if overflow:
+		EventBus.toast_requested.emit("行囊已满，装不下的物品留在采集点。", Color("#ffd79d"))
 
 func spawn_dropped_item(wpos: Vector2, item_id: String, count: int, scatter: bool = true, quality: int = 0) -> void:
 	if count <= 0:
@@ -609,6 +751,8 @@ func plant_seed(tx: int, ty: int, seed_item_id: String) -> bool:
 	return cultivation.plant_seed(tx, ty, seed_item_id)
 
 func on_new_day(new_day: int, wet_weather: bool, season: String) -> void:
+	fishery.netted.clear()
+	chunk_stream.new_day()
 	mountain.new_day(new_day)
 	caves.new_day(new_day)
 	cultivation.on_new_day(new_day, wet_weather, season)
@@ -618,6 +762,11 @@ func get_structure_info_at(tx: int, ty: int) -> Dictionary:
 	if on_expedition:
 		return {}
 	return construction.get_structure_info_at(tx, ty)
+
+func placement_error(tx: int, ty: int, item_id: String) -> String:
+	if on_expedition:
+		return "请回到地表再建造。"
+	return construction.placement_error(tx, ty, item_id)
 
 func can_place_structure(tx: int, ty: int, item_id: String) -> bool:
 	if on_expedition:
@@ -645,15 +794,20 @@ func has_ripe_apple(tx: int, ty: int, tree: Dictionary) -> bool:
 
 func can_hand_gather(tx: int, ty: int) -> float:
 	if on_expedition:
-		return 0.0
+		return 0.32 if forage.available(Vector2i(tx,ty)) else 0.0
 	return harvest.can_hand_gather(tx, ty)
 
 func shake_gather_target(tx: int, ty: int) -> void:
+	if on_expedition:
+		var tile := Vector2i(tx,ty)
+		if forage.sites.has(tile):
+			spawn_hit_particles(tile_to_world_center(tile)-Vector2(0,9),forage.TINT[forage.sites[tile]],3)
+		return
 	harvest.shake_gather_target(tx, ty)
 
 func harvest_or_pick(tx: int, ty: int, tool: String = "hand") -> bool:
 	if on_expedition:
-		return false
+		return tool == "hand" and forage.gather(Vector2i(tx,ty))
 	return harvest.harvest_or_pick(tx, ty, tool)
 
 func open_ruin_chest(anchor: Vector2i, sdata: Dictionary) -> void:

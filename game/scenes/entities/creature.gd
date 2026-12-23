@@ -1,8 +1,31 @@
 extends CharacterBody2D
-## 生态生物 AI 状态机（草原野兔：受惊逃跑；林间史莱姆：日间被动/夜间主动；矿区野猪：领地冲撞预警）
+## 野外个体。种群决定出生和补充，习性决定日常行动，出招对象单独控制命中窗口。
 
 const TILE_SIZE := WorldGenerator.TILE_SIZE
+const Fauna := preload("res://assets/fauna_art.gd")
 const AnimalPainter := preload("res://scenes/entities/animal_motion_painter.gd")
+const Attack := preload("res://scenes/entities/wild_attack.gd")
+const AttackArt := preload("res://scenes/entities/wild_attack_art.gd")
+var attack := Attack.new()
+var habits := preload("res://scenes/entities/wild_habits.gd").new()
+var slot_id := ""
+var _grid
+var _far_elapsed := 0.0
+const FAR_INTERVAL := 0.116
+var _far_phase := 0.0
+var _far_next := 0.0
+var pack: Array = []
+var coat := Color.WHITE
+var combat_tip: String:
+	get:
+		if attack.busy():
+			return String(attack.move.name) + (" · 收招中" if attack.phase == "recover" else " · " + String(attack.move.tip)) + " · [V] 图鉴"
+		if state == "stunned":
+			return "眩晕 · 反击机会"
+		if creature_id == "crab" and not reveal:
+			return "伪装中"
+		var count := habits.group_size(pack)
+		return (("同群 %d 只 · " % count) if count > 1 else "") + habits.description(self) + " · [V] 图鉴"
 
 var _manure_time := 36.0
 var creature_id: String = "forest_slime"
@@ -11,7 +34,7 @@ var max_hp: int = 55
 var hp: int = 55
 var attack_damage: int = 10
 var move_speed: float = 2.6 * TILE_SIZE
-var behavior: String = "slime" # "passive" | "slime" | "boar"
+var behavior: String = "neutral"
 
 var home_pos: Vector2 = Vector2.ZERO
 var state: String = "idle" # "idle" | "wander" | "chase" | "windup" | "flee" | "return"
@@ -29,7 +52,6 @@ var looted := false
 var hounded := 0.0
 var highlight := 0.0
 var burrow := -1.0
-var strike := Vector2.ZERO
 var slow := 0.0
 var mirror := false
 var reveal := false
@@ -42,14 +64,10 @@ var _spook_icon := 0.0
 var _move_blend := 0.0
 var _run_blend := 0.0
 var _turn_cd := 0.0
-var _facing_x := 1.0
 var _last_mirror := false
 var _flip_squeeze := 1.0
 var _squash := 0.0
 var _squash_vel := 0.0
-var _windup_total := 0.55
-var _rush_left := 0.0
-var _prev_state := "idle"
 var has_hive := false
 var hive_tile := Vector2i(-1, -1)
 var hive_pos := Vector2.ZERO
@@ -59,13 +77,11 @@ var _hidden_in_burrow := false
 var _burrow_hide_timer := 0.0
 var _trap_target_key := ""
 var _trap_sniff_phase := 0.0
+var _flee_steer_lock := 0.0
+var _flee_side := 1.0
 
-func _motion_kind() -> String:
-	if creature_id in ["bat", "bee", "owl", "falcon"]:
-		return "fly"
-	if creature_id in ["spider", "beetle", "crab"]:
-		return "skitter"
-	return "ground"
+func hostile_now() -> bool:
+	return _provoked or behavior == "hostile" or (creature_id == "forest_slime" and TimeManager.get_phase() != "day")
 
 func _impulse_squash(v: float) -> void:
 	_squash_vel = clampf(_squash_vel + v, -5.0, 5.0)
@@ -85,11 +101,77 @@ func anger() -> void:
 					other._nap_timer = 0.0
 					other._graze_timer = 0.0
 	elif creature_id == "bison":
-		for other in get_tree().get_nodes_in_group("creatures"):
+		for other in GameManager.world_node.creatures_near(global_position, 192.0):
 			if other.creature_id == "bison" and global_position.distance_to(other.global_position) < 192.0:
 				other._provoked = true
 				other._nap_timer = 0.0
 				other._graze_timer = 0.0
+
+func _can_step(world, pos: Vector2) -> bool:
+	if world == null:
+		return true
+	if world.mountain.active and not world.mountain.on_slope(pos, 17.0):
+		return false
+	if creature_id == "otter" or (creature_id == "egret" and (state == "flee" or habits.in_water)):
+		if world.rivers.contact(pos, 2.0) > 0:
+			var tile: Vector2i = world.world_to_tile(pos)
+			return world.get_biome_at(tile.x,tile.y) != "ocean" and world.get_tile_type(tile.x,tile.y) not in ["waterfall","cliff","mountain"] and not world.generator.in_fog(pos)
+	# 山道的边缘树根和落石仍留出击退时的安全距离。
+	var foot:=Fauna.radius(creature_id)
+	return world.is_circle_walkable(pos,maxf(7.5,foot) if world.mountain.active else foot)
+
+func _probe_flee_clear(world, dir: Vector2, max_dist: float) -> float:
+	var clear := 0.0
+	var steps := 4
+	for i in range(1, steps + 1):
+		var d: float = max_dist * (float(i) / float(steps))
+		if _can_step(world, global_position + dir * d):
+			clear = d
+		else:
+			break
+	return clear
+
+func _pick_flee_dir(world, preferred: Vector2, threat_away: Vector2) -> Vector2:
+	var base := preferred.normalized() if preferred.length_squared() > 0.01 else Vector2.RIGHT
+	if world == null:
+		return base
+	var look_dist := 38.0
+	if _probe_flee_clear(world, base, look_dist) >= look_dist:
+		return base
+	var away := threat_away.normalized() if threat_away.length_squared() > 0.01 else base
+	var best_dir := base
+	var best_score := -9999.0
+	var side_bias := _flee_side
+	for deg: float in [30.0, 58.0, 86.0, 114.0, 142.0, 170.0]:
+		var rad := deg_to_rad(deg)
+		for s: float in [side_bias, -side_bias]:
+			var cand := base.rotated(rad * s).normalized()
+			var clr := _probe_flee_clear(world, cand, look_dist)
+			if clr < 12.0:
+				continue
+			# 优先沿河岸/障碍切线平滑绕开，同时尽量远离玩家并保持方向连贯
+			var score := clr * 1.8 + cand.dot(away) * 20.0 + cand.dot(_flee_dir) * 14.0
+			if s == side_bias:
+				score += 2.5
+			if score > best_score:
+				best_score = score
+				best_dir = cand
+	if best_score > -9000.0:
+		if best_dir.cross(base) != 0.0:
+			_flee_side = 1.0 if best_dir.cross(base) < 0.0 else -1.0
+		return best_dir
+	return base
+
+func _path_has_water(world, target: Vector2) -> bool:
+	if world == null or world.in_interior or world.on_expedition:
+		return false
+	var dist := global_position.distance_to(target)
+	var samples := clampi(ceili(dist / 16.0), 2, 16)
+	for i in range(1, samples):
+		var pt := global_position.lerp(target, float(i) / float(samples))
+		if world.rivers.contact(pt, 7.5) > 0.0 or world.get_tile_type(int(floor(pt.x / TILE_SIZE)), int(floor(pt.y / TILE_SIZE))) in ["water", "waterfall"]:
+			return true
+	return false
 
 func _pick_burrow_target(world) -> void:
 	if creature_id != "wild_rabbit" or world == null or not world.has_method("find_nearest_prop_pos"):
@@ -98,9 +180,13 @@ func _pick_burrow_target(world) -> void:
 	var found: Dictionary = world.find_nearest_prop_pos(global_position, "rabbit_burrow", 460.0)
 	if found.is_empty():
 		_has_burrow_target = false
-	else:
-		_burrow_target = found["pos"]
-		_has_burrow_target = true
+		return
+	var bpos: Vector2 = found["pos"]
+	if _path_has_water(world, bpos):
+		_has_burrow_target = false
+		return
+	_burrow_target = bpos
+	_has_burrow_target = true
 
 func spook_from_trap(threat_pos: Vector2) -> void:
 	var world = GameManager.world_node
@@ -116,8 +202,11 @@ func spook_from_trap(threat_pos: Vector2) -> void:
 func active_now() -> bool:
 	if cfg.is_empty():
 		return true
-	if creature_id=="bee" and TimeManager.get_season()=="winter":
+	var habitat: Dictionary = ItemDB.wildlife.get(creature_id, {})
+	if float(habitat.get(TimeManager.get_season(), 1.0)) <= 0:
 		return false
+	if creature_id=="wild_rabbit" and TimeManager.get_phase()=="dusk":
+		return true
 	var night := TimeManager.get_phase()!="day"
 	return cfg.period=="all" or (cfg.period=="night")==night
 
@@ -148,7 +237,8 @@ func wild_step(dt: float) -> void:
 				world.spawn_hit_particles(global_position, Color("#9c7853"), 5)
 		return
 	var want_active := active_now()
-	if not want_active:
+	if not want_active and not attack.busy():
+		_provoked = false
 		if not visible:
 			return
 		# 视野外直接隐藏；视野内若未交战则自然离去渐隐，避免在玩家面前凭空蒸发
@@ -157,35 +247,38 @@ func wild_step(dt: float) -> void:
 			modulate.a = 1.0
 			state = "idle"
 			return
-		if not _provoked and state not in ["chase", "windup", "rush"]:
-			state = "retire"
-			_hop_phase += dt * 7.5
-			var away_dir: Vector2 = (global_position - p).normalized() if dist > 4.0 else Vector2.RIGHT
-			var r_step := away_dir * (move_speed * 0.72 * dt)
-			if absf(r_step.x) > 0.05:
-				mirror = r_step.x < 0
-			if not world.mountain.active and creature_id in ["bat", "bee"]:
+		state = "retire"
+		_hop_phase += dt * 7.5
+		_walk_cycle += dt * 9.5
+		_move_blend = 0.8
+		var away_dir: Vector2 = (global_position - p).normalized() if dist > 4.0 else Vector2.RIGHT
+		var r_step := away_dir * (move_speed * 0.72 * dt)
+		if absf(r_step.x) > 0.05:
+			mirror = r_step.x < 0
+		if creature_id in ["bat", "bee"]:
+			if not world.generator.in_fog(global_position + r_step):
 				global_position += r_step
-			else:
-				_move_with_grid(r_step)
-			modulate.a = maxf(0.0, modulate.a - dt * 0.48)
-			queue_redraw()
-			if modulate.a <= 0.02 or global_position.distance_to(p) >= 500.0:
-				visible = false
-				modulate.a = 1.0
-				state = "idle"
-			return
+		else:
+			_move_with_grid(r_step)
+		modulate.a = maxf(0.0, modulate.a - dt * 0.48)
+		queue_redraw()
+		if modulate.a <= 0.02 or global_position.distance_to(p) >= 500.0:
+			visible = false
+			modulate.a = 1.0
+			state = "idle"
+		return
 	else:
 		if not visible:
 			visible = true
 			modulate.a = 0.05 if dist < 460.0 else 1.0
+			_attack_cd = maxf(_attack_cd, 0.8)
 			if state == "retire":
 				state = "wander"
 		elif modulate.a < 1.0:
 			modulate.a = minf(1.0, modulate.a + dt * 1.4)
 		if state == "retire":
 			state = "wander"
-	if dist>750 and origin<64:
+	if dist > 750 and origin < 130 and not world.animal_focus.has_point(global_position) and _can_defer():
 		return
 	var fdt := minf(dt, 0.05)
 	_hop_phase += dt*7
@@ -194,6 +287,7 @@ func wild_step(dt: float) -> void:
 	slow = maxf(0,slow-dt)
 	_state_timer -= dt
 	_flee_timer = maxf(0.0, _flee_timer - dt)
+	_flee_steer_lock = maxf(0.0, _flee_steer_lock - dt)
 	_spook_icon = maxf(0.0, _spook_icon - dt)
 	_turn_cd = maxf(0.0, _turn_cd - dt)
 	_graze_timer = maxf(0.0, _graze_timer - dt)
@@ -204,8 +298,30 @@ func wild_step(dt: float) -> void:
 	_squash = clampf(_squash + _squash_vel * fdt, -0.20, 0.20)
 	_flip_squeeze = lerpf(_flip_squeeze, 1.0, 1.0 - exp(-22.0 * fdt))
 	queue_redraw()
+	habits.tick(self, world, dt, dist)
+	if habits.curl > 0.0 and _knockback_vel.length() <= 5.0:
+		return
+	if attack.busy():
+		if farm.flying or dist > 600.0:
+			attack.cancel()
+			_attack_cd = 0.6
+			state = "return"
+			_provoked = false
+			return
+		attack.advance(self, world, dt)
+		state = attack.phase
+		if attack.crashed and state == "recover":
+			# 撞击直接进入破绽期，后坐、星星和碰撞声在同一帧出现。
+			_knockback_vel = -attack.direction * 102.0
+			attack.cancel()
+			state = "stunned"
+			_state_timer = 1.25
+			_impulse_squash(-2.6)
+		elif not attack.busy():
+			state = "chase"
+		return
 	var is_sleeping := _nap_timer > 0.0 and not _provoked
-	if creature_id=="wild_rabbit" and dist<288 and not is_sleeping:
+	if creature_id in ["wild_rabbit","rock_boar","oak_boar"] and dist<288 and not is_sleeping:
 		_manure_time -= dt*TimeManager.speed_multiplier
 		if _manure_time<=0:
 			world.spawn_dropped_item(global_position,"manure",1)
@@ -220,24 +336,28 @@ func wild_step(dt: float) -> void:
 			if burrow<=0:
 				world.spawn_hit_particles(global_position, Color("#8d6e63"), 6)
 				EventBus.floating_text_requested.emit(global_position + Vector2(0, -14), "钻入地下", Color("#cfd8dc"))
-				queue_free()
+				leave_population()
 				return
 	var prey := ""
 	var timid: bool = behavior in ["timid","helper","mount"]
 	if creature_id=="crab":
-		reveal = (dist<64 and not is_sleeping) or _provoked or (farm.follower("badger") and dist<320)
+		reveal = (dist < 74 and not is_sleeping) or _provoked or state in ["chase", "stunned", "return"] or (farm.follower("badger") and dist < 320)
 		if not reveal:
 			return
 	if not timid and not farm.flying and not is_sleeping:
 		for uid in farm.views:
 			var helper = farm.views[uid]
-			if helper.data.id not in ["dog","badger"] or helper.data.injury>0:
+			if not is_instance_valid(helper) or helper.is_queued_for_deletion() or not helper.visible or helper.data.id not in ["dog","badger"] or helper.data.injury>0:
 				continue
 			var proximity := global_position.distance_to(helper.global_position)
-			if proximity<minf(145,dist+18):
+			if proximity < minf(145, dist + (18.0 if prey == "" else 0.0)):
 				dist = proximity
 				prey = uid
 				p = helper.global_position
+	var has_threat := timid and habits.alarm_time > 0
+	if has_threat and (dist > global_position.distance_to(habits.alarm_pos) or dist > float(cfg.alert) * TILE_SIZE):
+		p = habits.alarm_pos
+		dist = global_position.distance_to(p)
 	var aim := global_position.direction_to(p)
 	var step := Vector2.ZERO
 	var tile: Vector2i = world.world_to_tile(global_position)
@@ -246,9 +366,10 @@ func wild_step(dt: float) -> void:
 	var alert_dist: float = float(cfg.alert) * 32.0 * sneak_mul
 	if state=="stunned" and _state_timer>0:
 		_move_blend = lerpf(_move_blend, 0.0, 1.0 - exp(-10.0 * fdt))
+		if _knockback_vel.length() > 5.0:
+			_move_with_grid(_knockback_vel * dt)
+			_knockback_vel = _knockback_vel.move_toward(Vector2.ZERO, 510.0 * dt)
 		return
-	if creature_id=="spider" and not is_sleeping and dist<49 and not farm.flying:
-		farm.web = 0.8
 	var leash_px: float = maxf(float(cfg.leash), 8.0) * 32.0
 	# 睡觉中的动物不会因玩家靠近警戒范围被惊醒，只有受到攻击(_provoked)才会醒来
 	if is_sleeping:
@@ -278,7 +399,7 @@ func wild_step(dt: float) -> void:
 					if dist < 520.0:
 						EventBus.floating_text_requested.emit(trap_pos + Vector2(0, -18), "咔嗒！捕获野兔", Color("#ffe082"))
 					EventBus.toast_requested.emit("捕兔笼成功抓获了一只野兔！过去按 E 即可收取。", Color("#a5d6a7"))
-					queue_free()
+					leave_population()
 					return
 				_trap_sniff_phase += dt * 2.4
 				var sniff_wave := sin(_trap_sniff_phase)
@@ -304,15 +425,23 @@ func wild_step(dt: float) -> void:
 		_state_timer = randf_range(1.4, 2.5)
 		step = Vector2.ZERO
 	elif timid:
-		var triggered: bool = dist < alert_dist or _provoked or burrow >= 0.0
+		var triggered: bool = dist < alert_dist or _provoked or burrow >= 0.0 or has_threat
 		var flee_safe_dist: float = maxf(float(cfg.alert) * 32.0 * 1.9, 175.0)
 		if triggered and state != "flee":
+			if creature_id == "hedgehog":
+				habits.curl = 1.15
+			if not has_threat:
+				habits.warn_others(self, p)
 			state = "flee"
 			_trap_target_key = ""
 			_flee_timer = randf_range(2.6, 3.8) if _provoked else randf_range(2.0, 3.1)
-			_flee_dir = (-aim).rotated(randf_range(-0.32, 0.32)).normalized()
-			if _flee_dir.length_squared() < 0.01:
-				_flee_dir = Vector2.RIGHT.rotated(randf() * TAU)
+			_flee_side = 1.0 if get_instance_id() % 2 == 0 else -1.0
+			var init_away := (-aim).rotated(randf_range(-0.32, 0.32)).normalized()
+			if init_away.length_squared() < 0.01:
+				init_away = Vector2.RIGHT.rotated(randf() * TAU)
+			_flee_dir = _pick_flee_dir(world, init_away, -aim)
+			if _flee_dir.dot(init_away) < 0.92:
+				_flee_steer_lock = 0.55
 			_spook_icon = 0.65
 			_impulse_squash(1.9)
 			_provoked = false
@@ -320,7 +449,10 @@ func wild_step(dt: float) -> void:
 		elif _provoked and state == "flee":
 			_trap_target_key = ""
 			_flee_timer = maxf(_flee_timer, 2.8)
-			_flee_dir = (-aim).rotated(randf_range(-0.25, 0.25)).normalized()
+			var re_away := (-aim).rotated(randf_range(-0.25, 0.25)).normalized()
+			_flee_dir = _pick_flee_dir(world, re_away, -aim)
+			if _flee_dir.dot(re_away) < 0.92:
+				_flee_steer_lock = 0.55
 			_spook_icon = 0.55
 			_provoked = false
 			_pick_burrow_target(world)
@@ -340,13 +472,25 @@ func wild_step(dt: float) -> void:
 						EventBus.floating_text_requested.emit(_burrow_target + Vector2(0, -14), "钻进兔洞", Color("#d7ccc8"))
 					return
 				var bdir := to_b.normalized()
-				_flee_dir = _flee_dir.lerp(bdir, 1.0 - exp(-5.0 * fdt)).normalized()
+				if _flee_steer_lock <= 0.0:
+					_flee_dir = _flee_dir.lerp(bdir, 1.0 - exp(-5.0 * fdt)).normalized()
+				var steered_b := _pick_flee_dir(world, _flee_dir, -aim)
+				if steered_b.dot(_flee_dir) < 0.92:
+					_flee_dir = steered_b
+					_flee_steer_lock = 0.55
+					if _path_has_water(world, _burrow_target):
+						_has_burrow_target = false
 				var bburst := 1.24 if _flee_timer > 1.2 else 1.05
 				step = _flee_dir * bburst
 			elif dist < flee_safe_dist or _flee_timer > 0.0 or burrow >= 0.0:
-				# 一旦受惊便持续逃离到安全距离外，不再随玩家停下而立刻定住
+				# 一旦受惊便持续逃离到安全距离外；前方遇河或障碍时沿岸切线平滑绕行
 				var away := (-aim).normalized() if aim.length_squared() > 0.01 else _flee_dir
-				_flee_dir = _flee_dir.lerp(away, 1.0 - exp(-2.4 * fdt)).normalized()
+				if _flee_steer_lock <= 0.0:
+					_flee_dir = _flee_dir.lerp(away, 1.0 - exp(-2.4 * fdt)).normalized()
+				var steered := _pick_flee_dir(world, _flee_dir, away)
+				if steered.dot(_flee_dir) < 0.92:
+					_flee_dir = steered
+					_flee_steer_lock = 0.55
 				var burst := 1.18 if _flee_timer > 1.2 else 0.96
 				step = _flee_dir * burst
 			else:
@@ -356,116 +500,28 @@ func wild_step(dt: float) -> void:
 				_graze_timer = 0.0
 				step = Vector2.ZERO
 		else:
-			if _state_timer<=0 or state not in ["wander","idle"]:
-				if randf()<0.48:
-					state = "wander"
-					_state_timer = randf_range(1.1,2.5)
-					_wander_dir = Vector2.RIGHT.rotated(randf()*TAU)
-					_graze_timer = 0.0
-					_nap_timer = 0.0
-				else:
-					state = "idle"
-					var night_nap: bool = TimeManager.is_night() and String(cfg.get("period", "")) != "night"
-					if (night_nap or (creature_id in ["cat","dog","wolf","fox","wild_rabbit","oak_boar"] and dist>140.0)) and randf()<(0.65 if night_nap else 0.22):
-						_nap_timer = randf_range(6.0,11.0) if night_nap else randf_range(3.5,6.0)
-						_state_timer = _nap_timer
-						_graze_timer = 0.0
-					elif creature_id not in ["spider","crab","beetle"] and dist>110.0 and randf()<0.68:
-						_graze_timer = randf_range(2.0,3.8)
-						_state_timer = _graze_timer
-						_nap_timer = 0.0
-					else:
-						_state_timer = randf_range(0.9,2.0)
-						_graze_timer = 0.0
-						_nap_timer = 0.0
-			if state=="wander":
-				step = _wander_dir*0.34
-	elif not timid and not farm.flying and (behavior=="hostile" and dist<=cfg.alert*32 or _provoked or cub and dist<68):
-		if state=="windup" and _state_timer<=0:
-			state = "rush"
-			_state_timer = 0.36
-			_rush_left = 0.36
-			_impulse_squash(2.1)
-		if state=="rush" and _state_timer>0:
-			_rush_left = _state_timer
-			step = strike*3.8
-		elif state=="windup":
-			_rush_left = 0.0
-			if creature_id=="bat":
-				step = -strike * 0.28
-		else:
-			_rush_left = 0.0
-			state = "chase"
-			step = aim
-			if creature_id=="wolf" and dist>68:
-				step = aim.rotated(0.45 if get_instance_id()%2 else -0.45)
-			elif creature_id=="bat" and dist>48:
-				step = aim.rotated(sin(_hop_phase * 0.65) * 0.24)
-			if _attack_cd<=0 and dist<115 and creature_id in ["wild_goat","oak_boar","bison","bat"]:
-				state = "windup"
-				_windup_total = 0.8 if creature_id=="bison" else 0.55
-				_state_timer = _windup_total
-				strike = aim
-				_impulse_squash(-1.4)
-				step = -strike * 0.28 if creature_id=="bat" else Vector2.ZERO
-			if creature_id=="spider" and dist>60 and dist<150 and _attack_cd<=0:
-				farm.web = 1.5
-				_attack_cd = 2.1
-		if dist<=30 and _attack_cd<=0 and state!="windup":
-			if prey!="":
-				farm.injure(farm.herd[prey],attack_damage)
-			elif farm.riding!="":
-				farm.injure(farm.herd[farm.riding],attack_damage)
-			else:
-				var kb_mult := 1.8 if creature_id=="wild_goat" else 1.0
-				if world.player.take_damage(attack_damage,aim*kb_mult):
-					if creature_id in ["bee","spider"]:
-						farm.poison = 3.0
-					if creature_id=="bat":
-						hp = mini(max_hp,hp+6)
-			_attack_cd = cfg.interval
-		if state=="rush" and _state_timer<dt:
-			_attack_cd = cfg.interval
+			step = habits.roam(self, dist, origin)
+	elif not farm.flying and not Attack.protected_area(world, p) and (hostile_now() and (dist <= float(cfg.alert) * TILE_SIZE or _provoked) or cub and p.distance_to(habits.cub_pos) < 68.0):
+		state = "chase"
+		_provoked = true
+		var kind := Attack.select(creature_id, dist)
+		var victim = farm.views.get(prey) if prey != "" else world.player
+		if _attack_cd <= 0.0 and _knockback_vel.length() <= 5.0 and habits.can_strike(self) and attack.begin(self, world, kind, victim, attack_damage, prey):
+			state = "windup"
+			_attack_cd = float(cfg.interval) + float(attack.move.wind)
+			_graze_timer = 0.0
+			_nap_timer = 0.0
+			_move_blend = 0.0
+			_run_blend = 0.0
+			return
+		step = habits.hunt(self, world, aim, dist, kind)
 	else:
-		_rush_left = 0.0
-		if creature_id in ["bat", "bee"]:
-			# 飞行生物（幽影蝠、巨型林蜂）保持持续盘旋巡飞，不再长时间悬停发呆
-			state = "wander"
-			var patrol_r: float = 3.2 * TILE_SIZE if (creature_id == "bee" and has_hive) else 4.5 * TILE_SIZE
-			if _state_timer <= 0.0 or _wander_dir.length_squared() < 0.01:
-				_state_timer = randf_range(0.9, 1.9)
-				if origin > patrol_r:
-					_wander_dir = global_position.direction_to(home_pos).rotated(randf_range(-0.6, 0.6))
-				else:
-					var base_dir := _wander_dir if _wander_dir.length_squared() > 0.01 else Vector2.RIGHT.rotated(randf() * TAU)
-					_wander_dir = base_dir.rotated(randf_range(-1.35, 1.35)).normalized()
-			var weave := _wander_dir.rotated(sin(_hop_phase * 0.55) * 0.35)
-			step = weave * (0.72 if creature_id == "bat" else 0.55)
+		if not timid and _provoked and (farm.flying or Attack.protected_area(world, p)):
+			_provoked = false
+			state = "return"
+			step = global_position.direction_to(home_pos)
 		else:
-			if _state_timer<=0 or state not in ["wander","idle"]:
-				if randf()<0.48:
-					state = "wander"
-					_state_timer = randf_range(1.1,2.5)
-					_wander_dir = Vector2.RIGHT.rotated(randf()*TAU)
-					_graze_timer = 0.0
-					_nap_timer = 0.0
-				else:
-					state = "idle"
-					var night_nap: bool = TimeManager.is_night() and String(cfg.get("period", "")) != "night"
-					if (night_nap or (creature_id in ["cat","dog","wolf","fox","wild_rabbit","oak_boar"] and dist>140.0)) and randf()<(0.65 if night_nap else 0.22):
-						_nap_timer = randf_range(6.0,11.0) if night_nap else randf_range(3.5,6.0)
-						_state_timer = _nap_timer
-						_graze_timer = 0.0
-					elif creature_id not in ["spider","crab","beetle"] and dist>110.0 and randf()<0.68:
-						_graze_timer = randf_range(2.0,3.8)
-						_state_timer = _graze_timer
-						_nap_timer = 0.0
-					else:
-						_state_timer = randf_range(0.9,2.0)
-						_graze_timer = 0.0
-						_nap_timer = 0.0
-			if state=="wander":
-				step = _wander_dir*0.34
+			step = habits.roam(self, dist, origin)
 	# 只有主动离开 idle 或被激怒才会打断睡眠；仅靠近不会惊醒
 	if state != "idle" or _provoked:
 		_graze_timer = 0.0
@@ -473,39 +529,39 @@ func wild_step(dt: float) -> void:
 	elif dist < 105.0 and not is_sleeping:
 		_graze_timer = 0.0
 	var moving_now := step.length_squared() > 0.001 or creature_id in ["bat", "bee"]
-	var running_now := state in ["flee", "chase", "rush"]
+	var running_now := habits.scene.sprint>0 or state in ["flee", "chase"] or (creature_id == "egret" and habits.in_water)
 	_move_blend = lerpf(_move_blend, 1.0 if moving_now else 0.0, 1.0 - exp(-(14.0 if moving_now else 9.0) * fdt))
 	_run_blend = lerpf(_run_blend, 1.0 if (running_now and moving_now) else 0.0, 1.0 - exp(-(10.0 if running_now else 7.0) * fdt))
 	if moving_now:
 		_walk_cycle += dt * lerpf(6.8, 13.8, _run_blend)
 	elif not is_sleeping:
 		_walk_cycle += dt * 2.0
-	if absf(step.x) > 0.16 and _turn_cd <= 0.0:
-		var new_mirror := step.x < 0.0
+	var facing := aim if state == "chase" else step
+	if absf(facing.x) > 0.16 and _turn_cd <= 0.0:
+		var new_mirror := facing.x < 0.0
 		if new_mirror != _last_mirror:
 			_flip_squeeze = 0.72
 			_last_mirror = new_mirror
 			_turn_cd = 0.14
 		mirror = new_mirror
-	_facing_x = lerpf(_facing_x, -1.0 if mirror else 1.0, 1.0 - exp(-14.0 * fdt))
-	_prev_state = state
 	step *= move_speed*dt*(0.36 if hounded>0 or slow>0 else 1.0)
 	if _knockback_vel.length()>5:
 		step = _knockback_vel*dt
 		_knockback_vel = _knockback_vel.move_toward(Vector2.ZERO,370*dt)
-	if not world.mountain.active and (creature_id in ["bat","bee"] or (state=="flee" and creature_id in ["pheasant","deer"])):
+	if not world.mountain.active and creature_id in ["bat", "bee"]:
 		if not world.generator.in_fog(global_position + step):
 			global_position += step
 		global_position = global_position.clamp(Vector2.ONE*18,Vector2.ONE * world.generator.size * WorldGenerator.TILE_SIZE-Vector2.ONE*18)
 	elif step.length()>0 and not _move_with_grid(step):
-		if state=="rush" and creature_id=="oak_boar":
-			state = "stunned"
-			_state_timer = 1.5
-			_impulse_squash(-2.6)
-		elif state=="return" and dist>380:
+		if state=="return" and dist>380:
 			global_position = home_pos
 		elif state=="flee":
-			_flee_dir = _flee_dir.rotated(1.15 if get_instance_id() % 2 == 0 else -1.15)
+			var steered_hit := _pick_flee_dir(world, _flee_dir.rotated(1.15 * _flee_side), -aim)
+			if steered_hit.dot(_flee_dir) > 0.96:
+				_flee_side = -_flee_side
+				steered_hit = _flee_dir.rotated(1.15 * _flee_side)
+			_flee_dir = steered_hit
+			_flee_steer_lock = 0.60
 		else:
 			_wander_dir = _wander_dir.rotated(1.6)
 
@@ -515,29 +571,43 @@ func wild_draw() -> void:
 	if creature_id=="crab" and not reveal:
 		draw_texture(ArtDB.get_prop_texture("rock"),Vector2(-16,-30))
 		return
-	if creature_id=="spider":
-		for i in 6:
-			draw_line(Vector2.ZERO,Vector2.RIGHT.rotated(i*TAU/6)*43,Color("#fff6e976"))
-		for r in [13,25,37]:
-			draw_arc(Vector2.ZERO,r,0,TAU,6,Color("#fff6e966"))
+	var tint := Color("#ff9585") if _hurt_flash > 0.0 else coat
+	habits.draw_traces(self)
+	if cub:
+		habits.draw_cub(self, tint)
+	var size:=Fauna.size_of(creature_id)
+	if habits.curl > 0.0:
+		draw_set_transform(Vector2.ZERO,0.0,Vector2.ONE*size)
+		draw_texture(ArtDB.animals.hedgehog6, Vector2(-24, -36), tint)
+		draw_set_transform(Vector2.ZERO)
+		return
+	if habits.in_water and creature_id == "otter":
+		draw_set_transform(Vector2(0, sin(_hop_phase) * 0.7), 0, Vector2(-1 if mirror else 1, 1)*size)
+		draw_texture(ArtDB.animals.otter6 if sin(_walk_cycle) > 0 else ArtDB.animals.otter7, Vector2(-24,-36), tint)
+		draw_set_transform(Vector2.ZERO)
+		return
+	if attack.busy():
+		AttackArt.draw(self, attack, Vector2.ZERO, tint)
+		return
 	if highlight>0 or creature_id=="beetle":
-		draw_circle(Vector2(0,-12),20,Color("#ffbb654d") if highlight>0 else Color("#41fbd75c"))
+		draw_circle(Vector2(0,-12)*size,20*size,Color("#ffbb654d") if highlight>0 else Color("#41fbd75c"))
 	var is_napping: bool = state == "idle" and _nap_timer > 0.0
 	var is_grazing: bool = state == "idle" and not is_napping and _graze_timer > 0.0
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.32))
 	var shadow_r := 7.0 if creature_id == "bee" else (13.5 if is_napping else 12.0)
-	draw_circle(Vector2.ZERO, shadow_r, Color("#24192954"))
+	draw_circle(Vector2.ZERO, shadow_r*size, Color("#24192954"))
 	var base_y := -11.0 if creature_id == "bee" else (-9.0 if creature_id == "bat" else 0.0)
-	var sx := (1.0 - _squash * 0.48) * _flip_squeeze
-	var sy := 1.0 + _squash * 0.56
-	var windup_u := (1.0 - clampf(_state_timer / maxf(_windup_total, 0.01), 0.0, 1.0)) if state == "windup" else 0.0
-	var rush_u := clampf(_rush_left * 3.0, 0.0, 1.0) if state == "rush" else 0.0
+	var sx := (1.0 - _squash * 0.48) * _flip_squeeze * size
+	var sy := (1.0 + _squash * 0.56) * size
+	if habits.scene.stalking and state=="wander":
+		sy *= 0.79
+		sx *= 1.06
+	if state=="idle" and habits.scene.draw_meal(self,size,tint):
+		return
+	if creature_id == "egret" and (state == "flee" or habits.in_water):
+		base_y -= 9.0 + absf(sin(_walk_cycle)) * 4.0
 	draw_set_transform(Vector2(0.0, base_y), 0.0, Vector2(-sx if mirror else sx, sy))
-	var tint := Color("#ff9585") if _hurt_flash > 0.0 else Color.WHITE
-	AnimalPainter.draw_animal(self, creature_id, _walk_cycle, _move_blend, _run_blend, is_napping, is_grazing, tint, windup_u, rush_u)
-	if cub:
-		draw_set_transform(Vector2(14.0 if not mirror else -14.0, 5.0), 0.0, Vector2((-0.55 if mirror else 0.55) * sx, 0.55 * sy))
-		AnimalPainter.draw_animal(self, creature_id, _walk_cycle + 0.9, _move_blend, _run_blend, is_napping, is_grazing, tint, 0.0, 0.0)
+	AnimalPainter.draw_animal(self, creature_id, _walk_cycle, _move_blend, _run_blend, is_napping, is_grazing, tint)
 	draw_set_transform(Vector2.ZERO)
 	if is_napping:
 		for i in range(2):
@@ -548,10 +618,21 @@ func wild_draw() -> void:
 			draw_string(ThemeDB.fallback_font, Vector2(zx, zy), "z" if i == 0 else "Z", HORIZONTAL_ALIGNMENT_LEFT, -1, 9 if i == 0 else 11, Color(1.0, 0.95, 0.7, za))
 	if _spook_icon > 0.0:
 		draw_string(ThemeDB.fallback_font, Vector2(-3, -32 - _spook_icon * 8.0), "!", HORIZONTAL_ALIGNMENT_CENTER, 10, 14, Color(1.0, 0.92, 0.35, clampf(_spook_icon * 2.2, 0.0, 1.0)))
-	if state=="windup":
-		draw_line(Vector2.ZERO,strike*100,Color("#ff6738b9"),2)
-	if state=="stunned":
-		draw_string(ThemeDB.fallback_font,Vector2(-9,-25),"★★",HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color.YELLOW)
+	if state == "stunned":
+		for i in 3:
+			var theta := _hop_phase + TAU * i / 3.0
+			var star := Vector2(11.0 * cos(theta), -32.0 + 2.0 * sin(theta))
+			draw_line(star - Vector2(0,3), star + Vector2(0,3), Color("#fff480"), 2)
+			draw_line(star - Vector2(3,0), star + Vector2(3,0), Color("#fff480"), 2)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_LOCAL_TRANSFORM_CHANGED and _grid != null:
+		_grid.put(self, global_position)
+
+func _exit_tree() -> void:
+	if _grid != null:
+		_grid.erase(self)
+		_grid = null
 
 func setup(p_id: String, spawn_pos: Vector2) -> void:
 	creature_id = p_id
@@ -573,182 +654,75 @@ func setup(p_id: String, spawn_pos: Vector2) -> void:
 		if p_id in ["bat", "bee"]:
 			state = "wander"
 		visible = active_now()
+		var world = GameManager.world_node
+		if world != null and not world.on_expedition:
+			_grid = world.animals_grid
+			_grid.put(self, global_position)
+			set_notify_local_transform(true)
+			_far_phase = float(1 + posmod(hash(get_instance_id()), 7)) * FAR_INTERVAL / 7.0
+			_far_next = _far_phase
+		elif world != null:
+			add_to_group("expedition_creatures")
 		return
-	match creature_id:
-		"wild_rabbit":
-			display_name = "草原野兔"
-			max_hp = 25
-			hp = 25
-			attack_damage = 0
-			move_speed = 4.2 * TILE_SIZE
-			behavior = "passive"
-		"forest_slime":
-			display_name = "林间史莱姆"
-			max_hp = 55
-			hp = 55
-			attack_damage = 10
-			move_speed = 2.6 * TILE_SIZE
-			behavior = "slime"
-		"rock_boar":
-			display_name = "矿区野猪"
-			max_hp = 115
-			hp = 115
-			attack_damage = 18
-			move_speed = 3.3 * TILE_SIZE
-			behavior = "boar"
+	push_warning("未登记的野生动物 " + p_id)
+	queue_free()
 
-	_state_timer = randf_range(0.5, 2.0)
+func _can_defer() -> bool:
+	return (state in ["idle", "wander"] and not _provoked and not attack.busy()
+		and not _hidden_in_burrow and _knockback_vel.is_zero_approx() and hounded <= 0.0
+		and habits.alarm_time <= 0.0 and _trap_target_key.is_empty() and slow <= 0.0)
 
 func _physics_process(delta: float) -> void:
-	if not GameManager.in_game or TimeManager.paused or GameManager.ui_modal_open:
+	if not GameManager.in_game or TimeManager.paused or GameManager.ui_modal_open or is_queued_for_deletion():
 		return
-
-	if not cfg.is_empty():
-		wild_step(delta)
+	var world = GameManager.world_node
+	if world == null or cfg.is_empty() or world.player == null:
 		return
-	if GameManager.world_node!=null and GameManager.world_node.ranch.flying:
-		return
-	_hurt_flash = maxf(0.0, _hurt_flash - delta)
-	_attack_cd = maxf(0.0, _attack_cd - delta)
-
-	if _knockback_vel.length_squared() > 4.0:
-		_move_with_grid(_knockback_vel * delta)
-		_knockback_vel = _knockback_vel.move_toward(Vector2.ZERO, 520.0 * delta)
-		queue_redraw()
-		return
-
-	var player: Node2D = GameManager.player_node
-	var dist_player: float = global_position.distance_to(player.global_position) if player != null else 99999.0
-	var dist_home := global_position.distance_to(home_pos)
-	if behavior in ["passive","boar"] and dist_player < TILE_SIZE*9 and GameManager.world_node != null and not GameManager.world_node.in_interior:
-		_manure_time -= delta * TimeManager.speed_multiplier
-		if _manure_time <= 0:
-			_manure_time = randf_range(90.0,140.0)
-			GameManager.world_node.spawn_dropped_item(global_position,"manure",1)
-
-	# 禁止怪物追入中心家园安全区，或超出 11 格自动脱战返回
-	var in_safe_home := false
-	if GameManager.world_node != null and player != null:
-		var pt: Vector2i = GameManager.world_node.world_to_tile(global_position)
-		if GameManager.world_node.get_biome_at(pt.x, pt.y) == "home_meadow":
-			in_safe_home = true
-
-	if behavior == "passive":
-		if dist_player < 3.6 * TILE_SIZE:
-			if state != "flee":
-				_flee_dir = (global_position - player.global_position).normalized()
-				_spook_icon = 0.65
-			state = "flee"
-			_state_timer = maxf(_state_timer, 2.2)
-	elif state in ["chase", "windup"]:
-		if dist_home > 11.0 * TILE_SIZE or in_safe_home or dist_player > 9.0 * TILE_SIZE:
-			state = "return"
-			_provoked = false
-	elif state != "return":
-		var should_aggro := false
-		if behavior == "boar" and dist_player <= 4.5 * TILE_SIZE:
-			should_aggro = true
-		elif behavior == "slime":
-			if _provoked and dist_player <= 7.0 * TILE_SIZE:
-				should_aggro = true
-			elif TimeManager.is_night() and dist_player <= 4.5 * TILE_SIZE:
-				should_aggro = true
-		if should_aggro and not in_safe_home:
-			state = "chase"
-
-	match state:
-		"idle":
-			_state_timer -= delta
-			if _state_timer <= 0.0:
-				state = "wander"
-				_wander_dir = Vector2.RIGHT.rotated(randf() * TAU)
-				_state_timer = randf_range(0.9, 2.0)
-		"wander":
-			_state_timer -= delta
-			_hop_phase += delta * 9.0
-			if not _move_with_grid(_wander_dir * (move_speed * 0.55) * delta) or global_position.distance_to(home_pos) > 5.0 * TILE_SIZE:
-				_wander_dir = (home_pos - global_position).normalized()
-			if _state_timer <= 0.0:
-				state = "idle"
-				_state_timer = randf_range(1.0, 2.4)
-		"flee":
-			_state_timer -= delta
-			_hop_phase += delta * 15.0
-			if player != null:
-				var away := (global_position - player.global_position).normalized()
-				if away.length_squared() > 0.01:
-					_flee_dir = _flee_dir.lerp(away, 1.0 - exp(-2.5 * delta)).normalized()
-				if _flee_dir.length_squared() < 0.01:
-					_flee_dir = away
-				_move_with_grid(_flee_dir * (move_speed * 1.18) * delta)
-			var far_enough := player == null or dist_player >= 6.8 * TILE_SIZE
-			if _state_timer <= 0.0 and far_enough:
-				state = "idle"
-				_state_timer = randf_range(1.4, 2.2)
-		"chase":
-			if player != null:
-				_hop_phase += delta * 12.0
-				var to_p: Vector2 = (player.global_position - global_position).normalized()
-				if dist_player > 26.0:
-					_move_with_grid(to_p * move_speed * delta)
-				elif _attack_cd <= 0.0:
-					state = "windup"
-					_state_timer = 0.38
-					_wander_dir = to_p
-		"windup":
-			_state_timer -= delta
-			if _state_timer <= 0.0:
-				if player != null:
-					var lunge_speed := 1.8 if behavior == "boar" else 1.2
-					_move_with_grid(_wander_dir * move_speed * lunge_speed * 0.12)
-					if global_position.distance_to(player.global_position) <= 38.0:
-						player.take_damage(float(attack_damage), _wander_dir)
-				_attack_cd = 1.15
-				state = "chase"
-		"return":
-			_hop_phase += delta * 9.0
-			var to_h := home_pos - global_position
-			if to_h.length() < 16.0:
-				state = "idle"
-				_state_timer = 1.5
-				hp = max_hp
-			else:
-				_move_with_grid(to_h.normalized() * move_speed * delta)
-
-	queue_redraw()
+	# 只错开远处闲逛/休息个体的决策。交战、受惊、进笼、藏洞、看得见的动物仍逐物理帧处理。
+	if _grid != null and not world.animal_focus.has_point(global_position):
+		if global_position.distance_squared_to(world.player.global_position) > 400.0 * 400.0 and _can_defer():
+			_far_elapsed += delta
+			if _far_elapsed < _far_next:
+				return
+			_far_next = FAR_INTERVAL
+			delta = _far_elapsed
+			_far_elapsed = 0.0
+			wild_step(delta)
+			return
+	_far_next = _far_phase
+	_far_elapsed = 0.0
+	wild_step(delta)
 
 func _move_with_grid(step: Vector2) -> bool:
 	var world = GameManager.world_node
 	if world == null:
 		global_position += step
 		return true
-	if world.mountain.active:
-		# 逃跑和击退也要逐步试探坡沿，不能一次跨过发卡弯。
-		var parts:=maxi(1,ceili(step.length()/5.0))
-		var stride:=step/parts
-		var start:=global_position
-		for i in parts:
-			for d in [Vector2(stride.x,0),Vector2(0,stride.y)]:
-				var next: Vector2=global_position+d
-				if world.mountain.on_slope(next,17.0) and world.is_circle_walkable(next,7.5):
-					global_position=next
-		return start!=global_position
-	var moved := false
-	var try_x := global_position + Vector2(step.x, 0.0)
-	if world.is_circle_walkable(try_x, 7.5):
-		global_position.x = try_x.x
-		moved = true
-	var try_y := global_position + Vector2(0.0, step.y)
-	if world.is_circle_walkable(try_y, 7.5):
-		global_position.y = try_y.y
-		moved = true
-	return moved
+	# 陆地与山道统一细步长试探并按轴顺序检测，防止高速逃跑或斜向移动穿入河岸、树干与石块。
+	var parts := maxi(1, ceili(step.length() / 5.0))
+	var stride := step / float(parts)
+	var start := global_position
+	for _i in parts:
+		var stepped_sub := false
+		for d: Vector2 in [Vector2(stride.x, 0.0), Vector2(0.0, stride.y)]:
+			if d.is_zero_approx():
+				continue
+			var next: Vector2 = global_position + d
+			if _can_step(world, next):
+				global_position = next
+				stepped_sub = true
+		if not stepped_sub:
+			break
+	return start != global_position
 
 func take_damage(amount: int, hit_dir: Vector2, tool := "") -> void:
 	if hp<=0 or is_queued_for_deletion() or _hidden_in_burrow:
 		return
 	if creature_id=="crab":
-		amount = amount*2 if tool=="pickaxe" else (ceili(amount*0.5) if (hit_dir.x>0)==mirror else amount)
+		var front := attack.direction if attack.busy() else (Vector2.LEFT if mirror else Vector2.RIGHT)
+		amount = amount*2 if tool=="pickaxe" else (ceili(amount*0.5) if hit_dir.dot(front) < -0.15 else amount)
+	if habits.curl > 0.0:
+		amount = maxi(1, ceili(amount * 0.35))
 	if creature_id=="bat" and (GameManager.player_node._torch_light.enabled or GameManager.active_buffs.has("garlic")):
 		amount *= 2
 	if creature_id=="beetle":
@@ -763,14 +737,11 @@ func take_damage(amount: int, hit_dir: Vector2, tool := "") -> void:
 	_graze_timer = 0.0
 	_impulse_squash(-1.8)
 	_knockback_vel = hit_dir.normalized() * 165.0
-	SfxManager.play("hit")
+	SfxManager.play_hit(tool)
 	EventBus.floating_text_requested.emit(global_position + Vector2(0, -18), "-%d" % amount, Color("#ffab91"))
 
-	if behavior == "passive":
-		state = "flee"
-		_state_timer = 3.0
-		_flee_dir = hit_dir.normalized()
-	elif behavior in ["timid", "helper", "mount"]:
+	if behavior in ["timid", "helper", "mount"]:
+		habits.warn_others(self, global_position - hit_dir * 25.0)
 		_trap_target_key = ""
 		_flee_timer = randf_range(3.0, 4.2)
 		_flee_dir = hit_dir.normalized() if hit_dir.length_squared() > 0.01 else Vector2.RIGHT
@@ -780,64 +751,40 @@ func take_damage(amount: int, hit_dir: Vector2, tool := "") -> void:
 		_pick_burrow_target(GameManager.world_node)
 	else:
 		_provoked = true
-		if state != "windup":
+		if attack.busy() and (attack.phase == "windup" or tool == "arrow_power"):
+			attack.cancel()
+			state = "stunned"
+			_state_timer = 0.42
+			_attack_cd = maxf(0.6, _attack_cd)
+		elif not attack.busy() and state != "stunned":
 			state = "chase"
+		else:
+			_knockback_vel = Vector2.ZERO
 
 	if hp <= 0:
 		_die()
 
-func _die() -> void:
-	var world = GameManager.world_node
-	if not cfg.is_empty():
-		for entry in cfg.drops:
-			var parts: PackedStringArray = entry.split(":")
-			if parts.size()<3 or randf()<float(parts[2]):
-				world.spawn_dropped_item(global_position,parts[0],int(parts[1]))
-		queue_free()
-		return
-	if world != null:
-		match creature_id:
-			"wild_rabbit":
-				world.spawn_dropped_item(global_position, "raw_meat", 1)
-				if randf() < 0.5:
-					world.spawn_dropped_item(global_position, "fiber", 1)
-			"forest_slime":
-				world.spawn_dropped_item(global_position,"bone_meal",1)
-				world.spawn_dropped_item(global_position, "slime_gel", randi_range(1, 2))
-				if randf() < 0.5:
-					world.spawn_dropped_item(global_position, "raw_meat", 1)
-			"rock_boar":
-				world.spawn_dropped_item(global_position,"bone_meal",2)
-				world.spawn_dropped_item(global_position, "raw_meat", 2)
-				world.spawn_dropped_item(global_position, "stone", randi_range(1, 2))
-				if randf() < 0.65:
-					world.spawn_dropped_item(global_position, "copper_ore", randi_range(1, 2))
+func leave_population() -> void:
+	attack.cancel()
+	if not slot_id.is_empty():
+		GameManager.world_node.chunk_stream.population.deplete(slot_id, creature_id)
 	queue_free()
 
-func _draw() -> void:
-	var tex: Texture2D
-	if not cfg.is_empty():
-		wild_draw()
-	else:
-		tex = ArtDB.get_entity_texture(creature_id)
-	if tex != null:
-		var moving := state in ["wander", "chase", "flee", "return"]
-		var hop := absf(sin(_hop_phase)) * 3.5 if moving else 0.0
-		var stretch := (sin(_hop_phase * 2.0) * 0.09) if moving else (sin(_hop_phase * 0.35) * 0.03)
-		var col := Color(1.0, 0.35, 0.35, 1.0) if _hurt_flash > 0.0 else Color.WHITE
-		if state == "windup":
-			col = Color(1.0, 0.72, 0.45, 1.0)
-			stretch = -0.14
-		var sz := tex.get_size()
-		draw_set_transform(Vector2(0.0, -hop), 0.0, Vector2(1.0 - stretch * 0.7, 1.0 + stretch))
-		draw_texture(tex, Vector2(-sz.x * 0.5, -sz.y + 4.0), col)
-		draw_set_transform(Vector2.ZERO)
+func _die() -> void:
+	var world = GameManager.world_node
+	for entry in cfg.drops:
+		var parts: PackedStringArray = entry.split(":")
+		if parts.size() < 3 or randf() < float(parts[2]):
+			world.spawn_dropped_item(global_position, parts[0], int(parts[1]))
+	world.spawn_hit_particles(global_position - Vector2(0, 8), Color("#d6af8f"), 7)
+	leave_population()
 
+func _draw() -> void:
+	if cfg.is_empty() or _hidden_in_burrow:
+		return
+	wild_draw()
 	if hp < max_hp:
 		var ratio := clampf(float(hp) / float(max_hp), 0.0, 1.0)
-		draw_rect(Rect2(-12, -26, 24, 3), Color(0, 0, 0, 0.65))
-		draw_rect(Rect2(-12, -26, 24 * ratio, 3), Color("#ef5350"))
-
-	if state == "windup":
-		var font := ThemeDB.fallback_font
-		draw_string(font, Vector2(-4, -30), "!", HORIZONTAL_ALIGNMENT_CENTER, 12, 14, Color("#ff5252"))
+		var y := (-52 if attack.busy() else -40)*Fauna.size_of(creature_id)
+		draw_rect(Rect2(-12, y, 24, 3), Color(0, 0, 0, 0.65))
+		draw_rect(Rect2(-12, y, 24 * ratio, 3), Color("#ef5350"))

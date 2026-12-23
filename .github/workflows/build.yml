@@ -106,6 +106,8 @@ jobs:
           godot --headless --path game --script res://tests/harvest_ui_check.gd
           godot --headless --path game --script res://tests/kitchen_check.gd
           godot --headless --path game --script res://tests/kitchen_ui_check.gd
+          godot --headless --path game --script res://tests/voyage_check.gd
+          godot --headless --path game --script res://tests/coast_check.gd
           godot --headless --path game --script res://tests/animal_check.gd
           godot --headless --path game --script res://tests/dev_mode_check.gd
 
